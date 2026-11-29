@@ -11,13 +11,13 @@ import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stash
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=20261107r18e';
 import { mp4Parts } from './mp4.js?v=20261107r18e';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=136f77a33c';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=8be7f0c07f';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.12.2', RELEASED = '2026-11-28';
+const VERSION = '1.12.3', RELEASED = '2026-11-29';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -2702,7 +2702,10 @@ function engineSettings() {
   // times the rays drawn whole, where 32 made it 1.56, but its slowest kicks 9 to 14 ms) and 32 MB a set, so that a desktop's
   // frame is one band, its slowest ray paid once)
   // (round 10a, optimizing: ?kadapt=1, the work of a kick adapted by kind, see the engine's kickKOf; off unless asked)
-  if (typeof box.diskSplit === 'function') box.diskSplit({ k: SWITCH.kick > 0 ? SWITCH.kick : guarded ? 32 : 48, mb: guarded ? 8 : 32, adapt: SWITCH.kadapt });
+  // (round 21g: 36 steps, not 48. The shader's steps grew dearer since round 10a: at 48 the slowest rays' kicks took 13 to 18 ms on
+  // the M1 Max (check.js's slowest kick, its aim about 10 ms, failing since 1.9.9 at least), at 36 10 to 12; and a frame's GPU time
+  // in kicks the same within the noise, the visible look at scale 0.16 455 ms against 460, at 0.25 1038 against 1142)
+  if (typeof box.diskSplit === 'function') box.diskSplit({ k: SWITCH.kick > 0 ? SWITCH.kick : guarded ? 32 : 36, mb: guarded ? 8 : 32, adapt: SWITCH.kadapt });
 }
 // the engine's own changes (keys, a drag, the easter eggs, a restored context) reach the controls
 box.addEventListener('diskstate', () => sync());

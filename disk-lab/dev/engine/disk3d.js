@@ -10114,11 +10114,18 @@ void main(){
       const pq = project(pPos), pa = ss(0.3, 0.6, pVis) * (kept(pPos) ? 1 : 0);
       // (round 13e: a planet of few thermal masses wears an envelope, see cpdPhys)
       const pEnv = !!pV && !CPD_OLD && cpdState(pV).D < 0.5;
-      plabel.textContent = pa > 0 && pq[2] > zN ? (ja() ? (pEnv ? '惑星とまわりの包み' : '惑星と周惑星円盤') : (pEnv ? 'planet and its envelope' : 'planet and its disk')) : '';
-      if (plabel.textContent) {
+      // (round 21j: named only where the planet is on the panel and its words whole there: beside it on the right, else on the left. The
+      // heat's cut, its planet at 10 au beyond the panel's left edge, showed half the words at that edge, naming nothing in view)
+      const pText = ja() ? (pEnv ? '惑星とまわりの包み' : '惑星と周惑星円盤') : (pEnv ? 'planet and its envelope' : 'planet and its disk');
+      let plX = null, plY = 0;
+      if (pa > 0 && pq[2] > zN && pq[0] >= 0 && pq[0] <= W && pq[1] >= 0 && pq[1] <= Hh) {
         const rc = (pV ? cpdROut(pV) : 0.4 * PLANET.RH) / pq[2] * Hh / (2 * basis.th);   // radius of the planet's disk on the screen (px; round 13e: as drawn)
-        plabel.setAttribute('x', (pq[0] + 0.75 * rc + 10).toFixed(1)); plabel.setAttribute('y', (pq[1] - 0.35 * rc - 12).toFixed(1)); plabel.setAttribute('opacity', (pa * annOf(ANN.PLANET)).toFixed(2));
+        const lw = textW(pText), xR = pq[0] + 0.75 * rc + 10, xL = pq[0] - 0.75 * rc - 10 - lw;
+        plY = pq[1] - 0.35 * rc - 12;
+        if (plY >= 14) plX = xR + lw <= W - 4 ? xR : xL >= 4 ? xL : null;
       }
+      plabel.textContent = plX !== null ? pText : '';
+      if (plX !== null) { plabel.setAttribute('x', plX.toFixed(1)); plabel.setAttribute('y', plY.toFixed(1)); plabel.setAttribute('opacity', (pa * annOf(ANN.PLANET)).toFixed(2)); }
       const QN = { T: ['温度', 'temperature'], rho: ['ガスの密度', 'gas density'], layers: ['磁場とガスの結びつきによる領域', 'the regions of how the field couples to the gas'] }[opt.sliceQ] || ['温度', 'temperature'];
       const CON = { chan: ['チャンネルマップ(' + opt.coV.toFixed(2) + ' km/s)', 'a channel map at ' + opt.coV.toFixed(2) + ' km/s'], m1: ['平均の視線速度(モーメント 1)', 'its mean velocity (moment 1)'], m0: ['積分強度(モーメント 0)', 'its integrated intensity (moment 0)'] }[opt.coMode];
       const cutJa = opt.cut === 'quarter' ? '右手前の 4 分の 1 を切り取り(右の切り口を正面から見る)' : '星を通る鉛直な面で手前の半分を切り取り', cutEn = opt.cut === 'quarter' ? ' The near right quarter is cut away (its right face seen face-on)' : ' The near half is cut away along a vertical plane through the star';
