@@ -4,20 +4,20 @@
 // engine through the engine's public API and events.
 // See DESIGN.md for the reasons behind each choice.
 import { PLACES, placeById, placeState, fitDistance } from './places.js?v=20261107r18e';
-import { WORDS } from './words.js?v=a48f73668e';
+import { WORDS } from './words.js?v=ad44bee6d3';
 import { probe, calibrate, govern, scaleFor, MIN_SCALE } from './quality.js?v=20261107r18e';
 import { snapshot, toPng, framed, cropFor } from './capture.js?v=0ced47c1fa';
 import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stashFor, sceneWriter } from './seq.js?v=bdba4fa0e2';
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=20261107r18e';
 import { mp4Parts } from './mp4.js?v=20261107r18e';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=8be7f0c07f';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=93cbec0fdf';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.12.3', RELEASED = '2026-11-29';
+const VERSION = '1.12.4', RELEASED = '2026-11-30';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -142,6 +142,9 @@ const prevRec = readJSON(REC);
 const LOG = KEY('disk-lab-log'), LOG_BAD = KEY('disk-lab-log-bad');
 const prevLog = (() => { const l = readJSON(LOG); return l && Array.isArray(l.e) ? l : null; })();
 const verdict = judgePrev(prevRec, prevLog);
+// (round 22a: retry=1 is this visit's alone, taken out of the address once judged; it stayed, and every reload of that tab after a
+// Try again started safe, the kept settings unapplied, the last look avoided and a fine visit's record kept as a bad end's)
+if (q.get('retry') === '1') { try { const u = new URL(location.href); u.searchParams.delete('retry'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* the address as it was */ } }
 const crashed = verdict.bad;
 let phase = '';
 // (round 9) the visitor's settings and view, kept on this device (see settingsNow). (Round 10a: no longer thrown away
@@ -703,7 +706,7 @@ rail.addEventListener('click', (e) => {
   else if (b.dataset.quality) setQuality(b.dataset.quality);
   else if (b.id === 'citeCopy') copyCite();
   else if (b.dataset.planetOn != null) { const pl = S().planets; const i = Number(b.dataset.planetOn); if (pl[i]) { pl[i][1] = pl[i][1] ? 0 : 1; if (pl[i][1] && !roomFor(pl, pl[i][0], i, pl[i][2])) pl[i][1] = 0; box.diskSet({ planets: pl }); } }
-  else if (b.dataset.planetRemove != null) { const pl = S().planets; pl.splice(Number(b.dataset.planetRemove), 1); box.diskSet({ planets: pl }); }
+  else if (b.dataset.planetRemove != null) { const pl = S().planets; pl.splice(Number(b.dataset.planetRemove), 1); popClose(); box.diskSet({ planets: pl }); }   // (round 22a: the pop closed: the list renumbered, its sliders would move the planet after)
   else if (b.id === 'addPlanet') setPick(box.dataset.pick === 'planet' ? false : 'planet');
   else if (b.dataset.cpdAuto != null) box.diskSet({ cpdMdot: 0 });   // (round 13e: the planets' accretion rate back to auto)
   else if (b.dataset.colReset) resetCol(b.dataset.colReset);   // (round 13a: a component's colours back to the default; round 18d: a colour's)
@@ -916,8 +919,11 @@ function movePlanet(i, a, drag = false) {
 // a planet's mass changed by a slider: as heavy as its neighbours leave room for (they keep their places)
 function massPlanet(i, m, drag = false) {
   const pl = S().planets; if (!pl[i]) return;
+  // (round 22a: down the slider's positions, one at a time, to the first mass with room. It stepped the mass by 3 % and rounded it
+  // again, and the rounding to two figures undid the step at 1.1 to 1.6 M_J, 0.11 to 0.16 M_J and 11 to 16 M_E: a planet set next to
+  // its neighbour and made heavier there held the mass in place and the loop never ended, the tab frozen)
   let mm = m;
-  while (mm > PL_M[0] && !roomFor(pl, pl[i][0], i, mm)) mm = roundM(mm * 0.97);
+  if (!roomFor(pl, pl[i][0], i, mm)) { let v = Number(sliderOfM(m)); do mm = mOf(--v); while (v > 0 && !roomFor(pl, pl[i][0], i, mm)); }
   pl[i][2] = Math.max(PL_M[0], mm);
   planetSet(pl, drag);
 }
@@ -1886,7 +1892,9 @@ box.addEventListener('diskguard', (e) => {
   guardApply(); syncQuality();
 });
 // (round 9) the engine holds an observed look until its larger program is linked and warmed (its fullWarm): a line meanwhile
-box.addEventListener('diskwait', (e) => { if (!live()) return; if (e.detail && e.detail.wait) note(T().preparingLook, 0); else if (stageNote.textContent === T().preparingLook) note('', 0); });
+// (round 22a: the note cleared in either language: a switch of language meanwhile left the other's on the stage, a note of no time)
+const noteIs = (k) => stageNote.textContent !== '' && (stageNote.textContent === WORDS.ja[k] || stageNote.textContent === WORDS.en[k]);
+box.addEventListener('diskwait', (e) => { if (!live()) return; if (e.detail && e.detail.wait) note(T().preparingLook, 0); else if (noteIs('preparingLook')) note('', 0); });
 // (round 9) the engine readying its larger program after the start (its warmFull: the picture held for a moment, 1.5 s on
 // the M1 Max with a fresh profile, longer on a phone): "Preparing…", if it lasts over WARM_NOTE_MS
 const WARM_NOTE_MS = 300;
@@ -1894,7 +1902,7 @@ let warmNoteT = 0;
 box.addEventListener('diskwarm', (e) => {
   clearTimeout(warmNoteT);
   if (e.detail && e.detail.warming) warmNoteT = setTimeout(() => { if (live() && !stageNote.classList.contains('on')) note(T().loading, 0); }, e.detail.now ? 0 : WARM_NOTE_MS);
-  else if (stageNote.textContent === T().loading) note('', 0);
+  else if (noteIs('loading')) note('', 0);
 });
 // (for checks: ?gpux=k counts every frame k times longer, as on a GPU k times slower; round 17b: a finite k only, else 1, as an
 // infinite one made every cost infinite)
@@ -2221,6 +2229,7 @@ async function saveImage(btn) {
   if (saving) return;
   stopPlay();   // (review of round 11a: no move, scene or tour of the looks changes the picture while it is saved, see talks)
   saving = true; btn.disabled = true; note(T().imageBusy, 0);
+  const focused = document.activeElement; pageInert(true);
   try {
     // (at the screen's size: at its resolution where a frame there is predicted under SAVE_MS_SCREEN, else at the scale that
     // keeps it so; a saved picture of the CO line's moments at full resolution took seconds a frame. Round 9: the frame
@@ -2237,7 +2246,7 @@ async function saveImage(btn) {
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     note(T().imageDone);
   } catch { note(T().imageFailed, 4000); }
-  finally { saving = false; btn.disabled = false; }
+  finally { saving = false; btn.disabled = false; pageInert(false); if (focused && focused.isConnected && document.activeElement === document.body) focused.focus({ preventScroll: true }); }
 }
 // a picture of the model, with the governor resting meanwhile
 async function shot(opts) {
@@ -2312,7 +2321,7 @@ function stateFromLink() {
   const NUM = ['p', 'pi', 'el', 'az', 'd', 'tx', 'ty', 'tz', 'roll', 'mode', 'field', 'speed', 'paused', 'slice', 'ann', 'ms', 'asym', 'marks', 'waves'];
   const st = {};
   for (const k of NUM) if (q.has(k)) st[k] = q.get(k);
-  if (st.mode != null) st.mode = linkMode(Number(st.mode));
+  if (st.mode != null && String(st.mode).trim() !== '') st.mode = linkMode(Number(st.mode));   // (round 22a: a blank mode= left to the engine, which ignores it: Number('') is 0, every component hidden)
   if (q.has('sq')) st.sq = q.get('sq');
   if (q.has('look')) st.look = q.get('look');
   if (q.has('bg')) st.bg = q.get('bg');
@@ -2520,7 +2529,9 @@ const avoided = (st) => {
 };
 async function start() {
   // (round 9: after a visit that ended badly, the whole disk, whatever the address asks for; round 10a: see avoid)
-  const linkPlace = placeById(q.get('place')), placeOk = linkPlace && (!avoid || (!(avoid.cut && linkPlace.cut) && linkPlace.look !== avoid.look));
+  // (round 22a: an avoided cut in the model look refuses the places with a cut only; it refused every place in the model look, a
+  // ?place=planet link landing on the whole disk while the note said only the cut was left out)
+  const linkPlace = placeById(q.get('place')), placeOk = linkPlace && (!avoid || (!(avoid.cut && linkPlace.cut) && (avoid.look === 'model' || linkPlace.look !== avoid.look)));
   const first = ((!crashed || avoid) && placeOk && linkPlace) || PLACES[0];
   placeI = PLACES.indexOf(first);
   fitStage(); setPoster(first.id);
@@ -2901,7 +2912,7 @@ function keptState() {
   // new default (0.03 since round 20e) would not reach a device that had been here before. The settings say their day's default
   // (sk0) since round 20f; those kept before, by 1.9 and 1.9.1, do not, and 1.9's was 2 (1.9.1 kept 1.9's 2 back as it found it)
   if (st.selfk === (Number.isFinite(saved.sk0) ? saved.sk0 : 2)) delete st.selfk;
-  if (st.mode != null) st.mode = linkMode(Number(st.mode));
+  if (st.mode != null && String(st.mode).trim() !== '') st.mode = linkMode(Number(st.mode));   // (round 22a: a blank mode= left to the engine, which ignores it: Number('') is 0, every component hidden)
   if (Array.isArray(st.planets)) st.planets = st.planets.filter((p) => Array.isArray(p)).map((p) => p.map(Number));
   st.place = placeById(saved.place) ? saved.place : null;
   return Object.keys(st).length > 1 ? st : null;
@@ -3457,6 +3468,11 @@ function seqKeep() {
   });
 }
 function seqChanged() { seqKeep(); renderTalk(true); }
+// (round 22d, the owner: "編集したら自作扱いに") A list edited here is one's own, wherever it came from: a list opened from a link or a
+// file kept its src after scenes were added, renamed, moved or removed, and a second link or a file then replaced it unasked (the copy
+// keeps one's own list, stashFor; round 11a's review had a renamed link's list count as a link's). Now its edits are kept like one's
+// own: with one's own list in the copy too, opening another is refused with the note of two own lists (twoOwn), save it first
+const seqOwn = () => { if (seq.keys.length) seq.src = 'own'; };
 // New tabs atomically replace or swap both lists. Leave both legacy keys to any still-open older tabs.
 const seqPrev = () => {
   const record = readJSON(SEQ_KEY) ?? readJSON(OLD_SEQ);
@@ -3839,13 +3855,13 @@ function addView() {
   if (!live()) return;
   if (seq.keys.length >= SEQ_MAX) { note(T().talk.full(SEQ_MAX)); return; }
   const at = away() ? null : PLACES[placeI].id, k = keyFrom(S(), { label: at ? T().places[at].short : '', place: at, aspect: aspect() });
-  if (k) { if (!seq.keys.length) seq.src = 'own'; seq.keys.push(k); seqChanged(); }
+  if (k) { seq.keys.push(k); seqOwn(); seqChanged(); }
 }
 function moveKey(i, by, button) {
   const j = i + by;
   if (j < 0 || j >= seq.keys.length) return;
   const keepFocus = document.activeElement === button;
-  [seq.keys[i], seq.keys[j]] = [seq.keys[j], seq.keys[i]]; seqChanged();
+  [seq.keys[i], seq.keys[j]] = [seq.keys[j], seq.keys[i]]; seqOwn(); seqChanged();
   if (keepFocus) {
     const row = seqList.children[j];
     if (!row) return;
@@ -3893,7 +3909,7 @@ talk.addEventListener('click', (e) => {
   else if (b.id === 'seqRestore') seqRestore();
   else if (b.dataset.seqUp != null) moveKey(Number(b.dataset.seqUp), -1, b);
   else if (b.dataset.seqDown != null) moveKey(Number(b.dataset.seqDown), 1, b);
-  else if (b.dataset.seqRemove != null) { seq.keys.splice(Number(b.dataset.seqRemove), 1); seqChanged(); }
+  else if (b.dataset.seqRemove != null) { seq.keys.splice(Number(b.dataset.seqRemove), 1); seqOwn(); seqChanged(); }
   else if (b.dataset.seqGo != null) { stopPlay(); const i = Number(b.dataset.seqGo); if (seq.keys[i]) { sceneI = i; flyTo(seq.keys[i]); } }
   else if (b.id === 'seqAdd') addView();
   else if (b.id === 'seqPlay') playScenes();
@@ -3912,7 +3928,7 @@ const seqName = (e) => {
   if (!k) return;
   const v = t.value.trim().slice(0, 80);
   if (v) k.label = v; else delete k.label;
-  seqKeep();
+  seqOwn(); seqKeep();
 };
 talk.addEventListener('input', seqName); talk.addEventListener('change', seqName);
 $('seqFile').addEventListener('change', async (e) => {
@@ -4138,11 +4154,16 @@ function exStart(p) {
 }
 // the cover over the stage while a video is made (the picture there is drawn at the video's size, stretched to the box): the frames as
 // they come, the progress, Cancel; the rest of the page inert
+// (round 22a) The page's controls and the picture inert while a picture or a video is made: the save had disabled its own button only,
+// and a click on Next, another look, a drag or a key on the picture changed the view or the scale under the frames being averaged
+// (a picture of two views, the file named after the new place); the export's cover had left the picture's keys working (Shift+Tab
+// from Cancel reached it: the arrows flew the camera, Space ran the clock, into the video). The focus is given back after
+const pageInert = (on) => { for (const e of [rail, $('dock'), $('tabs'), lab.querySelector('.bar'), box]) if (e) e.inert = on; };
 const exCoverEl = $('exportCover'), exPreview = $('exPreview');
 function exCover(on) {
   exCoverEl.hidden = !on;
   lab.toggleAttribute('data-exporting', on);
-  for (const e of [rail, $('dock'), $('tabs'), lab.querySelector('.bar')]) if (e) e.inert = on;
+  pageInert(on);
   if (on) { $('exCancel').disabled = false; $('exCancel').focus({ preventScroll: true }); }
 }
 function exProgress() {
@@ -4285,6 +4306,8 @@ async function exportVideo(o = {}) {
     flogAdd({ k: 'set', video: 0, ok: res && res.ok ? 1 : 0, cancelled: res && res.cancelled ? 1 : undefined, frames: ex.times.length, ms: Math.round(performance.now() - ex.t0), err: res && res.error ? res.error.slice(0, 80) : undefined }, true);
     applyFixed(); guardApply(); govRest();
     renderPlace(); sync(); renderExport();
+    // (round 22a: the focus, left on the hidden Cancel, back on the button that started it, once it is enabled again)
+    if (document.activeElement === document.body || document.activeElement === $('exCancel')) $('exGo').focus({ preventScroll: true });
     const w = T().video;
     note(res.ok ? w.done(res.name, (res.bytes / 1e6).toPrecision(2)) : res.cancelled ? w.cancelled : w.failed(res.error || res.why), res.ok ? 8000 : 6000);
   }

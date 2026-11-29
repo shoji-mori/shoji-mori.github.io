@@ -29,7 +29,7 @@ export const WORDS = {
       deadzone: { short: 'デッドゾーン', title: 'デッドゾーン',
         text: '右手前の 4 分の 1 を切り取り、何が起きている所かで塗り分けました。紺のデッドゾーンでは磁場がガスをつかめず、乱流も起きません。降着はそのすぐ上の薄い層(琥珀色)を流れ、そこで磁力線が折れ曲がります。その上は風の根元です。' },
       star: { short: '星のそば', title: '星のすぐそば',
-        text: '星から 0.15 au。星の磁場が円盤を 0.05 au で切り取り、ガスは磁力線に沿う弧状のカーテン(桃色)となって星へ落ちます(秒速約 400 km)。' },
+        text: '星のすぐそばから。星の磁場が円盤を 0.05 au で切り取り、ガスは磁力線に沿う弧状のカーテン(桃色)となって星へ落ちます(秒速約 400 km)。' },
       afar: { short: '遠くから', title: '遠くから',
         text: '340 au から。母体の雲の名残(エンベロープ)が回転しながら円盤へ落ち、軸に沿って開いた空洞の壁が、星の光で明るく見えます。' }
     },
@@ -236,7 +236,7 @@ export const WORDS = {
       restored: '前の場面に戻しました。',
       keepFailed: '場面を端末に保存できませんでした。元の場面を引き続き表示します。',
       changedElsewhere: '別のタブで場面が更新されました。最新の並びを表示しました。もう一度編集してください。',
-      twoOwn: '現在の並びと控えに、それぞれ自作の場面があります。現在の並びをファイルに保存してから「全て外す」を選ぶと、別の並びを開けます。',
+      twoOwn: '現在の並びと控えに、それぞれ自作の場面があります。現在の並びをファイルに保存してから「すべて外す」を選ぶと、別の並びを開けます。',
       visitOnly: '変更はこのタブにあります。端末に保存できなかったので、必要な場面はファイルに保存してください。',
       loadFailed: 'Disk Lab の場面の並びのファイルではありません。',
       presentHint: '→ で次の場面へ · Esc で終わり',
@@ -246,7 +246,7 @@ export const WORDS = {
     video: {
       scenes: (n) => `場面(${n})`, places: '見どころの 9 か所',
       hold: (s) => `${s} 秒`,
-      about: (s) => (s < 90 ? `約 ${Math.max(1, Math.round(s))} 秒` : s < 5400 ? `約 ${Math.round(s / 60)} 分` : `約 ${Math.floor(s / 3600)} 時間 ${Math.round((s % 3600) / 60)} 分`),
+      about: (s) => (s < 90 ? `約 ${Math.max(1, Math.round(s))} 秒` : s < 5400 ? `約 ${Math.round(s / 60)} 分` : `約 ${Math.floor(Math.round(s / 60) / 60)} 時間 ${Math.round(s / 60) % 60} 分`),
       plan: (p) => `${p.seconds} 秒、${p.frames} コマ(${p.w} × ${p.h}、毎秒 ${p.fps} コマ)。画質は${p.level}(1 コマに ${p.sub} 枚を平均${p.capped ? `。ガス輝線の見え方があるので ${p.capped} %` : ''})、背景は黒。約 ${p.mb} MB。このコンピューターで${p.time}(見積もり。作りながら測ります)。`,
       long: (n, max, min) => `1 本の動画には長すぎます:${n} コマ(${max} コマ、毎秒 30 コマで ${min} 分まで)。場面を減らすか、止まる時間を短くしてください。`,
       big: (gb, max) => `メモリーに収まりません:約 ${gb} GB(${max} GB まで)。小さい大きさか、毎秒 30 コマにしてください。`,
@@ -351,7 +351,7 @@ export const WORDS = {
       deadzone: { short: 'Dead zone', title: 'The dead zone',
         text: 'The near right quarter is cut away and coloured by what happens there. In the navy dead zone the field cannot grip the gas, and nothing stirs; accretion runs in a thin layer just above it (amber), where the field lines bend, and above that the wind is launched.' },
       star: { short: 'The star', title: 'Next to the star',
-        text: 'From 0.15 au: the star\u2019s magnetic field holds the disk off at 0.05 au, and gas falls onto the star along the field lines in arc-shaped curtains (pink), at about 400 km/s.' },
+        text: 'Close to the star: its magnetic field holds the disk off at 0.05 au, and gas falls onto the star along the field lines in arc-shaped curtains (pink), at about 400 km/s.' },
       afar: { short: 'Afar', title: 'From afar',
         text: 'From 340 au: the remains of the parent cloud (the envelope) fall onto the disk as they rotate, and starlight lights the walls of a cavity along the axis.' }
     },
@@ -437,7 +437,7 @@ export const WORDS = {
     qr: {
       label: 'QR code of the link',
       view: 'Scan it with a phone’s camera to open this view.',
-      scenes: (n) => `Scan it with a phone’s camera to open these ${n} scenes.`,
+      scenes: (n) => (n === 1 ? 'Scan it with a phone’s camera to open this scene.' : `Scan it with a phone’s camera to open these ${n} scenes.`),
       tooLong: (place) => `The link is too long for a code that phones can read from afar, so this code opens “${place}” only (not the scenes or the view).`,
       failed: 'The QR code could not be made.'
     },
@@ -547,7 +547,7 @@ export const WORDS = {
     video: {
       scenes: (n) => `The scenes (${n})`, places: 'The nine highlights',
       hold: (s) => `${s} s`,
-      about: (s) => (s < 90 ? `about ${Math.max(1, Math.round(s))} s` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`),
+      about: (s) => (s < 90 ? `about ${Math.max(1, Math.round(s))} s` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${Math.floor(Math.round(s / 60) / 60)} h ${Math.round(s / 60) % 60} min`),
       plan: (p) => `${p.seconds} s, ${p.frames} frames of ${p.w} × ${p.h} at ${p.fps} a second. ${p.level} quality (${p.sub} pictures averaged a frame${p.capped ? `; at ${p.capped} % for the gas line’s look` : ''}), on black. About ${p.mb} MB; ${p.time} on this computer (estimated; measured as it goes).`,
       long: (n, max, min) => `Too long for one video: ${n} frames, at most ${max} (${min} minutes at 30 a second). Fewer scenes, or shorter holds.`,
       big: (gb, max) => `Too large to keep in memory: about ${gb} GB, at most ${max} GB. A smaller size, or 30 frames a second.`,

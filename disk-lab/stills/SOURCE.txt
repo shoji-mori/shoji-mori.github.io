@@ -38,3 +38,4 @@ e6615fc66d5853bc8d69ae87589a487688be67c26d665327fd63453dada90c8d  ./whole-ja-tal
 0683d4244f21d4b9b4a560bde760dc57e3e28a8f3a88b33e027b22545d5e1209  ./wind-en-wide.webp
 c40d0ae07188569dec1fab169188c20d42984dd6cc28f987d9f3464c32d6bf66  ./wind-ja-tall.webp
 9866730f893c387ea1b394b8c14db65a4d201b44511e6f386c76a6b37b31584d  ./wind-ja-wide.webp
+same with engine 93cbec0fdf places 389a9cd3e3 (2026-11-29, 1.12.4: rounds 22a to 22d, the review's fixes, none of the stills' views changed; the 36 drawn again and compared, stills-compare.py: all at the compression floor, 1.01 at most)

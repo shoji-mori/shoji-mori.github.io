@@ -982,7 +982,10 @@ vec2 fpPhase(float band, int k, float launchOffset){
   highp int i = int(band) + 5;
   float x = uFpResidual[i] + .5 * float(k) + launchOffset / uFpPeriod[i];
   highp int carry = int(floor(x));
-  return vec2(float(uFpGeneration[i] + carry), fract(x));
+  // (round 22c: the count taken modulo 4096, after the carry, so that a generation keeps its seed for its life: 17 times the count
+  // is added to the noise's place, and past 2^20 float kept 8 levels or none a cell, the turbulence in steps once the clock had run
+  // long (the inner band's at t ~ 1000 s, every band's within 1.2 au at 1e6 s). The same pictures while every count is under 4096)
+  return vec2(float((uFpGeneration[i] + carry) & 4095), fract(x));
 }
 const float LIFE = 1.5, AGE0 = 0.25;
 vec3 turbL(float lnR, float phi, float Om, float fp, float seed, bool fine, float launchOffset, vec2 cells, float life){
@@ -2808,7 +2811,7 @@ float envStep(float r){ return max(1.5, 0.02 * r); }
 // picture does not depend on it)
 const float KW_ENV = 0.25, KW_STAR = 8.0, KW_JET = 5.0, KW_PL = 4.0;
 const int PH_ENV0 = 1, PH_CUT0 = 2, PH_MARCH = 3, PH_BACK = 4, PH_CUT1 = 5, PH_ENV1 = 6, PH_FINAL = 7, PH_DONE = 8;
-const int F_SHEET = 1, F_STAR = 2, F_PG = 4, F_JU = 8, F_JL = 16, F_PL = 32, F_SKIP = 64, F_FINE = 128, F_CFINE = 256, F_CUT = 1024;
+const int F_SHEET = 1, F_STAR = 2, F_PG = 4, F_JU = 8, F_JL = 16, F_PL = 32, F_SKIP = 64, F_FINE = 128, F_CFINE = 256, F_XC = 512, F_CUT = 1024;
 // One step of the ray march, from the previous sample (with ln τ* = xPrev) to p over a length ds.
 // Returns emission and extinction per unit length for the gas and the wind, and the emission of the
 // irradiated skin integrated over the step (it is far thinner than a step, so it is integrated
@@ -3024,7 +3027,7 @@ void sampleDisk(vec3 p, vec3 rd, float xPrev, float ds, inout vec3 wq, out vec3 
       float dt = uTime - v.z, Rv = v.x + 0.03 * dt, Om = OMEGA0 * exp(-1.5 * lnR);
       float dphi = phi - (v.y + Om * dt); dphi = mod(dphi + PI, TAU) - PI;
       float wr = 0.08 + 0.02 * dt, wp = 0.12 + 0.02 * dt;
-      float g = exp(-pow((R - Rv) / wr, 2.0) - pow(dphi / wp, 2.0) - 0.5 * zh * zh);
+      float uR = (R - Rv) / wr, uF = dphi / wp, g = exp(-uR * uR - uF * uF - 0.5 * zh * zh);
       em += v.w * vec3(0.55, 0.78, 1.0) * g * exp(-dt / 9.0) / H;
     }
     // (round 20n) the gas's see-through (see seeGas): gDG its true depth over the step at the look's opacity, which the march adds to
@@ -3277,7 +3280,7 @@ float pebLayer(vec3 p, out float Tm, out vec4 srcG){
   float Om = OMEGA0 * exp(-1.5 * lnR), H = H0 * exp(1.25 * lnR);
   Tm = tMid(R, lnR);   // (round 7: the midplane's temperature, see tempAt)
   float ice = 1.0 - smoothstep(TICE - 6.0, TICE + 6.0, Tm);
-  float pile = 1.0 + 1.2 * ice * exp(-pow((R - 1.15 * uRSnow) / (0.13 * uRSnow), 2.0));
+  float uP = (R - 1.15 * uRSnow) / (0.13 * uRSnow), pile = 1.0 + 1.2 * ice * exp(-uP * uP);   // (round 22c: squares as products, here and below: GLSL leaves pow undefined for a negative base)
   // with the planet, pebbles are filtered out of the gap (deeper and a little wider than in the gas) and collect
   // at the pressure maximum just outside it, a bright ring, once the gap is deep enough to make one (uTrap)
   // (none inside the planet's Hill sphere, where its own disk is)
@@ -3296,14 +3299,18 @@ float pebLayer(vec3 p, out float Tm, out vec4 srcG){
 #endif
   vec4 dm = diskMap(lnR, phi);
   // (round 8: the pebbles' own outer edge, R_PEB, inside the gas's: see MODEL.R_PEB in the script)
-  float sd = ${G(MODEL.SD0)} * Sigma(R, lnR) * exp(cutOut(R) - pow(R / ${G(MODEL.R_PEB)}, P_OUT)) * trap * pile * (0.5 + 0.5 * ice) * dm.b, sc = 0.0;
+  // (round 22c: where the gas's taper is beyond float's exp (cutOut over 80: a small ?rc, a steep ?sigp), the same in logs: Sigma's
+  // e^-cutOut, 0, times e^+cutOut, infinite, made NaN pixels over a ring at 20 to 140 au; elsewhere the product as before, to the bit)
+  float co = cutOut(R), sP = co < 80.0 ? Sigma(R, lnR) * exp(co - pow(R / ${G(MODEL.R_PEB)}, P_OUT)) : exp(-lnR + gapLn(R) - pow(R / ${G(MODEL.R_PEB)}, P_OUT)) * smoothstep(R_IN * 0.8, R_IN * 1.3, R);
+  float sd = ${G(MODEL.SD0)} * sP * trap * pile * (0.5 + 0.5 * ice) * dm.b, sc = 0.0;
   for (int i = 0; i < 6; i++) {
     vec4 c = uClump[i]; if (c.w <= 0.0) continue;
     float dt = uTime - c.z; float Rc = c.x - 0.05 * dt; if (Rc < R_IN || dt < 0.0) continue;   // (none before its drop)
     float dphi = phi - (c.y + Om * dt); dphi = mod(dphi + PI, TAU) - PI;
     float w = 0.10 + 0.012 * dt;
     // (three times as much at first, settling within seconds, so that a clump just dropped is seen where it fell)
-    sc += c.w * 0.05 * (0.45 + 0.55 * ice) * exp(-pow((R - Rc) / 0.08, 2.0) - pow(dphi / w, 2.0)) * exp(-dt / 70.0) * (1.0 + 2.0 * exp(-dt / 4.0));
+    float uR = (R - Rc) / 0.08, uF = dphi / w;
+    sc += c.w * 0.05 * (0.45 + 0.55 * ice) * exp(-uR * uR - uF * uF) * exp(-dt / 70.0) * (1.0 + 2.0 * exp(-dt / 4.0));
   }
   sd += sc;
   sd *= uComp.z; sc *= uComp.z;   // (the pebbles as they fade, their absorption with their light; the millimetre follows them)
@@ -4770,6 +4777,10 @@ void main(){
   float tPl = uPlV.w > 0.0 ? dot(uPlV.xyz - ro, rd) : 1e9;
   if (tPl <= tCut || (tPl > tSkip.x && tPl < tSkip.y)) tPl = 1e9;
 #endif
+  // (round 22c: the part cut away met by the march within the cylinder only: a wedge entered before it (a quarter cut sweeping, seen
+  // from afar) had its wind marched from there, the envelope before the cylinder taken twice, by envMarch and by the cut's march.
+  // Rays meeting it inside, or not at all, the same to the bit)
+  tSkip.x = max(tSkip.x, b.x); if (tSkip.y <= tSkip.x) tSkip = vec2(1e9);
   float tCross = abs(rd.z) > 1e-5 ? -ro.z / rd.z : -1.0;
   // (round 7) the planets as points of light (see uPlG): a warm core of about a pixel and a halo of a few, in the colour
   // of the hot inner part of their own disks, where the ray passes within PG_R CSS px of one (the nearest on the screen)
@@ -4884,7 +4895,11 @@ void main(){
       ph = (q / 2048) % 16; jc = q / 32768;   // (never PH_DONE here: see the start of main)
       col = s0.rgb; tr = s1.rgb; gEnvAcc = s2.a; i = int(s3.x); cL = s3.z;
       inCut = (fl & F_CUT) != 0;
-      if (inCut) { tc = s0.a; xc = s1.a; wqc = s2.xyz; tsc = s3.w; wlc = (fl & F_CFINE) != 0 ? WIND_FINE + 1.0 : 0.0; }
+      // (round 22c: in the part cut away the gas's depth so far, gTauG, rides in the slot of the cut's xPrev, xc, whose one use there
+      // (sampleDisk under gDiskOff: whether max(xs, xc) > -14) a flag carries, F_XC. It had been dropped, the cut's ts in its own slot,
+      // and a ray whose kick ended in the wedge went on behind it at a depth of 0: the gas there brighter and less opaque than drawn
+      // whole, in the visible look while a quarter cut swept, its see-through under 100 %)
+      if (inCut) { tc = s0.a; xc = (fl & F_XC) != 0 ? 0.0 : -30.0; gTauG = s1.a; wqc = s2.xyz; tsc = s3.w; wlc = (fl & F_CFINE) != 0 ? WIND_FINE + 1.0 : 0.0; }
       else { t = s0.a; xPrev = s1.a; wq = s2.xyz; gTauG = s3.w; }   // (round 20n: the gas's depth so far, for its see-through, in the cut's slot)
       // (wl only says whether the next step is a fine one, WIND_FINE)
       wl = (fl & F_FINE) != 0 ? WIND_FINE + 1.0 : 0.0;
@@ -5151,9 +5166,9 @@ ${BG.LAMPS.map(([x, y, z, , k]) => `      { float t = acos(clamp(dot(dSky, norma
     if (ph == PH_DONE) { fragS1 = vec4(0.0); fragS2 = vec4(0.0); fragS3 = vec4(uKickN, float(PH_DONE * 2048), 0.0, 0.0); }
     else {
       int fl = (sheetDone ? F_SHEET : 0) | (starDone ? F_STAR : 0) | (tPGn > 1e8 ? F_PG : 0) | (jU.y > 1e8 ? F_JU : 0) | (jL.y > 1e8 ? F_JL : 0)
-             | (tPl > 1e8 ? F_PL : 0) | (tSkip.x > 1e8 ? F_SKIP : 0) | (wl > WIND_FINE ? F_FINE : 0) | (wlc > WIND_FINE ? F_CFINE : 0) | (inCut ? F_CUT : 0);
+             | (tPl > 1e8 ? F_PL : 0) | (tSkip.x > 1e8 ? F_SKIP : 0) | (wl > WIND_FINE ? F_FINE : 0) | (wlc > WIND_FINE ? F_CFINE : 0) | (inCut ? F_CUT : 0) | (inCut && xc > -14.0 ? F_XC : 0);
       fragColor = vec4(col, inCut ? tc : t);
-      fragS1 = vec4(tr, inCut ? xc : xPrev);
+      fragS1 = vec4(tr, inCut ? gTauG : xPrev);
       fragS2 = vec4(inCut ? wqc : wq, gEnvAcc);
       fragS3 = vec4(float(i), float((jc * 16 + ph) * 2048 + fl), cL, inCut ? tsc : gTauG);   // (round 20n: gTauG out of the cut, see seeB)
     }
@@ -7817,7 +7832,7 @@ void main(){
     const cpdFlare = (hr) => (CPD_FLARE === 1 ? hr : hr.map((h) => Math.min(CPD.HR[1], hr[0] * Math.pow(h / hr[0], CPD_FLARE))));
     const cpdMemo = new Map();
     const cpdState = (p) => {
-      const key = p.a + ':' + p.m + ':' + cpdMdot + ':' + MF.mdot + ':' + THERMO.MDOT;
+      const key = p.a + ':' + p.m + ':' + cpdMdot + ':' + MF.mdot + ':' + THERMO.MDOT + ':' + parGen;   // (round 22b: and the parameters, parGen: alpha, T_TI, the lambdas and chi_c reach cpdPhys too, and a change kept the CPD of before)
       let c = cpdMemo.get(key);
       if (!c) { if (cpdMemo.size > 64) cpdMemo.clear(); c = cpdPhys(p.a, p.m, cpdMdot, CPD_DRAWN); cpdMemo.set(key, c); }
       return c;
@@ -7890,7 +7905,9 @@ void main(){
         plRimD.set(p && p.rim ? [p.rim.R, p.rim.th, p.rim.end, p.rim.h] : [1e9, 0, 0, 1], 4 * i);
       }
       // the gap-light rows, in the same places, and the gaps' table (again when a depth or the packing changes)
-      const key = act.map((p) => p.a + '/' + p.q + '/' + p.d).join(',');
+      // (round 22b: and whether its light is the drag's rough one: at a drag's end the row is made again in place, a, q and d the same,
+      // and was not sent, the gap's light of the drag's last rough frame kept)
+      const key = act.map((p) => p.a + '/' + p.q + '/' + p.d + (p.rough ? 'r' : '')).join(',');
       if (key !== plRows) {
         plRows = key;
         act.forEach((p, i) => plLightAll.set(p.light, 128 * i));
@@ -9368,7 +9385,7 @@ void main(){
         // undefined for it, a band of no rows, every kick drew nothing and the band was seen done at once, without end)
         if (!(j.y >= 0)) j.y = 0;
         const st = stateFor();
-        if (!st) { bandJob = null; dirty = true; gl.uniform1i(j.U.uSplit, 0); return false; }   // (the frame left; the next drawn whole)
+        if (!st) { j.cancelled = true; gpuReset(); bandJob = null; dirty = true; gl.uniform1i(j.U.uSplit, 0); return false; }   // (the frame left; the next drawn whole. Round 22b: left as frameLeft leaves one, its average kept: nothing of it drawn)
         // (round 10a, the second test: bands sized as the rays drawn whole are, from a band's whole cost, made a frame of 25 to 45
         // thin bands in kicks, each paying its slowest ray's whole length: 2.7 times the frame drawn whole. A kick's cost is
         // bounded whatever the ray, so a band in kicks is as many rows as a kick of half the aim covers, at the cost its kind's
@@ -9396,7 +9413,7 @@ void main(){
         // (not drawn whole at once in its place: the frame is left, the picture before kept, and this kind drawn whole from
         // then on through the guard, its first frames in bands sized as they go (probeNext), its measures dropped)
         rec({ k: 'split', broken: 1, stuck: bd.k, key: j.key, rows: [bd.y0, bd.y1, rW, rH] });
-        splitBroken[j.key] = true; splitDrop(j); j.cancelled = true; bandJob = null; dirty = true; accN = 0;
+        splitBroken[j.key] = true; splitDrop(j); frameLeft(j);   // (round 22b: frameLeft, with gpuReset: its measured pieces had counted as the next frame's)
         probeNext = PROBE_FRAMES; delete gKnown[j.key.replace(/:F$/, '')];
         gl.uniform1i(j.U.uSplit, 0); gl.uniform1f(j.U.uRowOff, 0);
         return false;
@@ -9662,7 +9679,7 @@ void main(){
       const bgK = bgMoves() ? 0 : bgLeft(), bgA = bgMoves() ? 0 : viewOff() + bgK;
       // a still picture (see ACC_MAX): the same state as the last frame, drawn by the same program
       const sig = [time, ...cam, ...basis.f, rW, rH, canvas.width, opt.steps, opt.fov, opt.seed, starL, LOOKS[lookNow], rSn, opt.mode, BG.MODES[opt.bg], bgK, ...compAmp, ...opt.gain,
-        sliceU, cutA, SLICE_Q[opt.sliceQ] || 0, ...planets.flatMap((p) => [p.a, p.d, p.wake]), ...plGlowD, wavesAmp, pVis, envVis, magVis, msAmp, asymAmp, CO_MODES[opt.coMode], opt.coV, F ? 1 : 0, ...clumps.flatMap((c) => [c.R, c.phi, c.t0, c.amp]), ...vapor.flatMap((v) => [v.amp, v.t0]), parGen, colGen, cpdMdot, ...opt.opac, camRoll, opt.stars, selfOn() ? opt.selfk : 0, ...(selfOn() ? [opt.selfkp, opt.selfkw, opt.selfke] : [0, 0, 0]), selfOn() ? SELF_T[opt.selft] : 0, selfOn() ? opt.selfnc : 0, coLn, expo];   // (round 21c: not the own light's pair, which round 21b had here: see SR) (round 18l: its temperature and the surface's column, see SELF_T) (round 18i: the own light and its opacity, see SELF; round 20n: the other objects', uSelfK; round 13a: colGen, the materials' colours, see box.diskColours; round 14a: parGen, the model's parameters, see box.diskParams)
+        sliceU, cutA, SLICE_Q[opt.sliceQ] || 0, ...planets.flatMap((p) => [p.a, p.d, p.wake, p.rough ? 1 : 0]), ...plGlowD, wavesAmp, pVis, envVis, magVis, msAmp, asymAmp, CO_MODES[opt.coMode], opt.coV, F ? 1 : 0, ...clumps.flatMap((c) => [c.R, c.phi, c.t0, c.amp]), ...vapor.flatMap((v) => [v.amp, v.t0]), parGen, colGen, cpdMdot, ...opt.opac, camRoll, opt.stars, selfOn() ? opt.selfk : 0, ...(selfOn() ? [opt.selfkp, opt.selfkw, opt.selfke] : [0, 0, 0]), selfOn() ? SELF_T[opt.selft] : 0, selfOn() ? opt.selfnc : 0, coLn, expo];   // (round 21c: not the own light's pair, which round 21b had here: see SR) (round 18l: its temperature and the surface's column, see SELF_T) (round 18i: the own light and its opacity, see SELF; round 20n: the other objects', uSelfK; round 13a: colGen, the materials' colours, see box.diskColours; round 14a: parGen, the model's parameters, see box.diskParams)
       // (a new view: the exposure is measured afresh, with its moves counted anew; a new exposure or CO range: measured again)
       const ne = sig.length - 2, viewNew = sig.length !== lastSig.length || sig.some((v, i) => i < ne && v !== lastSig[i]);
       // (round 21b: what is new for the own light's range, see SR. A new picture: its moves counted anew, SR.TRIES. And of that, a
@@ -10754,8 +10771,12 @@ void main(){
       if (!running) return;
       // (round 10a: the script of each animation frame, for diskFrameStats' js: its draw, from a frame's start to its finish, spans
       // the animation frames of a frame in bands (84 ms 'of script' a frame in a long check run: a still at scale 1 in bands))
-      if (fstats) { const f0 = performance.now(); try { frameIn(t); } finally { if (fstats) fstats.js.push(performance.now() - f0); } return; }
-      frameIn(t);
+      // (round 22b: an exception in a frame leaves the loop stopped, running false, so that a later start (the page shown again, the
+      // box seen again) takes it up; it had stayed running with no frame asked for, and start did nothing for the page's life)
+      try {
+        if (fstats) { const f0 = performance.now(); try { frameIn(t); } finally { if (fstats) fstats.js.push(performance.now() - f0); } return; }
+        frameIn(t);
+      } catch (err) { running = false; throw err; }
     }
     function frameIn(t) {
       // (diskBench draws on its own; so does diskSnapshot, round 9, its bands each waited for)
@@ -11185,7 +11206,9 @@ void main(){
       if (tch.two) {
         // (a finger left after two: it goes on turning, from where it is, once it has moved LIFT_PX)
         if (tch.pts.size === 1) { const [r] = [...tch.pts.values()]; tch.last = { x: r.x, y: r.y }; tch.lift = { x: r.x, y: r.y }; tch.mode = ''; tch.g0 = null; return; }
-        if (tch.pts.size) return;
+        // (round 22b: one of three lifted, two left: the gesture told again from where they are, as when the second came down; the
+        // pair is another now (twoOf), and the start of the one before made the zoom and the turn jump)
+        if (tch.pts.size) { tch.mode = ''; tch.g0 = null; for (const q of tch.pts.values()) { q.x0 = q.x; q.y0 = q.y; } return; }
         const tap = !tch.moved && !cancel && now - tch.t2 < TAP_MS;
         tch.two = false; tch.mode = ''; tch.g0 = null;
         if (tap) zoomAt(canvas.getBoundingClientRect().left + W / 2, canvas.getBoundingClientRect().top + Hh / 2, 2);
@@ -11269,13 +11292,18 @@ void main(){
     }
     // resize writes the box's height. Do that in the next task, outside ResizeObserver's delivery, so a width change
     // does not resize the observed box again in that delivery (and produce an undelivered-notification error).
-    let resizeTimer = 0;
-    const watchers = [new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 0); }), new IntersectionObserver((es) => es.forEach((en) => (en.isIntersecting ? start() : stop()))),
-      new MutationObserver(() => { if (toastMsg && toast.style.opacity === '1') toast.textContent = toastText(); if (tour) tourEvent(); drawOut(); })];
-    watchers.push(new MutationObserver(resize));   // (data-aspect changed by the page: a phone turned, a window resized)
+    // (round 22b: a resize from the box or the page waits for a snapshot's end, see diskSnapshot's finally: it made the targets anew
+    // under the snapshot's frame, its bands going on into an empty target counted as averaged, and a band darker or a picture
+    // partial or black in the saved file; a turn of the phone or the iOS toolbar during a save. And the box seen, boxSeen: a page
+    // shown again starts the frames only where the box is in view, see the visibilitychange below)
+    let resizeTimer = 0, resizeDue = false, boxSeen = true;
+    const resizeSoon = () => { if (snapping) resizeDue = true; else resize(); };
+    const watchers = [new ResizeObserver(() => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resizeSoon, 0); }), new IntersectionObserver((es) => es.forEach((en) => { boxSeen = en.isIntersecting; if (boxSeen) start(); else stop(); })),
+      new MutationObserver(() => { if (toastMsg && toast.style.opacity === '1') toast.textContent = toastText(); if (tour) tourEvent(); if (!snapping) drawOut(); })];
+    watchers.push(new MutationObserver(resizeSoon));   // (data-aspect changed by the page: a phone turned, a window resized)
     watchers[0].observe(box); watchers[1].observe(box); watchers[3].observe(box, { attributes: true, attributeFilter: ['data-aspect'] });
     watchers[2].observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()), on);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); else if (boxSeen) start(); }, on);
     // A lost WebGL context (the GPU reset, or the browser took it back): drawing stops and the static picture shows
     // (the default view; the canvas and the overlay hide). When the context is restored, this build is taken down (its
     // listeners, watchers, timers and overlay) and the model is built anew on the same canvas, with the state it had
@@ -11391,6 +11419,10 @@ void main(){
     // (parGen). Nothing is kept here but PAR: the page keeps them with its settings and in its links (mp=). Without an argument it
     // changes nothing. Returns { now, def, spec, derived } (derived: parDerived, the numbers that follow).
     const paramsTouched = (gapChanged) => {
+      // (round 22b: and the lines kept for the asymmetry's share alone, which follow the parameters too (lambda, R_TI): the wind's
+      // parcels (p.cs), the cut's lines in its plane (planeS) and the close-up's open lines (magOpenS). The 3D lines were drawn anew
+      // and the flow arrows went on along the old ones, the cut's and the close-up's lines kept until the asymmetry changed)
+      planeS = magOpenS = null; for (const p of parcels) p.cs = NaN;
       mpDirty = true; linesS = null; rSn = 0; snowNow();
       if (gapChanged) { planets.forEach((p) => { p.dSet = -1; }); plRows = ''; }
       touched();
@@ -11696,6 +11728,7 @@ void main(){
     // to the same state compared bit for bit (check.js: a path's arrival against a jump, as diskSplitTest compares kicks and
     // whole rays). { busy: true } while a flight, a path or a look's switch is under way
     box.diskFrameRead = async (o = {}) => {
+      o = o && typeof o === 'object' ? o : {};   // (round 22b: null threw after stepping++, the frames held for good; so in the two below)
       if (lost || !fbFloat) return null;
       if (testBy) return { error: 'another test holds the target', by: testBy };   // (testT is one: see diskTestBusy)
       testBy = 'frameread';
@@ -11990,13 +12023,16 @@ void main(){
     // animation frames draw nothing meanwhile. It drew whole frames: 0.9 s in the cut at a fixed level, round 9's checks)
     box.diskSettle = async (maxMs = 5000) => {
       if (lost) return false;
+      maxMs = Math.min(120000, finiteNumber(maxMs) > 0 ? finiteNumber(maxMs) : 5000);   // (round 22b: a number: NaN settled for as long as it was busy)
       const t0 = performance.now();
       stepping++;
       try {
         await warmNow(maxMs);
         const st = {};
         for (let round = 0; round < 2; round++) {
-          if (round === 1) aeRestart();
+          // (round 22b: the second round, the exposure found again from its base, only with time left: with none it restarted the
+          // exposure, drew one frame and stopped, the picture less settled than before it)
+          if (round === 1) { if (performance.now() - t0 > maxMs) break; aeRestart(); }
           for (;;) {
             await scriptFrame('settle', st); if (lost) return false;
             if (!busy() || performance.now() - t0 > maxMs) break;
@@ -12104,7 +12140,7 @@ void main(){
         for (;;) {
           await gpuDone(); if (lost) return;
           const now = performance.now(), ms = now - t; piece('probe', ms, j, j && j.stages ? { stage: j.sentStage } : {});
-          if (bandJob !== j) break;
+          if (!j || bandJob !== j) break;   // (round 22b: nothing drawn, j null, as scriptFrame since 1.12.0)
           j.rows = rowsAfter(st, j, ms, 60);
           bandStep(); t = performance.now();
         }
@@ -12233,7 +12269,7 @@ void main(){
         if (isFinite(f1) && f1 >= 0) kickFirstSet = Math.min(32, Math.round(f1));
         if (isFinite(l1) && l1 >= 0) kickLeast = Math.min(64, Math.round(l1));
         if (o.flush === 'kick' || o.flush === 'piece') kickFlush = o.flush;
-        const mb = finiteNumber(o.mb); if (isFinite(mb) && mb >= 1 && mb <= 64) { SPLIT.MB = mb; dropState(); }   // (the state's size a set, MB)
+        const mb = finiteNumber(o.mb); if (isFinite(mb) && mb >= 1 && mb <= 64) { SPLIT.MB = mb; cancelJob(); dropState(); }   // (round 22b: the band in kicks left first: its next kick read the state dropped)   // (the state's size a set, MB)
       }
       if (o != null) touched();
       return { on: splitOn, k: kickK, adapt: kickAdapt, ks: { ...kickKOf }, each: kickEach, flush: kickFlush, worst: JSON.parse(JSON.stringify(kickWorst)), t: JSON.parse(JSON.stringify(kickT)), need: Object.fromEntries(Object.entries(kickNeed).map(([key, r]) => [key, Math.max(...r)])), broken: Object.keys(splitBroken),
@@ -12264,6 +12300,7 @@ void main(){
     // (round 10a, the coordinator after a frame of 17 bands at a kick of 16 steps differed: o.k, the work of a kick held for the
     // frame in kicks; o.rows, its bands at most so many rows, so that a frame of many bands is compared on purpose)
     box.diskSplitTest = async (o = {}) => {
+      o = o && typeof o === 'object' ? o : {};
       if (lost || !fbFloat) return null;
       if (testBy) return { error: 'another test holds the target', by: testBy };   // (see diskTestBusy)
       testBy = 'splittest';
@@ -12412,10 +12449,11 @@ void main(){
     // offsets, as the study's reference); o.keep, the frames after which the average of the sums is read (coCur: moment 0 and
     // moment 0 times moment 1 over 50, see coWeight). The exposure and the line's range held; the clock set back after.
     box.diskCoFrames = async (o = {}) => {
+      o = o && typeof o === 'object' ? o : {};
       if (lost || !fbFloat) return null;
       await gpuDone(); stepping++;
       const e0 = [aeLn, aeGoal, coLn, coGoal], t0 = time, n = Math.max(1, Math.min(256, Math.round(finiteNumber(o.n) || 1)));
-      const ema = Math.max(0, Math.round(finiteNumber(o.ema) || 0)), dt = finiteNumber(o.dt) || 0, keep = new Set(o.keep || [n - 1]);
+      const ema = Math.max(0, Math.round(finiteNumber(o.ema) || 0)), dt = finiteNumber(o.dt) || 0, keep = new Set(Array.isArray(o.keep) ? o.keep : [n - 1]);
       try {
         await warmNow(); if (lost) return null;
         if (lookNow !== 'co' || opt.coMode === 'chan' || !full) return { error: 'not the moments' };
@@ -12465,7 +12503,7 @@ void main(){
       // (round 9: every snapshot one frame at a time, each band in a task of its own and waited for, so that no piece of GPU
       // work is long and the browser can show its own frames between them; the animation frames draw nothing meanwhile)
       const sc0 = opt.scale, k = o.size > 1 ? Math.min(o.size, box.diskSnapMax().k) : 1;
-      snapBands = Math.max(1, Math.min(64, Math.round(o.bands || 1)));
+      snapBands = Math.max(1, Math.min(64, Math.round(finiteNumber(o.bands) || 1)));   // (round 22b: a number only: NaN bands drew whole frames for ever)
       snapping = true;
       try {
       // (round 9: the planned scale first, so that nothing is drawn at the larger size with the scale before)
@@ -12488,17 +12526,18 @@ void main(){
       // bands; the last one too, and then the finished picture is shown once more (present: the display pass alone, cheap)
       // in the same task as the read back below, since after a wait the browser may have shown and cleared the drawing
       // buffer, and a read back that waits for a whole heavy frame holds the GPU's process for its whole time)
-      const n = o.frames || ACC_SNAP;
+      const nF = Math.round(finiteNumber(o.frames)), n = nF >= 1 ? Math.min(nF, 1024) : ACC_SNAP;
       // (round 11b: and as it goes, the pieces so far, the picture and the last piece (its time, the frame's kicks, the band's rows and
       // kicks): whether a long snapshot is slow or stuck)
       snapLog = { k, scale: opt.scale, size: [canvas.width, canvas.height], bands: [], ms: [], band: [], pieces: 0, sub: 0, last: null };
       // (round 9: each band's rows from the dearest rows so far, aiming at half of bandMs or the budget; see rowsAfter. The
       // first band no larger than the bands asked for or the guard's would be)
-      const bm = o.bandMs || 250, aim = 0.5 * (gBudget > 0 ? Math.min(gBudget, bm) : bm), st = {};
+      const bm = finiteNumber(o.bandMs) > 0 ? finiteNumber(o.bandMs) : 250, aim = 0.5 * (gBudget > 0 ? Math.min(gBudget, bm) : bm), st = {};
       // (round 11b) { stop }: a function asked between pieces (and pictures); true leaves the frame where it is, as a jump does
       // (cancelJob: the picture before kept), and the snapshot gives null: an exporter's Cancel taken within a piece, not a picture
       // (a picture of the visible look at 1080p is some 45 pieces)
       const stopped = () => !!(o.stop && o.stop());
+      let redo = 0;
       for (let i = 0; i < n; i++) {
         await gpuDone(); if (lost || stopped()) return null;   // (the frames before it done first)
         const t0 = performance.now();
@@ -12520,7 +12559,10 @@ void main(){
         }
         const dt = performance.now() - t0;
         snapLog.bands.push(j ? j.n : 1); snapLog.ms.push(Math.round(dt)); snapLog.band.push(Math.round(bMax));
-        if (j && !j.first && !document.hidden) gNote(j.key.replace(/:F$/, ''), sum, opt.scale * snapK, j.n || 1, bMax, /:F$/.test(j.key));
+        // (round 22b: a frame left on the way, a jump or a script's draw meanwhile, is not a frame of the picture: its average was
+        // dropped with it (frameLeft), so the picture's frames start over, twice at most; nor is its time this kind's cost)
+        if (j && j.cancelled) { if (redo++ < 2) { i = -1; continue; } }
+        else if (j && !j.first && !document.hidden) gNote(j.key.replace(/:F$/, ''), sum, opt.scale * snapK, j.n || 1, bMax, /:F$/.test(j.key));
         if (o.onFrame && i < n - 1) o.onFrame(i + 1, n);
       }
       present();
@@ -12540,8 +12582,11 @@ void main(){
       if (o.canvas) return out;
       return new Promise((res) => out.toBlob(res, 'image/png'));
       } finally {
-        fullWait = false; snapBands = 1; snapping = false; bandJob = null; dirty = true;
-        if (snapK !== 1) { snapK = 1; opt.scale = sc0; resize(); } else if (opt.scale !== sc0) { opt.scale = sc0; rescale(); }
+        // (round 22b: a frame left in hand, the snapshot stopped or failed, left as a jump leaves it (cancelJob: its kicks' queries
+        // dropped, its pieces not counted in the next frame's); bandJob = null had kept them. And a resize asked for meanwhile, now)
+        fullWait = false; snapBands = 1; snapping = false; cancelJob(); dirty = true;
+        const due = resizeDue; resizeDue = false;
+        if (snapK !== 1) { snapK = 1; opt.scale = sc0; resize(); } else if (due) { opt.scale = sc0; resize(); } else if (opt.scale !== sc0) { opt.scale = sc0; rescale(); }
       }
     };
     return true;
