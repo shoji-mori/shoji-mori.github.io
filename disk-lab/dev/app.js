@@ -4,20 +4,20 @@
 // engine through the engine's public API and events.
 // See DESIGN.md for the reasons behind each choice.
 import { PLACES, placeById, placeState, fitDistance } from './places.js?v=389a9cd3e3';
-import { WORDS } from './words.js?v=ad44bee6d3';
-import { probe, calibrate, govern, scaleFor, MIN_SCALE } from './quality.js?v=05d0e32989';
+import { WORDS } from './words.js?v=24e88389cd';
+import { probe, calibrate, govern, MIN_SCALE } from './quality.js?v=05d0e32989';
 import { snapshot, toPng, framed, cropFor } from './capture.js?v=0ced47c1fa';
 import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stashFor, sceneWriter } from './seq.js?v=bdba4fa0e2';
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=7b591f35b8';
 import { mp4Parts } from './mp4.js?v=4e35f951d3';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=93cbec0fdf';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=427e66ec5f';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.12.4-dev.82', RELEASED = '2026-11-30';
+const VERSION = '1.13.0-dev.83', RELEASED = '2026-11-30';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -287,9 +287,7 @@ function goPlace(i, { fly = true } = {}) {
     guardSwitch(keyOf({ ...S(), ...st }));   // (round 9: the scale lowered first if the place's look or cut is dearer)
     box.diskSet({ ...st, fly: fly && !reduce ? 1 : 0 });
     target = { ...st, time: S().time };
-    // (the default Best starts each place from 100 %: its quiet steps were for the view left)
-    if (bestDefault() && st.look !== 'co') bestReset();
-    if (quality !== 'auto') { relaxGuard(); applyFixed(); }
+    if (quality !== 'auto') applyFixed();
   } else setPoster(pl.id);
   renderPlace();
   sync();
@@ -630,7 +628,7 @@ function sync() {
   // (a still picture's scale is for that picture: the clock started, or another look, by any way, ends it)
   if (sharpFrom && ((!s.paused && !reduce) || s.look + s.coMode !== sharpWhat)) unsharpen();
   const base = diag.calibration && diag.calibration.scale, co = s.look === 'co';
-  if (co !== wasCo && quality !== 'auto' && !holdSharp) { qCap = 1; costs.length = 0; scaleTo(fixedScale()); }
+  if (co !== wasCo && quality !== 'auto' && !holdSharp) scaleTo(fixedScale());
   else if (co && !wasCo && !sharpFrom && !holdSharp) runScale = scaleTo(CO_FLOOR);
   else if (!co && wasCo && !sharpFrom && !holdSharp && base) runScale = scaleTo(base);
   wasCo = co;
@@ -1605,24 +1603,8 @@ stage.addEventListener('pointerdown', (e) => { if (!pop.hidden && !pop.contains(
 // (a frame of seconds can make the GPU drop the WebGL context; the CO line's moments at full resolution did), and the
 // note says so. In the CO look a fixed level starts from CO_FLOOR, as Auto does. (Round 10a, dev.5: a fixed level is not
 // lowered for slow frames; dev.6: nor capped in the CO look, see sync)
-// Round 6: Best is the default (the owner: "the resolution can be the highest, basically"). Not chosen, it keeps the
-// picture moving: where frames take longer than BEST_SLOW while the clock runs and the view rests, it steps down quietly
-// to the fixed level whose frame is predicted under BEST_AIM (80 %, then 55 %, 35 %), and back up when a frame there
-// would be under BEST_UP, saying so in the quality's note only (no toast: the visitor did not choose it). A new place
-// starts again from 100 %. Chosen, Best holds 100 % as the other fixed levels hold theirs (only the guard against stalls).
-// Round 7 (the owner: "after stepping down quietly, step up again quietly when it can"): the quiet step (bestCap) is for
-// the running clock only; a paused picture is accumulated at 100 % as before (the guard against stalls still applies), and
-// when the clock runs again it starts from the step it had. Up one level at a time, once the frames at the next level are
-// predicted under BEST_UP (the 40 / 70 ms band is the hysteresis) and at least the hold after the last change has passed:
-// BEST_HOLD, doubled (to BEST_HOLD_MAX) each time a step up has to be taken back within BEST_UNDO, back to BEST_HOLD at
-// a new place, so that a view at the edge does not go up and down every few seconds. Frames that come at the display's
-// pace (a mean under BEST_PACED) say nothing of the room left, so there the next level is tried (and taken back, with the
-// longer hold, if it is slow). The guard against stalls lowers this step while the clock runs (so that it comes back up
-// the same way) and the level of a paused picture otherwise (back to the level when the clock starts or stops, the view
-// moves or the place changes: a cap that never relaxed kept a view at its lowest after one slow moment).
-const BEST_SLOW = 70, BEST_AIM = 60, BEST_UP = 40, BEST_PACED = 22, BEST_STEPS = [1, 0.8, 0.55, 0.35];
-const BEST_HOLD = 3000, BEST_HOLD_MAX = 24000, BEST_UNDO = 8000;
-let quality = 'full', qCap = 1, qChosen = false, bestCap = 1;
+// Round 6: Best is the default (the owner: "the resolution can be the highest, basically").
+let quality = 'full', qChosen = false;
 // (a level chosen: kept with the settings since round 9, for the visit before)
 // (round 10a: after a bad end, not applied this once; kept, keptQuality, for the safe start's "restore")
 let keptQuality = null;
@@ -1640,7 +1622,6 @@ function renderQuality() {
 // (round 10a, dev.5: Auto at rest is the ramp's (stillStep), not the frame rate's: the governor rests; its scale at the start,
 // runScale, is what the lighter picture while moving is taken from)
 const govRest = () => { if (gov) gov.pause(!(quality === 'auto' && moveFrom && !holdSharp)); };
-// (the default Best's quiet step applies while the clock runs; a paused picture is drawn at the level itself)
 // (round 9: and within the guard, allowed: running frames under GUARD_MS, a still picture's within STILL_MS in bands)
 // (round 10a, dev.5, the owner after dev.4 on the iPhone: "at Best, no automatic change of the resolution". A fixed level is
 // fixed: the default Best's quiet step (bestCap) is no more, and the guard does not lower it while the clock runs: in the
@@ -1648,18 +1629,17 @@ const govRest = () => { if (gov) gov.pause(!(quality === 'auto' && moveFrom && !
 // them on a phone (the duty). What is left: the lighter picture while the view moves (the owner's own, see moving), the
 // level's scale reached a rung a picture once the view rests (the ramp, see stillStep), the safe start after a bad end
 // (Auto, with its "restore"), and the gas line's look, whose passes are not in kicks: the guard's cap there, as before)
-const fixedScale = () => Math.min(QUALITY[quality] || 1, qCap, live() ? allowed() : 1);
+const fixedScale = () => Math.min(QUALITY[quality] || 1, live() ? allowed() : 1);
 // the scale a fixed level asks for now, set when it changed (the clock paused or running again; not while the view moves,
 // a still picture is sharpened, a measurement holds the governor or a picture is being saved)
-let fixedPaused = null, skipFrames = 0;
+let fixedPaused = null;
 function applyFixed() {
   if (quality === 'auto' || !live() || moveFrom || holdSharp || sharpFrom || saving || !calibrated || 'lost' in lab.dataset) return;
   const p = !!S().paused;
   // (round 10a, dev.5: the ramp goes on whether the clock runs or not: a pause, the idle rest's among them, keeps the picture)
-  if (p !== fixedPaused) { fixedPaused = p; relaxGuard(); syncQuality(); }
+  if (p !== fixedPaused) { fixedPaused = p; syncQuality(); }
   const want = fixedScale();
-  // (the frames still in flight were drawn at the scale left: not counted for the guards)
-  if (Math.abs(box.diskScale() - want) > 0.004) { scaleTo(want); skipFrames = 3; }
+  if (Math.abs(box.diskScale() - want) > 0.004) scaleTo(want);
 }
 // the visitor's choice (kept for the visit); applyQuality: the level applied, chosen or the default
 function setQuality(k) {
@@ -1672,12 +1652,12 @@ function setQuality(k) {
   applyQuality(k);
 }
 function applyQuality(k) {
-  quality = k; qCap = 1; costs.length = 0; bestReset();
+  quality = k;
   unsharpen();
   if (live()) {
     box.diskSet({ fx: k === 'auto' ? fxAuto() : FX_OF[k] ?? 2 });   // (round 8: the finish, see FX_OF)
     if (k === 'auto') { const base = diag.calibration && diag.calibration.scale || 0.5; runScale = scaleTo(S().look === 'co' ? CO_FLOOR : base); }
-    else { qCap = 1; scaleTo(fixedScale()); }   // (round 10a, dev.6: the gas line's too, its passes in kicks or in bands: its level, not CO_FLOOR)
+    else scaleTo(fixedScale());   // (round 10a, dev.6: the gas line's too, its passes in kicks or in bands: its level, not CO_FLOOR)
   }
   govRest();
   sync();
@@ -1689,61 +1669,7 @@ function syncQuality() {
   else if (bestDefault()) n.textContent = w.bestNote;
   else n.textContent = w.fixedNote(Math.round(100 * (QUALITY[quality] || 1)));
 }
-// the frames' intervals at a fixed level (consecutive frames: the clock running or a picture being averaged)
-// the guard's cap back to the level's own
-function relaxGuard() { if (qCap < 1) { qCap = 1; costs.length = 0; } }   // (round 10a, dev.6: the level's, in every look)
-const costs = [], bestRuns = [];
-let bestT = 0, bestChanged = 0, bestUpAt = -1e9, bestHold = BEST_HOLD;
 const bestDefault = () => quality === 'full' && !qChosen;
-// (a new place, a new level: Best from 100 % with the shortest hold)
-function bestReset() { bestCap = 1; bestRuns.length = 0; bestHold = BEST_HOLD; bestUpAt = -1e9; bestChanged = 0; }
-// the default Best's quiet steps (see BEST_SLOW): from the frames of the running clock at a resting view, over 1.5 s
-function guardBest(dt) {
-  // (round 10a, dev.5: Best is fixed, see fixedScale: no quiet steps)
-  bestRuns.length = 0; if (dt >= 0) return;
-  if (!(dt > 0 && dt < 2000)) return;
-  bestRuns.push(dt);
-  const now = performance.now();
-  if (now - bestT < 1500 || bestRuns.length < 8) return;
-  const mean = bestRuns.reduce((a, b) => a + b, 0) / bestRuns.length, s = box.diskScale();
-  bestRuns.length = 0; bestT = now;
-  const at = (to) => mean * (0.12 + 0.88 * (to * to) / (s * s));   // (a frame at another scale: 12 % fixed, the rest with the pixels, as scaleFor)
-  let to = bestCap;
-  if (mean > BEST_SLOW) {
-    to = BEST_STEPS.find((l) => l < bestCap - 0.005 && at(l) <= BEST_AIM) ?? BEST_STEPS[BEST_STEPS.length - 1];
-    // (a step up taken back soon: wait longer before the next one)
-    if (now - bestUpAt < BEST_UNDO) bestHold = Math.min(BEST_HOLD_MAX, 2 * bestHold);
-  } else if (now - bestChanged >= bestHold) {
-    const up = BEST_STEPS.slice().reverse().find((l) => l > bestCap + 0.005);
-    if (up && (mean < BEST_PACED || at(up) < BEST_UP)) { to = up; bestUpAt = now; }
-  }
-  if (Math.abs(to - bestCap) > 0.005) {
-    bestCap = to; bestChanged = now;
-    if (bestLog) bestLog.push({ t: Math.round(now), to, mean: Math.round(mean), from: Math.round(100 * s) / 100 });
-    applyFixed(); sync();
-  }
-}
-let bestLog = null;   // (for measurements: diskLab.bestLog(true) records each quiet step)
-function guardFixed(dt, acc, accMax, bands = 1) {
-  if (quality === 'auto' || !live() || holdSharp || moveFrom) return;
-  // (round 10a, dev.5: a fixed level is not lowered for a slow frame, see fixedScale; dev.6: in the gas line's look neither, its
-  // passes in kicks (the cheaper tier) or in bands of whole rays within a desktop's budget)
-  costs.length = 0; if (dt >= 0) return;
-  guardBest(dt);
-  // (round 9: a still picture's frame drawn in bands comes after several animation frames, its bands each within the
-  // guard's budget: its interval is not the length of a piece of GPU work)
-  if (bands > 1) { costs.length = 0; return; }
-  if (!(dt > 0) || (S().paused && !(acc >= 2 && acc <= accMax))) return;
-  costs.push(dt); if (costs.length > 6) costs.shift();
-  const mean = costs.reduce((a, b) => a + b, 0) / costs.length, s = box.diskScale();
-  if ((dt > 600 || (costs.length >= 4 && mean > 220)) && s > CO_FLOOR + 0.005) {
-    const to = Math.max(CO_FLOOR, Math.min(s * 0.85, scaleFor(Math.max(dt, mean), s, 150)));
-    // (round 7: the default Best's running step takes it, and comes back up by its quiet steps)
-    if (bestDefault() && !S().paused && S().look !== 'co') { bestCap = Math.min(bestCap, to); bestChanged = performance.now(); bestRuns.length = 0; }
-    else qCap = to;
-    scaleTo(fixedScale()); costs.length = 0; sync();
-  }
-}
 
 // ---------- the guard (round 9): no frame long enough for the system to stop the GPU ----------
 // The owner's phone lost the WebGL context on switching to the visible look, and the browser then gave no WebGL until it
@@ -1836,7 +1762,7 @@ let bandsSet = 0, engFixed = null;
 function guardApply() {
   if (!live() || 'lost' in lab.dataset || saving || !(gc.c1 > 0)) return;
   const cap = allowed();
-  if (box.diskScale() > cap + 0.004) { box.diskScale(cap); skipFrames = 3; glog('lowered'); }
+  if (box.diskScale() > cap + 0.004) { box.diskScale(cap); glog('lowered'); }
   if (runScale > gc.cap) runScale = gc.cap;
   const c = costAt(box.diskScale());
   const n = Math.min(64, stillNow() || c > GUARD_MS ? Math.max(1, Math.ceil(UNEVEN * c / GUARD_MS)) : 1);
@@ -2730,7 +2656,7 @@ box.addEventListener('diskframe', (e) => {
   // (the intervals between frames of one still picture, at one scale, are what a frame of it costs; a complete picture
   // may be sharpened)
   // (round 9: held, the time the frame waited for the frame rate's cap, is not its cost)
-  const { acc = 0, accMax = 0, bands = 1, held = 0, kicks = 0, key = '' } = e.detail, now = performance.now() - held;
+  const { acc = 0, accMax = 0, bands = 1, held = 0, key = '' } = e.detail, now = performance.now() - held;
   // (round 20z) a frame of another kind than the guard's: in a look switch's first 300 ms (the dip) the engine still draws the look
   // before, and the ramp took those frames, at the scales it was setting, for the new look's picture: from the switch's first rung
   // (0.16 in the visible look on the desktop's frame) to 1 within 0.3 s, so that the new look's first frame came at scale 1, 2.1 s of
@@ -2747,8 +2673,6 @@ box.addEventListener('diskframe', (e) => {
   else if (moveFrom) picMs = 0;
   if (!other && stillStep(acc, accMax)) { if (quality === 'auto') scaleTo(capStill()); else applyFixed(); picMs = 0; sync(); }
   applyFixed();
-  if (skipFrames > 0) { skipFrames--; costs.length = 0; }
-  else guardFixed(lastFrame ? now - lastFrame : 0, acc, accMax, kicks ? Math.max(2, bands) : bands);   // (in kicks: no piece is the frame)
   // (what a frame costs now: consecutive frames, the clock running or a picture being averaged)
   if (bands === 1 && lastFrame && now - lastFrame < 3000 && (!S().paused || acc >= 2)) frameMs = frameMs ? 0.7 * frameMs + 0.3 * (now - lastFrame) : now - lastFrame;
   if (acc >= 2 && lastFrame) { recent.push(now - lastFrame); if (recent.length > 12) recent.shift(); }
@@ -2809,8 +2733,7 @@ stage.addEventListener('pointermove', (e) => { if (e.buttons && e.target === box
 stage.addEventListener('wheel', moving, { capture: true, passive: true });
 function endMoving() {
   if (!moveFrom) return;
-  moveFrom = 0; skipFrames = 3;
-  if (quality !== 'auto') relaxGuard();
+  moveFrom = 0;
   // (round 10a, dev.5: the ramp from the lighter picture, a rung a picture, see stillStep; Auto's too)
   if (live()) scaleTo(quality === 'auto' ? capStill() : fixedScale());
   govRest();
@@ -3544,7 +3467,6 @@ function flyTo(k, { cut = false } = {}) {
   const p = sceneParts(k, S(), aspect());
   if (p.look !== S().look) flogAdd({ k: 'set', look: p.look, path: 1 });   // (the flight record: see setLook)
   if (Object.keys(p.before).length) box.diskSet(p.before);
-  if (quality !== 'auto') relaxGuard();
   const setLooks = () => { guardSwitch(keyOf({ ...S(), look: p.look, coMode: p.coMode, slice: p.slice })); if (Object.keys(p.lookSet).length) box.diskSet(p.lookSet); };
   if (!p.later) setLooks();
   const arrive = () => {
@@ -4430,12 +4352,10 @@ window.diskLab = {
   // (for measurements: also holds the sharpening of a still picture and the CO line's own scale; the scale is the caller's)
   pauseGovernor: (on) => { holdSharp = !!on; if (on) unsharpen(); govRest(); },
   setQuality: (k) => setQuality(k),
-  // (for measurements: record the default Best's quiet steps from now, or stop and return them)
-  bestLog: (on) => { const l = bestLog; bestLog = on ? [] : null; return l; },
   // (round 9: the guard's state, see guardApply: the budget, what is drawn, a frame of it at scale 1, the cap, the still's
   // scale and bands, and its log of steps)
   guard: () => ({ guarded, budget: GUARD_MS, march: box.diskMarch ? box.diskMarch() : null, modelPerMpx: Math.round(modelPerMpx), key: gc.key, c1: Math.round(gc.c1), measured: gc.measured, cap: gc.cap, still: gc.still, bands: bandsSet, phase, crashed, log: gc.log.slice() }),
-  quality: () => ({ quality, chosen: qChosen, defaultLevel: defaults?.quality || (guarded ? 'auto' : 'full'), qCap, bestCap, hold: bestHold, scale: live() ? box.diskScale() : 0, paused: live() ? !!S().paused : null, moving: !!moveFrom, sharpened: !!sharpFrom, held: holdSharp, saving }),
+  quality: () => ({ quality, chosen: qChosen, defaultLevel: defaults?.quality || (guarded ? 'auto' : 'full'), scale: live() ? box.diskScale() : 0, paused: live() ? !!S().paused : null, moving: !!moveFrom, sharpened: !!sharpFrom, held: holdSharp, saving }),
   // Tests can restore the initial safe-start level explicitly. Reset uses the device's normal default.
   defaultQuality: (level = defaults?.quality || (guarded ? 'auto' : 'full')) => {
     qChosen = false;

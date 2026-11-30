@@ -52,7 +52,7 @@
   // problem of Blandford & Payne (1982), with induction, momentum and mass conservation solved together
   // and the solution passing smoothly through the Alfven point. Lever arm lambda = 3 with heavy mass
   // loading kappa = 2.0, as for the winds of protoplanetary disks (the paper's example has lambda = 30);
-  // computed by tools/bp-wind and tabulated in BP below.
+  // computed by tools/bp-wind and tabulated in BPL below (the lambda = 3 table).
   // Self-similarity makes every line the same curve scaled by the radius r0 where it leaves the disk
   // surface (at height z_base):
   //   R = r0 xi(chi),  z = z_base + r0 chi,  phi = phi_foot + Omega_K(r0) t + PHI(chi)
@@ -311,7 +311,7 @@
   // the planet and its circumplanetary disk (out to 0.4 Hill radii) show.
   const PLANET = (() => {
     const A = 3.0, Q = 9.546e-4, RH = A * Math.cbrt(Q / 3);   // (round 8: Q is Jupiter's mass ratio, 9.546e-4; 1e-3 before)
-    return { A, Q, RH, HP: MODEL.H0 * Math.pow(A, 0.25), PHI0: 2.4, WAKE_A: 6.0, WAKE_L: 0.6, WAKE_P: 1, WAKE_X0: 0.1, WAKE_NI: 0.82, WAKE_NO: 0.69 };
+    return { A, Q, RH, PHI0: 2.4, WAKE_A: 6.0, WAKE_L: 0.6, WAKE_P: 1, WAKE_X0: 0.1, WAKE_NI: 0.82, WAKE_NO: 0.69 };
   })();
   // (Disk Lab v2) Several planets: up to MAX, each a Jupiter as above on its own orbit of radius a (au), within RANGE,
   // neighbours at least SPACING apart in the ratio of their radii. Everything above scales with a: the Hill radius
@@ -353,7 +353,10 @@
   // the smallest ratio of radii between neighbours of masses m1 and m2 (M_J)
   const minRatio = (m1, m2) => { const x = 0.5 * MASS.K_HILL * Math.cbrt((qOfM(m1) + qOfM(m2)) / 3); return x < 0.9 ? (1 + x) / (1 - x) : 19; };
   // the pebble isolation mass at a (in units of q)
-  const isoQ = (a) => 25 * MASS.ME * Math.pow(MODEL.H0 * Math.pow(a, 0.25) / 0.05, 3) * (1 + (0.25 + cutSlope(a)) / 6);   // (round 18a: the taper's slope, cutSlope)
+  // (round 22g, the owner's choice: and eq. 11's factor of alpha, 0.34 (log alpha_3 / log alpha)^4 + 0.66, alpha_3 = 1e-3, with the gaps'
+  // alpha (GAP_ALPHA, the parameter alphaGap since round 14a), held within the 1e-4 to 1e-2 Bitsch et al. 2018 simulated (their section
+  // 2.8: a threefold rise over that range): 1 at 1e-3, the value it was fixed at, 0.77 at 1e-4 and 2.38 at 1e-2)
+  const isoQ = (a) => 25 * MASS.ME * Math.pow(MODEL.H0 * Math.pow(a, 0.25) / 0.05, 3) * (1 + (0.25 + cutSlope(a)) / 6) * (0.34 * Math.pow(Math.log(1e-3) / Math.log(Math.min(1e-2, Math.max(1e-4, GAP_ALPHA))), 4) + 0.66);   // (round 18a: the taper's slope, cutSlope)
   const GT_N = 2048;   // radii of the gaps' table (see gapT)
   // the wake's strength: WAKE_FAR of its amplitude when the camera is beyond D1 au from the planet's orbit (the circle
   // R = a in the midplane; the usual view is at 23 au), all of it within D0, eased in between, so that from the usual view
@@ -507,17 +510,7 @@
   const cutRGB = (hex) => [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) / 255 * 1e4) / 1e4);
   const cutV3 = (hex) => 'vec3(' + cutRGB(hex).map(G).join(', ') + ')';
   const BP = {
-    C0: 0.25, SMAX: 5.484797, CHIMAX: 60.0, A0: 2.0570, B0: -3.9977,   // table grid; dR/dz and B_phi/B_z at the surface
-    XI: [1, 1.0459, 1.094, 1.1445, 1.1974, 1.253, 1.3114, 1.3727, 1.4372, 1.5049, 1.5762, 1.6512, 1.73, 1.813, 1.9003, 1.9921, 2.0887, 2.1904, 2.2973, 2.4097, 2.5279, 2.6521, 2.7827, 2.9198, 3.0638, 3.215, 3.3736, 3.5398, 3.714, 3.8963, 4.0871, 4.2865, 4.4948, 4.712, 4.9383, 5.1739, 5.4186, 5.6726, 5.9356, 6.2076, 6.4881, 6.7769, 7.0733, 7.3768, 7.6864, 8.0012, 8.3199, 8.6411, 8.963, 9.2838, 9.601, 9.9122, 10.214, 10.505, 10.779, 11.034, 11.265, 11.469, 11.64, 11.775, 11.869, 11.919, 11.919, 11.868],
-    PHI: [0.0039947, -0.084394, -0.17558, -0.26978, -0.36721, -0.4681, -0.57269, -0.68123, -0.79399, -0.91124, -1.0333, -1.1604, -1.293, -1.4314, -1.576, -1.7271, -1.8852, -2.0508, -2.2244, -2.4065, -2.5976, -2.7984, -3.0095, -3.2316, -3.4656, -3.7122, -3.9722, -4.2468, -4.5368, -4.8434, -5.1677, -5.5112, -5.8752, -6.2612, -6.6709, -7.106, -7.5685, -8.0605, -8.5843, -9.1424, -9.7374, -10.372, -11.05, -11.775, -12.55, -13.38, -14.268, -15.221, -16.242, -17.34, -18.518, -19.786, -21.149, -22.618, -24.2, -25.907, -27.748, -29.737, -31.887, -34.211, -36.727, -39.45, -42.4, -45.597],
-    TAU: [-4.0518, 0.1778, 1.2026, 1.8367, 2.3168, 2.712, 3.0559, 3.3658, 3.6529, 3.923, 4.1815, 4.4316, 4.6761, 4.9172, 5.1565, 5.3957, 5.6359, 5.8785, 6.1245, 6.3749, 6.6307, 6.8929, 7.1625, 7.4404, 7.7276, 8.0253, 8.3344, 8.6561, 8.9916, 9.342, 9.7088, 10.093, 10.497, 10.922, 11.369, 11.841, 12.34, 12.867, 13.425, 14.017, 14.645, 15.313, 16.024, 16.781, 17.588, 18.449, 19.37, 20.354, 21.408, 22.537, 23.749, 25.049, 26.447, 27.95, 29.569, 31.312, 33.193, 35.222, 37.414, 39.784, 42.348, 45.123, 48.13, 51.389],
-    // density along the line in units of rho0 r0^-3/2, kappa / (xi J f) with J = xi - chi dxi/dchi; it diverges at
-    // the surface, where the cold flow starts from rest (f -> 0), so the first value stands for that limit
-    ETA: [9712.7, 114.84, 53.297, 32.953, 22.902, 16.963, 13.075, 10.357, 8.3677, 6.8612, 5.6909, 4.7635, 4.0166, 3.4074, 2.9051, 2.4872, 2.137, 1.8416, 1.5911, 1.3778, 1.1953, 1.0387, 0.90395, 0.78766, 0.68709, 0.59995, 0.52432, 0.45859, 0.40138, 0.35155, 0.30808, 0.27015, 0.23702, 0.20807, 0.18275, 0.1606, 0.14122, 0.12424, 0.10938, 0.096359, 0.08495, 0.074951, 0.066187, 0.058503, 0.051767, 0.045861, 0.040682, 0.036141, 0.032161, 0.028672, 0.025615, 0.022938, 0.020595, 0.018547, 0.01676, 0.015202, 0.013849, 0.012678, 0.011669, 0.010805, 0.010072, 0.0094577, 0.0089504, 0.008541],
-    // velocity of the gas in units of v_K(r0): F = v_z, G = v_phi, and XIP = dxi/dchi, so (v_R, v_phi, v_z) = (F XIP, G, F)
-    F: [-4.5929e-07, 0.016636, 0.034177, 0.052607, 0.071908, 0.092062, 0.11305, 0.13485, 0.15744, 0.1808, 0.20489, 0.2297, 0.25518, 0.28132, 0.30808, 0.33542, 0.36331, 0.39171, 0.4206, 0.44992, 0.47964, 0.50972, 0.54012, 0.5708, 0.60172, 0.63283, 0.6641, 0.69547, 0.72691, 0.75838, 0.78982, 0.8212, 0.85248, 0.8836, 0.91453, 0.94522, 0.97563, 1.0057, 1.0354, 1.0647, 1.0936, 1.1219, 1.1498, 1.177, 1.2036, 1.2296, 1.2548, 1.2793, 1.303, 1.3259, 1.348, 1.3691, 1.3893, 1.4086, 1.4269, 1.4441, 1.4604, 1.4755, 1.4897, 1.5028, 1.515, 1.5262, 1.5365, 1.546],
-    G: [1, 0.98014, 0.96029, 0.94045, 0.92062, 0.90082, 0.88104, 0.86131, 0.84163, 0.82202, 0.80248, 0.78305, 0.76372, 0.74452, 0.72547, 0.70659, 0.68788, 0.66937, 0.65108, 0.63302, 0.61521, 0.59767, 0.58041, 0.56345, 0.5468, 0.53048, 0.5145, 0.49887, 0.48361, 0.46871, 0.4542, 0.44009, 0.42637, 0.41305, 0.40015, 0.38767, 0.37561, 0.36397, 0.35276, 0.34198, 0.33163, 0.32173, 0.31225, 0.30322, 0.29464, 0.28649, 0.2788, 0.27156, 0.26477, 0.25845, 0.2526, 0.24723, 0.24236, 0.23799, 0.23414, 0.23083, 0.22809, 0.22594, 0.22442, 0.22357, 0.22343, 0.22406, 0.22552, 0.22792],
-    XIP: [2.0609, 1.9789, 1.9015, 1.8284, 1.759, 1.6931, 1.6303, 1.5704, 1.5132, 1.4585, 1.406, 1.3556, 1.3072, 1.2606, 1.2157, 1.1723, 1.1305, 1.09, 1.0508, 1.0129, 0.97604, 0.94029, 0.90556, 0.87178, 0.8389, 0.80686, 0.77563, 0.74515, 0.71538, 0.68629, 0.65784, 0.63, 0.60273, 0.576, 0.54978, 0.52406, 0.49881, 0.474, 0.44962, 0.42564, 0.40205, 0.37885, 0.35601, 0.33353, 0.31139, 0.28961, 0.26817, 0.24709, 0.22636, 0.20601, 0.18604, 0.1665, 0.1474, 0.1288, 0.11074, 0.093289, 0.076514, 0.0605, 0.045335, 0.031109, 0.017912, 0.0058173, -0.0051234, -0.014892]
+    C0: 0.25, SMAX: 5.484797, CHIMAX: 60.0   // table grid
   };
   // (Disk Lab v2, round 8, the owner: "the lever arm from small to large, rather than one lambda, may look good") The wind
   // takes the solution for the lever arm of each line: lambda(Rf) = LAM.A + LAM.B (Rf / 1 au)^-1/2 within the tables' range,
@@ -545,11 +538,19 @@
   // (round 13c) the mass budget's settings (see MFLUX), and its lambda in ln R through three anchors: lin at the dust's inner
   // edge R_IN, lo at R_TI, hi at R_OUT (held inside R_IN and beyond R_OUT)
   let MF = null;
+  // (round 22g, the owner's choice: the inner ramp only where R_TI lies beyond R_IN; else lin is held inside R_TI, as it is inside R_IN.
+  // With R_TI at or inside R_IN (a low Mdot with a high alpha or T_TI: 1e-9 alone gives 0.089 au) the ramp's ln(R_TI / R_IN) was 0 or
+  // negative, the clamp gave lo inside R_TI, and the inner lines' lambda fell from 4 to 1.2 as R_TI crossed R_IN: the share reaching
+  // the star 0.92 at 0.080 au, 0.31 at 0.079. Now the profile goes over continuously. The same in lamProf, the shaders')
   const lamRise = (M, R) => (R < NONIDEAL.R_TI
-    ? M.lin + (M.lo - M.lin) * Math.min(Math.max(Math.log(R / MODEL.R_IN) / Math.log(NONIDEAL.R_TI / MODEL.R_IN), 0), 1)
+    ? (NONIDEAL.R_TI > MODEL.R_IN ? M.lin + (M.lo - M.lin) * Math.min(Math.max(Math.log(R / MODEL.R_IN) / Math.log(NONIDEAL.R_TI / MODEL.R_IN), 0), 1) : M.lin)
     : M.lo + (M.hi - M.lo) * Math.min(Math.log(R / NONIDEAL.R_TI) / Math.log(MODEL.R_OUT / NONIDEAL.R_TI), 1));
   // the lines' lambda: with the budget's profile (MF.rise) that one, else round 8's; within the tables' range either way
   const lamOf = (Rf) => Math.min(LAM.MAX, Math.max(LAM.MIN, MF && MF.rise ? lamRise(MF, Rf) : LAM.A + LAM.B / Math.sqrt(Rf)));
+  // (the tables' columns: A0 and B0, dR/dz and B_phi/B_z at the surface; ETA, the density along the line in units of rho0 r0^-3/2,
+  // kappa / (xi J f) with J = xi - chi dxi/dchi; it diverges at the surface, where the cold flow starts from rest (f -> 0), so the
+  // first value stands for that limit; F, G and XIP, the velocity of the gas in units of v_K(r0): F = v_z, G = v_phi, and XIP =
+  // dxi/dchi, so (v_R, v_phi, v_z) = (F XIP, G, F). Until round 22e BP held the lambda = 3 table's columns too, as they are here)
   const BPL = [
     { LAM: 1.8, KAP: 15.0, A0: 1.847397, B0: -11.98951, // table-l1.8-k15.json
       XI: [1, 1.0411, 1.0837, 1.1281, 1.1742, 1.2224, 1.2726, 1.325, 1.3798, 1.4371, 1.4969, 1.5596, 1.6251, 1.6937, 1.7656, 1.8408, 1.9195, 2.002, 2.0884, 2.1788, 2.2735, 2.3725, 2.4762, 2.5845, 2.6979, 2.8163, 2.9399, 3.0689, 3.2035, 3.3438, 3.4898, 3.6417, 3.7995, 3.9633, 4.1331, 4.3089, 4.4907, 4.6782, 4.8715, 5.0702, 5.2741, 5.483, 5.6963, 5.9136, 6.1344, 6.358, 6.5836, 6.8104, 7.0374, 7.2636, 7.4877, 7.7083, 7.9241, 8.1335, 8.3346, 8.5258, 8.7049, 8.8698, 9.0183, 9.1478, 9.2559, 9.3396, 9.396, 9.4219],
@@ -703,7 +704,7 @@ float zBase(float Rf){ float H = H0 * pow(Rf, 1.25); return H * sqrt(2.0 * max($
 // uLamP.z at R_OUT (lamProf, held outside them); 0, round 8's; the lines' solutions within the tables' range (set in the wind
 // map, the one program that asks for it)
 uniform vec4 uLamP;
-float lamProf(float r){ return r < R_TI ? mix(uLamP.w, uLamP.y, clamp(log(r / R_IN) / log(R_TI / R_IN), 0.0, 1.0)) : mix(uLamP.y, uLamP.z, clamp(log(r / R_TI) / log(R_OUT / R_TI), 0.0, 1.0)); }
+float lamProf(float r){ return r < R_TI ? (R_TI > R_IN ? mix(uLamP.w, uLamP.y, clamp(log(r / R_IN) / log(R_TI / R_IN), 0.0, 1.0)) : uLamP.w) : mix(uLamP.y, uLamP.z, clamp(log(r / R_TI) / log(R_OUT / R_TI), 0.0, 1.0)); }   // (round 22g: see lamRise)
 float lamOf(float Rf){ return clamp(uLamP.x > 0.5 ? lamProf(Rf) : ${G(LAM.A)} + ${G(LAM.B)} * inversesqrt(Rf), ${G(LAM.MIN)}, ${G(LAM.MAX)}); }
 // the rows of the line with foot Rf: j, and the share of row j + 1
 vec2 lamRow(float Rf){
@@ -763,15 +764,12 @@ float footRadius(float R, float h, float s){
   // starlight scattered toward the observer, and so does the irradiated surface of the disk. Henyey-
   // Greenstein phase functions in the scattering angle star -> point -> observer, with the asymmetry
   // chosen for the picture: strongly forward for the wind (g = 0.6: 25 times brighter straight ahead
-  // than at 90 degrees, given relative to 90 degrees and softly limited so the peak does not burn out),
-  // near-isotropic for the disk surface (g = 0.3: 2.7 straight ahead, 0.4 straight back, mean 1).
+  // than at 90 degrees, given relative to 90 degrees and softly limited so the peak does not burn out).
   const SCATTER_GLSL = `
-const float G_WIND_HG = 0.6, G_DISK_HG = 0.3;
+const float G_WIND_HG = 0.6;
 float hg(float mu, float g){ return (1.0 - g * g) * pow(1.0 + g * g - 2.0 * g * mu, -1.5); }   // mean 1 over all directions
-float phaseHG(float mu){ float p = hg(mu, G_WIND_HG) / hg(0.0, G_WIND_HG); return p / (1.0 + p / 8.0); }
 // the wind gas, seen through long paths toward the star, has its forward peak limited more (to 3)
 float phaseGas(float mu){ float p = hg(mu, G_WIND_HG) / hg(0.0, G_WIND_HG); return p / (1.0 + p / 3.0); }
-float phaseDisk(float mu){ return hg(mu, G_DISK_HG); }
 `;
   const VS = `#version 300 es
 layout(location = 0) in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -827,10 +825,9 @@ float betaOver(float R, float lnR, float H, float cut){
   return ${G(MODEL.C_OVER)} / CREST_V.w * h * h * exp(LNTAU1 - 1.25 * lnR - cut - 0.5 * CREST_V.w * CREST_V.w / (h * h));
 }
 #endif
-// the temperature (round 7, see THERMO in the script): T_i^4 = TH_KI beta / R^2 and T_ds^5 = TH_KDS5 / R^2, both times the
-// star's luminosity uLum (the outburst), T_acc^4 = TH_KM / R^3 (at the midplane), T_vis = TH_KV R^-0.9
-const float TH_KI = ${G(+THERMO.KI.toPrecision(6))}, TH_KDS5 = ${G(+THERMO.KDS5.toPrecision(6))}, TH_KM = ${G(+THERMO.KM.toPrecision(6))}, TH_KV = ${G(+THERMO.KV.toPrecision(6))};
-const float TH_TAUH = ${G(THERMO.TAU_HEAT)}, TH_TSUB = ${G(THERMO.T_SUB)}, TH_TF4 = ${G(Math.pow(THERMO.T_FLOOR, 4))};
+// the temperature (round 7, see THERMO in the script): T_ds^5 = TH_KDS5 / R^2, times the star's luminosity uLum (the outburst)
+const float TH_KDS5 = ${G(+THERMO.KDS5.toPrecision(6))};
+const float TH_TSUB = ${G(THERMO.T_SUB)}, TH_TF4 = ${G(Math.pow(THERMO.T_FLOOR, 4))};
 const float OMEGA0 = 0.5236;            // 2π / 12 s at 1 au (visual time)
 const float MAG_RS = ${G(MAG.RS)}, MAG_RT = ${G(MAG.RT)};   // the star's radius and the magnetosphere's (au; see MAG)
 const float MAG_DL = ${G(MAG.DL)};   // the curtains' bundle of lines: L from MAG_RT to MAG_RT (1 + MAG_DL)
@@ -1268,21 +1265,20 @@ void main(){
   float dist = length(d); vec3 rd = d / dist;
   float fp = dist * uPixA / R * (1.0 + (1.0 / max(abs(rd.z), 0.1) - 1.0) * abs(dot(P / R, normalize(rd.xy + 1e-6))));
   fp = max(fp, 3.0 * LNR_SPAN / uMapRes.x);
-  // (the structure is only in the thermally ionized inner disk; its shadows reach out to twice its radius)
-  vec3 n = A > 0.0 ? turb(lnR, phi, Om, fp, uSeed, true, 0.0, CELLS) * A : vec3(0.0);
+  vec3 n = turb(lnR, phi, Om, fp, uSeed, true, 0.0, CELLS) * A;
   // cast shadows: the optical depth toward the star builds up mostly over the last part of the ray
   // (R' = t R, t from 0.5 to 1, weighted by the smooth profile), where the turbulence raises or lowers
   // the density. The surface behind a crest is shaded, behind a trough it is lit more strongly.
   float aR = LNTAU1 - 1.25 * lnR - cutOut(R) + gapLn(R);
   float dtau = 0.0, rPrev = 1.0;
-  if (turbAmp(0.5 * R) > 0.0) for (int k = 1; k <= 5; k++) {
+  for (int k = 1; k <= 5; k++) {
     float t = 1.0 - 0.1 * float(k), tm = t + 0.05;
     float r = exp(-1.25 * log(t) - aR * (inversesqrt(t) - 1.0));          // tau*(t) / tau*(1) along the ray
     float At = turbAmp(R * tm);
-    float f = At > 0.0 ? exp(1.6 * At * turb(lnR + log(tm), phi, Om * pow(tm, -1.5), fp, uSeed, false, 0.0, CELLS).x - 0.08 * At * At) : 1.0;
+    float f = exp(1.6 * At * turb(lnR + log(tm), phi, Om * pow(tm, -1.5), fp, uSeed, false, 0.0, CELLS).x - 0.08 * At * At);
     dtau += (f - 1.0) * (rPrev - r); rPrev = r;
   }
-  float nd = A > 0.0 ? turb(lnR, phi, Om, fp, uSeed + 11.0, false, 0.0, CELLS).x : 0.0;
+  float nd = turb(lnR, phi, Om, fp, uSeed + 11.0, false, 0.0, CELLS).x;
   // the planet's wake raises the gas, the pebbles (which collect in its pressure crests, a little less) and, more, the
   // surface that faces the star; the raised crest shades the surface just outside it, so each arm is a bright crest
   // with a darker trough beyond
@@ -2221,10 +2217,9 @@ const float LIT_DEEP = 0.4;
 // still tends to G_GAS times the colour over EXT (emission over extinction), whatever the density: an absorbing gas drawn
 // with both in proportion to its density shows its column only where it is thin.
 uniform float uGasOuter;
-// the accretion layer's glow per unit of its density (relative to the gas body's G_GAS) and its colour (see ACC): a thin
+// the accretion layer's glow per unit of its density (relative to the gas body's G_GAS; see ACC): a thin
 // sheet (its column absorbs little) that glows, a picture of the flow
 const float G_ACC = 7.0;
-const vec3 ACC_COL = vec3(1.0, 0.50, 0.14);
 uniform float uAccDraw;   // (round 13a) the accretion layer drawn in the model's look: 0 by default, 1 with data-acclayer="on" (see ACC)
 // Multiple scattering, approximated as in two-stream diffusion (on by default, a toggle): of the starlight absorbed in
 // the skin, a part MS_A comes out again as diffuse light (grains of albedo about one half), half of it going down into
@@ -2326,7 +2321,7 @@ const float SKIN_LOS = 0.0;
 #else
 const float SKIN_LOS = OPT_K - 1.0;
 #endif
-float gTauG = 0.0, gExG = 0.0;
+float gTauG = 0.0;
 // (Round 20n, the owner: "the see-through bar should make the gas's light transparent in proportion to it; at 100 % the gas must be
 // gone") The see-through of the gas and the pebbles (uOpac.x, .y: the share seen, f, 1 by default, 0 at 100 %) is a transparency, as a
 // layer's: the picture is f times the one with the component and 1 - f times the one without it. Along a ray the component's own
@@ -2824,7 +2819,6 @@ bool gCenteredSegment = false;
 float gWindNear = 1.0;
 void sampleDisk(vec3 p, vec3 rd, float xPrev, float ds, inout vec3 wq, out vec3 em, out vec3 ex, out vec3 skin, out float x, out float wl){
   em = vec3(0.0); ex = vec3(0.0); skin = vec3(0.0); wl = 0.0;
-  gExG = 0.0;   // (round 18f: the gas's extinction here, for the skin's dimming, SKIN_LOS)
   gDG = 0.0; gDGe = 0.0;   // (round 20n: the gas's depth over the step, true and blended, see seeGas)
 #ifndef SELF_OLD
   gSelfJ = 0.0;   // (round 18k: the own light's K rho T here, see gTb)
@@ -3009,7 +3003,6 @@ void sampleDisk(vec3 p, vec3 rd, float xPrev, float ds, inout vec3 wq, out vec3 
       }
     }
     // (round 18a: the gas's see-through scaled its extinction here, uOpac.x; round 20n: a transparency, along the ray, see seeB)
-    gExG = dot(ex, vec3(0.2126, 0.7152, 0.0722));   // (round 18f: the gas's, before the wind's; see SKIN_LOS)
 #ifdef FULL
     if (uLook != 0) {
       ex *= uLook == 1 ? OPT_K : uLook == 2 ? MIR_K : 0.0; em = vec3(0.0);
@@ -4384,7 +4377,6 @@ const float MAG_PULSE = 0.005, MAG_FL = 2.2;   // their time (s of the model's c
 const vec3 MAG_COL = vec3(1.0, 0.36, 0.50);    // the curtains' glow
 const vec3 HOT_COL = vec3(0.76, 0.66, 1.0);    // the shocks where they land
 const vec3 CAV_COL = vec3(0.55, 0.45, 1.0);    // the closed magnetosphere's edge, faintly
-const float MAG_COLB = 9000.0, MAG_SURF = 3.0, MAG_GASB = 1.2, MAG_CAVB = 6.0;   // brightness: the curtains, the star's surface, the gas disk, the closed region's edge
 float dbg(int i, float d){ float v = i < 4 ? uDbg[i] : i < 8 ? uDbg2[i - 4] : uDbg3[i - 8]; return v == 0.0 ? d : v; }   // R19DBG
 // (Round 19b, the visual review: "the star is a flat cream ball, the curtains a flat, blown-out magenta") The stretch at main's end
 // is a logarithm of the luminance (asinh(L / 0.012) / 7.2): a factor of ten in the light is a third of the display's range, so a
@@ -4486,7 +4478,6 @@ vec3 magLight(vec3 ro, vec3 rd, float jitter, vec3 starGlow, float tCut, vec2 tS
       }
     }
   }
-  float tz = abs(rd.z) > 1e-6 ? -ro.z / rd.z : -1.0;
   vec3 surf = hit ? magSurface(normalize(ro + rd * bs.x), rd) * uStarK : vec3(0.0);
   if (!hit) {
     float tcs = -dot(ro, rd), q = MAG_RS * MAG_RS / max(dot(ro, ro) - tcs * tcs, MAG_RS * MAG_RS);
@@ -4799,11 +4790,10 @@ void main(){
   // (round 8) the jet's two lobes, each laid in where the ray passes the axis on its side (round 10a: their places here,
   // their light where it is laid in, see jetLobe)
   vec2 jU = vec2(0.0, 1e9), jL = jU;
-  float jj = fract(52.9829189 * fract(0.06711056 * gFc.x + 0.00583715 * gFc.y) + uJit.z);
-  if (uJet > 0.0 && !faceOpaque) { jU = jetLobe(ro, rd, 1.0, jj, false); jL = jetLobe(ro, rd, -1.0, jj, false); }
+  float jitter = fract(52.9829189 * fract(0.06711056 * gFc.x + 0.00583715 * gFc.y) + uJit.z);   // interleaved gradient noise: finer grain than a hash
+  if (uJet > 0.0 && !faceOpaque) { jU = jetLobe(ro, rd, 1.0, jitter, false); jL = jetLobe(ro, rd, -1.0, jitter, false); }
   bool inside = b.y > b.x && !faceOpaque;
   bool cyl = b0.y > b0.x && !faceOpaque;   // (the cylinder met: its stretches in the part cut away hold the wind, cutWind)
-  float jitter = fract(52.9829189 * fract(0.06711056 * gFc.x + 0.00583715 * gFc.y) + uJit.z);   // interleaved gradient noise: finer grain than a hash
   gEnvThr = 0.5 + fract(52.9829189 * fract(0.00583715 * gFc.x + 0.06711056 * gFc.y) + uJit.z + 0.5);   // (round 20: see gEnvThr)
 #ifdef FULL
   if (uLook == 4) {
@@ -4913,6 +4903,7 @@ void main(){
   }
 #endif
   int nIt = 0, nLate = 0;   // (round 9, for diskRayProbe: the march's iterations, and those after the transmission fell under 1e-9)
+  float dsE3 = 0.0;   // (round 22g: the millimetre look's step at its entry, see below)
 
 #ifdef FAST_SKIP
   // (round 16a, see uFast) The coarse pass measures the volume alone: the parts the march adds analytically (the midplane's
@@ -5003,6 +4994,11 @@ void main(){
         // farther than the point looked at: there, above the disk, the steps grow up to FAR_K times (the larger region of
         // item 6 made those views the heaviest: the star's place 41 -> 76 ms at scale 0.5 with nothing shown)
         if (az > 4.5 * Hs) ds *= 1.0 + (FAR_K - 1.0) * smoothstep(40.0, 400.0, t / roLen);
+        // (round 22g: the millimetre look's steps, now sized where the ray is, no shorter than at its entry: sized at the entry alone,
+        // as they were, a ray from next to the star spent its steps within an au of it (the star's place in the millimetre look 400 ms
+        // at scale 0.5, its scale lowered to 0.7), and sized where it is alone, the views from afar took twice their time (37 to 85 ms)
+        // for the same picture: its march only steps the pebbles' layer (pebSlab), its volume neither emitting nor absorbing)
+        if (uLook == 3) { if (ii == 0) dsE3 = ds; ds = max(ds, dsE3); }
         if (ii == 0) ds *= 0.25 + jitter;
         if (continuum) {
           // Stop exactly at the domain exit and at foreground layers. Applying
@@ -5027,8 +5023,8 @@ void main(){
           t = min(t + ds, end); xPrev = x;
           if (!sheetDone && t >= tCross) { midplaneAt(ro, rd, tCross, col, tr, cL); sheetDone = true; }
           if (t >= tPGn) { col += tr * cPG; tPGn = 1e9; }
-          if (t >= jU.y) { col += tr * jetLobe(ro, rd, 1.0, jj, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
-          if (t >= jL.y) { col += tr * jetLobe(ro, rd, -1.0, jj, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
+          if (t >= jU.y) { col += tr * jetLobe(ro, rd, 1.0, jitter, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
+          if (t >= jL.y) { col += tr * jetLobe(ro, rd, -1.0, jitter, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
 #ifdef FULL
           if (!starDone && t >= tStar) { starAt(ro, rd, jitter, starGlow, tCut, tSkip0, col, tr, cL); starDone = true; budget -= KW_STAR; }
           if (t >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * pl.rgb * uOpac.x; tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
@@ -5044,8 +5040,8 @@ void main(){
         if (!sheetDone && t1 >= tCross) { gPebVol = pebV; midplaneAt(ro, rd, tCross, col, tr, cL); gPebVol = false; sheetDone = true; }
         if (pebV) pebSlab(ro, rd, t, t1, tCross, col, tr);
         if (t1 >= tPGn) { col += tr * cPG; tPGn = 1e9; }
-        if (t1 >= jU.y) { col += tr * jetLobe(ro, rd, 1.0, jj, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
-        if (t1 >= jL.y) { col += tr * jetLobe(ro, rd, -1.0, jj, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
+        if (t1 >= jU.y) { col += tr * jetLobe(ro, rd, 1.0, jitter, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
+        if (t1 >= jL.y) { col += tr * jetLobe(ro, rd, -1.0, jitter, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
 #ifdef FULL
         if (!starDone && t1 >= tStar) { starAt(ro, rd, jitter, starGlow, tCut, tSkip0, col, tr, cL); starDone = true; budget -= KW_STAR; }
 #else
@@ -5055,7 +5051,9 @@ void main(){
         if (t1 >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * pl.rgb * uOpac.x; tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
         // (the millimetre look: the volume neither emits nor absorbs there, only the pebble sheet and the star; skip its
         // samples. From origin/main's dc55d44)
-        if (uLook == 3) { t = t1; continue; }
+        // (round 22g, the owner's choice: and its place moved on with it, as the other looks' after their sample: p stayed at the entry,
+        // every step sized there, from round 15b's pebble layer as a volume (pebSlab) on; long steps through the inner disk from afar)
+        if (uLook == 3) { t = t1; p = ro + rd * t1; continue; }
 #endif
         p = ro + rd * t1;
         vec3 em, ex, sk; float x;
@@ -5079,8 +5077,8 @@ void main(){
   if (ph == PH_BACK && budget > 0.0) {
     if (!sheetDone) { midplaneAt(ro, rd, tCross, col, tr, cL); sheetDone = true; }
     if (tPGn < 1e8) { col += tr * cPG; tPGn = 1e9; }   // (a march that ended early, or none)
-    if (jU.y < 1e8) { col += tr * jetLobe(ro, rd, 1.0, jj, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
-    if (jL.y < 1e8) { col += tr * jetLobe(ro, rd, -1.0, jj, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
+    if (jU.y < 1e8) { col += tr * jetLobe(ro, rd, 1.0, jitter, true).x * jetCol(); jU.y = 1e9; budget -= KW_JET; }
+    if (jL.y < 1e8) { col += tr * jetLobe(ro, rd, -1.0, jitter, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
 #ifdef FULL
     if (!starDone && tCut < 1e8) { starAt(ro, rd, jitter, starGlow, tCut, tSkip0, col, tr, cL); budget -= KW_STAR; }
     starDone = true;
@@ -5640,7 +5638,7 @@ void main(){
     gapLightMemo.set(mk, fill);
     return fill;
   };
-  const NT = BP.XI.length;
+  const NT = BPL[0].XI.length;
   if (NT !== 64) throw new Error('the wind table must have 64 rows');
   const tabF = (arr, f) => { f = Math.min(Math.max(f, 0), NT - 1.001); const i = Math.floor(f); return arr[i] + (arr[i + 1] - arr[i]) * (f - i); };
   const tabS = (chi) => Math.log(1 + chi / BP.C0) * ((NT - 1) / BP.SMAX);
@@ -5736,7 +5734,7 @@ void main(){
   }
   // height chi reached after a travel time tau (TAU increases along the table, and tabF interpolates it linearly, so
   // the row is found by bisection over the rows and the place within it solved directly)
-  function chiOfTau(tau, B = BP) {
+  function chiOfTau(tau, B) {
     const T = B.TAU;
     if (!(tau > T[0])) return chiOfS(0);
     if (tau >= T[NT - 1]) return chiOfS(NT - 1.001);
@@ -6053,7 +6051,8 @@ void main(){
   };
   const PAR_DEF = Object.fromEntries(Object.keys(PAR_SPEC).map((k) => [k, PAR_SPEC[k].def]));
   const PAR = { ...PAR_DEF };
-  // parGen: one more each time the parameters change (the still picture's signature and the cut's lines key on it); lumBase: the
+  // parGen: one more each time the parameters change (the still picture's signature and the cut's lines key on it; round 22f: and
+  // every cache of what follows from them, the one rule, see paramsTouched; diskGapAlpha moves it on too); lumBase: the
   // star's luminosity over THERMO's; parFolded: the page's switches taken in (parFold); parLamIn: the page's data-lamin (round 15b:
   // a development switch, lambda at R_IN, '' for MFLUX.LAM_IN)
   let parGen = 0, lumBase = 1, parFolded = false, parLamIn = '';
@@ -6533,7 +6532,8 @@ void main(){
       gl.attachShader(p, compile0(gl.VERTEX_SHADER, VS)); gl.attachShader(p, compile0(gl.FRAGMENT_SHADER, FSM.replace('#version 300 es\n', '#version 300 es\n#define FULL\n')));
       gl.linkProgram(p); fullP = p;
     };
-    // (its samplers' units, as FULL's: see fullProgram)
+    // (the samplers' units, FULL's (fullProgram) and the study's (studyProgram): among them the sky's map on 16 (round 8, see BG),
+    // the moments' sums on CO_UNIT (round 9, see coAccOf) and the march's state in kicks on SPLIT.UNIT (round 10a, see SPLIT))
     function fullUnits(P) {
       gl.useProgram(P.prog); gl.uniform1i(gl.getUniformLocation(P.prog, 'uFaceA'), 12); gl.uniform1i(P.U.uDiskMap, 0); gl.uniform1i(P.U.uGapT, 14); gl.uniform1i(P.U.uThermo, 15); gl.uniform1i(gl.getUniformLocation(P.prog, 'uStarT'), 21); gl.uniform1i(P.U.uWindMap, 1); gl.uniform1i(P.U.uEnvMap, 3); gl.uniform1i(P.U.uTurb3, 4); gl.uniform1i(P.U.uEnv3, 7); gl.uniform1i(P.U.uWStr, 8); gl.uniform1i(P.U.uAccMap, 9); gl.uniform1i(P.U.uWindVel, 10);
       gl.uniform1i(P.U.uSky, 16); gl.uniform1i(gl.getUniformLocation(P.prog, 'uCoAcc'), CO_UNIT); gl.uniform1i(gl.getUniformLocation(P.prog, 'uState'), SPLIT.UNIT);
@@ -6548,10 +6548,7 @@ void main(){
       if (fullRec) { rec({ k: 'link', ph: 1, id: fullRec.id, w: 'FULL', ms: performance.now() - fullRec.t0, ok: okF ? 1 : 0, ...(okF ? {} : { log: String(gl.getProgramInfoLog(fullP)).slice(0, 300) }) }); fullRec = null; }
       if (!okF) { console.error('disk3d:', gl.getProgramInfoLog(fullP), (gl.getAttachedShaders(fullP) || []).map((sh) => gl.getShaderInfoLog(sh)).join(' | ')); full = false; return full; }   // R19DBG (the shaders' logs)
       full = { prog: fullP, U: uniforms(fullP, UNAMES) };
-      gl.useProgram(fullP); gl.uniform1i(gl.getUniformLocation(fullP, 'uFaceA'), 12); gl.uniform1i(full.U.uDiskMap, 0); gl.uniform1i(full.U.uGapT, 14); gl.uniform1i(full.U.uThermo, 15); gl.uniform1i(gl.getUniformLocation(fullP, 'uStarT'), 21); gl.uniform1i(full.U.uWindMap, 1); gl.uniform1i(full.U.uEnvMap, 3); gl.uniform1i(full.U.uTurb3, 4); gl.uniform1i(full.U.uEnv3, 7); gl.uniform1i(full.U.uWStr, 8); gl.uniform1i(full.U.uAccMap, 9); gl.uniform1i(full.U.uWindVel, 10);
-      gl.uniform1i(full.U.uSky, 16);   // (round 8: the sky's map, see BG)
-      gl.uniform1i(gl.getUniformLocation(fullP, 'uCoAcc'), CO_UNIT);   // (round 9: the moments' sums, see coAccOf)
-      gl.uniform1i(gl.getUniformLocation(fullP, 'uState'), SPLIT.UNIT);   // (round 10a: the march's state in kicks, see SPLIT)
+      fullUnits(full);
       gl.uniform4fv(full.U.uMP, MPV);   // (round 14a: the parameters; the frames send them too)
       return full;
     }
@@ -6903,10 +6900,11 @@ void main(){
     // beyond the end of the table and beyond the edge of the disk; weaker below). Each frame then only
     // rotates, projects and applies the scattering angle and the sheet.
     // (with the asymmetry the two sides differ, so the samples are made again when its share changes: shapeLines)
-    let linesS = null;
+    // (round 22f: or the model's parameters, which the shapes follow (the lever arms, R_TI): linesG, keyed on parGen, see paramsTouched)
+    let linesS = null, linesG = -1;
     function shapeLines(sNow) {
-      if (sNow === linesS) return;
-      linesS = sNow;
+      if (sNow === linesS && linesG === parGen) return;
+      linesS = sNow; linesG = parGen;
     for (const L of lines) {
       const s = L.side * sNow, zb = zBase(L.Rf), r0 = r0Of(L.Rf, s), inDisk = diskHeights(L.Rf, s), CHI_S = chiS(bpOf(L.Rf));
       const chiEnd = Math.min(Math.max((ZTOP - zb) / r0, 0.5), BP.CHIMAX);
@@ -7002,7 +7000,7 @@ void main(){
     for (const [k, v] of [['font-size', 11], ['fill', 'rgba(255,236,170,0.95)'], ['text-anchor', 'middle']]) magXL.setAttribute(k, v);
     magG.after(magXL);
     const MAG_LINES = [0.022, 0.032, 0.044], MAG_FEET = [0.066, 0.08, 0.1, 0.13];
-    let magOpenS = null, magOpen0 = [];   // the open lines' shapes, for the asymmetry magOpenS (see drawMag)
+    let magOpenS = null, magOpenG = -1, magOpen0 = [];   // the open lines' shapes, for the asymmetry magOpenS and the parameters magOpenG (parGen; see drawMag)
     // the closed loops' shapes in the dipole's frame (r = L sin^2 theta from the star's surface to the other side): per
     // line, the parts across the axis (st) and along it (ct) at MAG_NP points; each frame only turns them with the dipole
     const MAG_NP = 25, magLoops = [...MAG_LINES, MAG.RT].map((L) => {
@@ -7107,9 +7105,10 @@ void main(){
         }
       }
       const sNow = linesS || 0;
-      // (the open lines' shape, the solution's R and turning at each height, depends on the asymmetry only: made once for it)
-      if (magOpenS !== sNow) {
-        magOpenS = sNow; magOpen0 = [];
+      // (the open lines' shape, the solution's R and turning at each height, depends on the asymmetry only: made once for it;
+      // round 22f: and on the model's parameters, parGen)
+      if (magOpenS !== sNow || magOpenG !== parGen) {
+        magOpenS = sNow; magOpenG = parGen; magOpen0 = [];
         MAG_FEET.forEach((Rf, i) => {
           for (const side of [1, -1]) {
             const s = side * sNow, zb = zBase(Rf), r0 = r0Of(Rf, s), shape = [];
@@ -7222,7 +7221,7 @@ void main(){
       // (round 19a: 0.4, a fifth lighter than the 0.5 of before, so that the disk and the star read under the lines; round 19b
       // adds the distance fade below, quieter yet close to the star, now that its own shading is meant to read there)
       const gain = Number(box.dataset.field || 0.4) * (opt.slice ? 0.6 : 1) * (0.4 + 0.6 * ss(0.15, 0.6, Math.hypot(cam[0], cam[1], cam[2])));   // quieter behind a slice
-      const dL = new Array(NB).fill(''), dD = new Array(NBM).fill('');
+      const dL = new Array(NB).fill('');
       const asymS = asymAmp * asymAmp * (3 - 2 * asymAmp);
       shapeLines(Math.round(ASYM_F_JS * asymS * 100) / 100);
       // (close to the star every other line: they are far and many there, and the magnetosphere's lines are the subject)
@@ -7296,10 +7295,11 @@ void main(){
           // meridional plane (its rotation apart)
           const kP = p.k(asymS) * gW;
           if (kP <= 0.004) continue;
-          // (what does not change with time, for the asymmetry's share of the moment: kept with the parcel)
-          if (p.cs !== linesS) {
+          // (what does not change with time, for the asymmetry's share of the moment: kept with the parcel; round 22f: and for the
+          // model's parameters, p.cg, keyed on parGen)
+          if (p.cs !== linesS || p.cg !== parGen) {
             const sP_ = p.side * linesS, zb = zBase(p.Rf), r0 = r0Of(p.Rf, sP_), T = bpOf(p.Rf), chiEnd = Math.min(Math.max((ZTOP - zb) / r0, 0.5), BP.CHIMAX);
-            p.cs = linesS; p.c = { sP_, zb, r0, Om: Omega(r0), T, chiEnd, tEnd: tabF(T.TAU, tabS(chiEnd)) };
+            p.cs = linesS; p.cg = parGen; p.c = { sP_, zb, r0, Om: Omega(r0), T, chiEnd, tEnd: tabF(T.TAU, tabS(chiEnd)) };
           }
           const { sP_, zb, r0, Om, T, tEnd } = p.c;
           const ph = ((p.u + time * Om / tEnd) % 1 + 1) % 1;
@@ -7586,7 +7586,8 @@ void main(){
     // slows as the view closes in: at the snow line's view it would have taken a quarter of an hour)
     // (round 14a: lumNow the star's luminosity over THERMO's, lumBase (the parameter, see PAR) times the outburst's; the shaders'
     // uLum, the mirrors' lum)
-    let burst = null, rSn = snowR(lumBase), lumNow = lumBase;
+    // (round 22f: rSn, the snow line, kept for the luminosity and the model's parameters, snowG keyed on parGen, see paramsTouched)
+    let burst = null, rSn = snowR(lumBase), lumNow = lumBase, snowG = parGen;
     const burstL = () => {
       if (!burst) return 1;
       const dt = burst.age;
@@ -7594,7 +7595,7 @@ void main(){
       // (the decay tapered to nothing from 40 to 60 s, so that the exposure and the snow line do not step at its end)
       return 1 + 29 * ss(0, 1.5, dt) * (dt < 5.5 ? 1 : Math.exp(-(dt - 5.5) / 9)) * (1 - ss(40, 60, dt));
     };
-    const snowNow = () => { const l = lumBase * burstL(); if (l !== lumNow || !rSn) { lumNow = l; rSn = snowR(l); } };
+    const snowNow = () => { const l = lumBase * burstL(); if (l !== lumNow || !rSn || snowG !== parGen) { lumNow = l; rSn = snowR(l); snowG = parGen; } };
     // a short explanation in the panel, faded in and out
     const toast = document.createElement('div');
     toast.className = 'disk-toast'; toast.setAttribute('role', 'status'); toast.setAttribute('aria-live', 'polite');
@@ -8129,7 +8130,7 @@ void main(){
     // looks)
     const coG = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     overlay.appendChild(coG);
-    const LN10 = Math.LN10, CHI_C = 0.03;
+    const LN10 = Math.LN10;
     // ln tau* toward the star with the planets' gaps, behind each inner rim at least that of the rim (as xRim). (Round 18b: and
     // beyond the crest of the irradiated surface at least the crest's at the same angle, xCrestJS, as the shaders' x. lnTauLocJS
     // without the crest's shadow: the gas's own depth, which places the faces as the GLSL's q.z does, where there is gas)
@@ -8260,11 +8261,11 @@ void main(){
       for (let i = 0; i < 36; i++) { const m = 0.5 * (lo + hi); if (f(m) < 0) lo = m; else hi = m; }
       return 0.5 * (lo + hi);
     };
-    // (per side, for the asymmetry's share: made again when it changes)
-    let planeLines = [], planeS = null;
+    // (per side, for the asymmetry's share: made again when it changes; round 22f: or the model's parameters, planeG keyed on parGen)
+    let planeLines = [], planeS = null, planeG = -1;
     function shapePlaneLines(sNow) {
-      if (sNow === planeS) return;
-      planeS = sNow;
+      if (sNow === planeS && planeG === parGen) return;
+      planeS = sNow; planeG = parGen;
       planeLines = logspace(0.12, 25, 12).map((Rf) => {
         const side = (s) => {
           const zb = zBase(Rf), r0 = r0Of(Rf, s), pts = [], CHI_S = chiS(bpOf(Rf));
@@ -8302,15 +8303,10 @@ void main(){
       // radius where that is wider than 8 px on the screen (it grows with the planet's mass)
       planet: mkS('path', { fill: '#ffd040', stroke: '#0a0d18', 'stroke-width': 1 }),
       hill: mkS('path', { fill: 'none', stroke: '#ffd040', 'stroke-opacity': 0.7, 'stroke-width': 1 }),
-      dead: mkS('path', { fill: 'none', stroke: '#c9d4ff', 'stroke-opacity': 0.75, 'stroke-width': 1.2, 'stroke-dasharray': '1.5 3.5', 'stroke-linecap': 'round' }),
       acc: mkS('path', { fill: 'none', stroke: '#ffbe6a', 'stroke-opacity': 0.95, 'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
-      // the 1/4 cut's edge, where its two planes meet along the axis, on the far side of the disk from the camera
-      edge: mkS('path', { fill: 'none', stroke: '#dfeaff', 'stroke-opacity': 0.6, 'stroke-width': 1, 'stroke-dasharray': '3 4' }),
       // the X-points on the face, close to the star (where the star's closed lines meet the disk's open ones)
       xpt: mkS('path', { fill: 'none', stroke: '#ffecaa', 'stroke-opacity': 0.95, 'stroke-width': 1.6, 'stroke-linecap': 'round' })
     };
-    // the dead zone's top, z_k(R), where there is one (from the thermally ionized edge out to where it ends)
-    const deadTop = logspace(0.27, 7, 160).map((R) => [R, zKinkHJS(R) * Hof(R)]).filter(([, z]) => z > 0);
     const sLabels = [];
     // a colour bar for the painted face (top left), from the same colour maps as the shader
     const smooth = (a, b, x) => ss(a, b, x);
@@ -8710,7 +8706,6 @@ void main(){
       sP.flines.setAttribute('d', dF);
       sP.arrows.setAttribute('d', dA);
       // (the dead zone's top: the regions' face shows it as a boundary of colours; round 6, no longer a line on the others)
-      sP.dead.setAttribute('d', '');
       // the accretion's inflow along its layer(s), on the side(s) that accrete: arrows toward the star (round 8: arrowLen, as
       // the others; 6 px per km/s before; the inflow is a few km/s, ten times slower than the wind), with the gas
       let dAcc = '';
@@ -8732,7 +8727,7 @@ void main(){
       // contours' values sit in regions too narrow to tell": the page's key names the lines, and the legend the colours,
       // with the magnetosphere's two regions close to the star)
       li = drawCbar(opt.sliceQ, li);
-      const boxes = [[0, 0, CBW + 30, KB.y + KB.h + 20]], textW = (t) => [...t].reduce((w, c) => w + (c.charCodeAt(0) > 0x2e80 ? 11 : 6.3), 0);
+      const boxes = [[0, 0, CBW + 30, KB.y + KB.h + 20]];
       const place = (x, y, t, anchor) => {
         const w = textW(t), x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x, b = [x0 - 2, y - 11, x0 + w + 2, y + 3];
         if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > Hh - 24 || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false;
@@ -8754,7 +8749,6 @@ void main(){
       sP.acc.setAttribute('d', dAcc);
       // (the 1/4 cut: through its face, below the disk's thin layer, lies the space under the disk behind it, dark, beside
       // the left half of the disk left whole: named, as it reads as a hole; a name of what is seen past the face, not on it)
-      sP.edge.setAttribute('d', '');
       // (round 19e: not on the density's face, which paints the wind's gas there: nothing is seen through it)
       if (opt.cut === 'quarter' && sliceU >= 0.82 && (cutOld || opt.sliceQ !== 'rho')) {
         const sz = cam[2] >= 0 ? -1 : 1, qL = sp(0.3 * camD, sz * 0.14 * camD);
@@ -9275,12 +9269,29 @@ void main(){
     function cancelJob() {
       const j = bandJob;
       if (!j) return;
-      if (j.split) { splitDrop(j); if (!lost) { gl.useProgram(j.prog); gl.uniform1i(j.U.uSplit, 0); gl.uniform1f(j.U.uRowOff, 0); } }
-      frameLeft(j);
+      frameLeft(j, { back: 2, bind: true });
     }
     // (round 10a, dev.6: a frame in bands left: its measures so far dropped, and its pieces still in flight not counted in the next
     // frame's, see gpuPoll)
-    function frameLeft(j) { j.cancelled = true; bandJob = null; accN = 0; dirty = true; gpuReset(); }
+    // (round 22f: the one way to leave a frame in bands, for every place that leaves one: cancelJob, splitStep's exits, drawOnce,
+    // the context's loss. Each did its own part of it, and round 22b's leaves that lacked one were bugs. Marked left and let go; in
+    // kicks, its queries dropped (splitDrop) and its uniforms set back as each place set them (o.back: 1 uSplit, 2 uSplit and
+    // uRowOff; the program in use, splitStep's, or bound first, o.bind: cancelJob's, from outside its pieces, not on a lost
+    // context); its measures dropped (gpuReset); the picture started over (accN 0: the volume's target holds a part of the frame
+    // left), but o.keep keeps the average (nothing of the frame drawn into it; or drawOnce, its still's averaging kept); the next
+    // frame asked for (dirty), but not by drawOnce (o.now: the frame that takes its place is drawn now). o.gone: the context lost,
+    // marked and let go only)
+    function frameLeft(j, o = {}) {
+      if (j.split && !o.gone) {
+        splitDrop(j);
+        if (o.back && !(o.bind && lost)) { if (o.bind) gl.useProgram(j.prog); gl.uniform1i(j.U.uSplit, 0); if (o.back > 1) gl.uniform1f(j.U.uRowOff, 0); }
+      }
+      j.cancelled = true; bandJob = null;
+      if (o.gone) return;
+      gpuReset();
+      if (!o.keep) accN = 0;
+      if (!o.now) dirty = true;
+    }
     window.addEventListener('pagehide', cancelJob, on);
     // (round 10a, A4: a still being refined is left at the first touch, wheel or key on the picture, so that the view answers at
     // once: the page refines a still up to its level's scale, a frame of which in kicks may take seconds)
@@ -9326,7 +9337,7 @@ void main(){
     function splitStep(j) {
       gl.useProgram(j.prog);
       // (the volume's size changed under the frame, a new scale: the frame is left, and drawn anew)
-      if (j.rW !== rW || j.rH !== rH) { splitDrop(j); frameLeft(j); return false; }
+      if (j.rW !== rW || j.rH !== rH) { frameLeft(j); return false; }
       // (a band's first piece measured, where it was long enough to be (KICK_MS_MIN): what its kicks cost a pixel (its first kicks,
       // when all its rays go, the dearest), for the rows and kicks after it)
       if (j.bd && j.bd.pieces === 1 && j.lastKicks > 0 && j.K === kOf(j.key) && !j.bd.cut) {
@@ -9349,7 +9360,7 @@ void main(){
       if (sg) coStage(j, sg);
       if (j.bd && j.bd.done) {
         emitBand(j, j.bd, sg ? coAccT[sg.out] : testT || accT); j.bands = (j.bands || 0) + 1;
-        j.bandMs = 0; j.prevRows = kickRowsOf[j.kk] = j.bd.y1 - j.bd.y0; j.bd = null; kickFresh = false;
+        j.prevRows = kickRowsOf[j.kk] = j.bd.y1 - j.bd.y0; j.bd = null; kickFresh = false;
         if (sg && j.y >= rH) {
           j.si++; j.y = 0; j.prevRows = 0;
           const nx = j.stages[j.si];
@@ -9385,7 +9396,7 @@ void main(){
         // undefined for it, a band of no rows, every kick drew nothing and the band was seen done at once, without end)
         if (!(j.y >= 0)) j.y = 0;
         const st = stateFor();
-        if (!st) { j.cancelled = true; gpuReset(); bandJob = null; dirty = true; gl.uniform1i(j.U.uSplit, 0); return false; }   // (the frame left; the next drawn whole. Round 22b: left as frameLeft leaves one, its average kept: nothing of it drawn)
+        if (!st) { frameLeft(j, { back: 1, keep: true }); return false; }   // (the frame left; the next drawn whole. Round 22b: left as frameLeft leaves one, its average kept: nothing of it drawn)
         // (round 10a, the second test: bands sized as the rays drawn whole are, from a band's whole cost, made a frame of 25 to 45
         // thin bands in kicks, each paying its slowest ray's whole length: 2.7 times the frame drawn whole. A kick's cost is
         // bounded whatever the ray, so a band in kicks is as many rows as a kick of half the aim covers, at the cost its kind's
@@ -9413,9 +9424,8 @@ void main(){
         // (not drawn whole at once in its place: the frame is left, the picture before kept, and this kind drawn whole from
         // then on through the guard, its first frames in bands sized as they go (probeNext), its measures dropped)
         rec({ k: 'split', broken: 1, stuck: bd.k, key: j.key, rows: [bd.y0, bd.y1, rW, rH] });
-        splitBroken[j.key] = true; splitDrop(j); frameLeft(j);   // (round 22b: frameLeft, with gpuReset: its measured pieces had counted as the next frame's)
+        splitBroken[j.key] = true; frameLeft(j, { back: 2 });   // (round 22b: frameLeft, with gpuReset: its measured pieces had counted as the next frame's)
         probeNext = PROBE_FRAMES; delete gKnown[j.key.replace(/:F$/, '')];
-        gl.uniform1i(j.U.uSplit, 0); gl.uniform1f(j.U.uRowOff, 0);
         return false;
       }
       const perKick = j.lastKicks > 0 && j.lastMs > 0 ? j.lastMs / j.lastKicks : 0;
@@ -9555,10 +9565,9 @@ void main(){
     function drawOnce() {
       // (round 9: and between the context's loss and its event, where a timer may run: a target made then is incomplete)
       if (!W || lost || gl.isContextLost()) return;
-      if (bandJob && bandJob.split) splitDrop(bandJob);   // (round 10a: its kicks' queries)
-      // (round 10a, dev.6: and its pieces not counted in this frame's measures, see frameLeft; its still's averaging kept)
-      if (bandJob) { bandJob.cancelled = true; gpuReset(); }
-      bandJob = null;   // (round 9: a frame still being drawn in bands is left; this one replaces it)
+      // (round 9: a frame still being drawn in bands is left; this one replaces it. Round 10a: its kicks' queries with it; dev.6:
+      // and its pieces not counted in this frame's measures, see frameLeft; its still's averaging kept)
+      if (bandJob) frameLeft(bandJob, { keep: true, now: true });
       aeRead();
       const preQ = gtBegin();   // (round 9, for checks: the work before the volume timed on the GPU, see diskGpuTime)
       const d0 = fstats ? performance.now() : 0;
@@ -10647,7 +10656,7 @@ void main(){
         else if (f.hung) rec({ k: 'late', key: f.key, ms: now - f.t, pre: f.pre ? 1 : 0 });
         if (f.pre) lastPreMs = ms;
         if (duty > 0 && !f.pre && f.j && (f.j.ad || f.j.split)) bandRestUntil = now + ms * (1 / duty - 1);   // (round 10a: see duty)
-        if (!f.pre && f.j && f.j.split) { f.j.bandMs = (f.j.bandMs || 0) + ms; f.j.lastMs = ms; }   // (round 10a: a band's pieces, see SPLIT)
+        if (!f.pre && f.j && f.j.split) f.j.lastMs = ms;   // (round 10a: a band's pieces, see SPLIT)
         if (f.gt) { f.gt.fence = ms; f.gt.what = f.pre ? 'pre' : 'frame'; }   // (round 9: see diskGpuTime)
         // (round 10a, dev.6, for checks: each piece's fence where there are no timers, box.diskFenceLog(true))
         if (fenceLog) box.dispatchEvent(new CustomEvent('diskfence', { detail: { ms: Math.round(ms * 10) / 10, wait: Math.round((from - f.t) * 10) / 10, key: f.key, pre: f.pre ? 1 : 0, first: f.first ? 1 : 0, end: f.end ? 1 : 0, kicks: f.kicks, rows: f.rows, bp: f.bp, sc: f.scale, out: f.out ? 1 : 0, left: f.j && f.j.cancelled ? 1 : 0,
@@ -10939,6 +10948,38 @@ void main(){
       if (j && j.rid) { rec({ k: 'piece', ph: 1, id: j.rid, ms }); j.rid = 0; lastRid = 0; }   // (round 10a: a script's band, see recBand)
       box.dispatchEvent(new CustomEvent('diskpiece', { detail: { what, ms: Math.round(ms * 10) / 10, key: j ? j.key : kindNow(), scale: opt.scale, first: j && j.first ? 1 : 0, rows: j && j.ad ? j.sent : rH, of: rH, ...extra } }));
     }
+    // (round 22f) A script's frame drawn and waited for piece by piece: the one loop of scriptFrame, probeFrame and a snapshot's
+    // frames, three copies before whose drift made round 22b's bugs. The frame drawn (o.draw: drawOnce, or draw for a snapshot)
+    // with its first band of o.rows rows, aiming at o.aim (adaptRows, adaptAim), the band sent once the work before it is done
+    // (firstBand); each piece then waited for and told (piece, with o.extra(j); o.each(ms, j) after it, true to leave the frame
+    // where it is: a snapshot's stop) until the frame's job is done or left; the next band sized from the piece's time (rowsAfter,
+    // at o.aim and with o.st), or in kicks sent once its band is seen done or not. t0: the frame's start, a piece's time from its
+    // first band's sending at the earliest. Returns { j, sum, max }: the job, its pieces' times summed, the longest; null where
+    // the context was lost on the way or o.each left. What the callers do with it is theirs (the guard's measure, the snapshot's log)
+    async function scriptBands(what, t0, o) {
+      const { aim, st } = o;
+      adaptRows = o.rows; adaptAim = aim;
+      try { (o.draw || drawOnce)(); } finally { adaptRows = 0; adaptAim = 0; }
+      const j = await firstBand(what); if (lost) return null;
+      let b0 = j && j.sentAt >= t0 ? j.sentAt : t0, sum = 0, max = 0;
+      for (;;) {
+        await gpuDone(); if (lost) return null;
+        const now = performance.now(), ms = now - b0; piece(what, ms, j, o.extra ? o.extra(j) : undefined); sum += ms; max = Math.max(max, ms);
+        if (o.each && o.each(ms, j)) return null;
+        // (with no band's job, j null (nothing drawn: a page hidden, its picture 1 x 1), there is nothing to step: done. Until 1.12.0
+        // it went on to read j.split and threw, check.js's identity block on a hidden page; probeFrame since round 22b. Round 22f: a
+        // snapshot's frame did not ask (o.nullThrows) and throws there still, as it did: kept so, a change for its own round)
+        if ((!j && !o.nullThrows) || bandJob !== j) break;
+        // (round 10a: a frame in kicks, see SPLIT: its band's time summed, its rows set when it is done (splitStep), the next
+        // piece once the band is seen done or not)
+        // (the query read at most once a frame: in WebKit each read is a round trip to the GPU's process, see slowSync; at o.wait's
+        // pace, every 16 ms by default)
+        if (j.split) { j.lastMs = ms; j.st = st; j.aim = aim; while (!lost && bandJob === j && !splitReady(j)) await (o.wait ? o.wait() : new Promise((r) => setTimeout(r, 16))); if (lost) return null; if (bandJob !== j) break; }
+        else j.rows = rowsAfter(st, j, ms, aim);
+        bandStep(); b0 = performance.now();
+      }
+      return { j, sum, max };
+    }
     // (round 9) a frame a script draws (diskSettle, diskCost): through the engine's guard and in its bands, as the animation
     // frames' (guardFrame, bandsFor), each band sent on its own and waited for; resolves with the frame's time
     async function scriptFrame(what, st) {
@@ -10947,25 +10988,11 @@ void main(){
       const t0 = performance.now(), vg = visGen;
       // (round 10a: a row's cost belongs to one size of the picture: a new scale starts over)
       if (st.rW !== rW || st.rH !== rH) { st.perRow = 0; st.rW = rW; st.rH = rH; }
-      adaptRows = rowsAfter(st, null, 0, aim); adaptAim = aim;
-      try { drawOnce(); } finally { adaptRows = 0; adaptAim = 0; }
-      let j = await firstBand(what); if (lost) return performance.now() - t0;
-      let b0 = j && j.sentAt >= t0 ? j.sentAt : t0, sum = 0, mx = 0;
-      for (;;) {
-        await gpuDone(); if (lost) break;
-        const now = performance.now(), ms = now - b0; piece(what, ms, j); sum += ms; mx = Math.max(mx, ms);
-        // (with no band's job, j null (nothing drawn: a page hidden, its picture 1 x 1), there is nothing to step: done. Until 1.12.0
-        // it went on to read j.split and threw, check.js's identity block on a hidden page)
-        if (!j || bandJob !== j) break;
-        // (round 10a: a frame in kicks, see SPLIT: its band's time summed, its rows set when it is done (splitStep), the next
-        // piece once the band is seen done or not)
-        // (the query read at most once a frame: in WebKit each read is a round trip to the GPU's process, see slowSync)
-        if (j.split) { j.bandMs = (j.bandMs || 0) + ms; j.lastMs = ms; j.st = st; j.aim = aim; while (!lost && bandJob === j && !splitReady(j)) await new Promise((r) => setTimeout(r, 16)); if (lost || bandJob !== j) break; }
-        else j.rows = rowsAfter(st, j, ms, aim);
-        bandStep(); b0 = performance.now();
-      }
+      const r = await scriptBands(what, t0, { rows: rowsAfter(st, null, 0, aim), aim, st });
+      if (!r) return performance.now() - t0;
+      const { j, sum, max } = r;
       // (what it cost, for the guard's next prediction, as the animation frames' are; a first use apart)
-      if (j && !j.first && !j.cancelled && !lost && vg === visGen && !document.hidden) gNote(j.key.replace(/:F$/, ''), sum, opt.scale, j.n || 1, mx, /:F$/.test(j.key));
+      if (j && !j.first && !j.cancelled && !lost && vg === visGen && !document.hidden) gNote(j.key.replace(/:F$/, ''), sum, opt.scale, j.n || 1, max, /:F$/.test(j.key));
       return performance.now() - t0;
     }
     idle(() => { if (pcomp && !fullP && !lost) startFull(); if (!warmQueued) { warmQueued = true; warmLater(warmFull); } });
@@ -11317,7 +11344,7 @@ void main(){
       e.preventDefault();   // (so that the browser restores it)
       const inFlight = flight.map((f) => (f.pre ? 'pre:' : '') + f.key + '@' + f.scale + (f.n > 1 ? '/' + f.n : '') + (f.rect ? ' rows ' + f.rect[0] + '-' + f.rect[1] + ' of ' + f.rect[3] + ' x' + f.rect[2] : '') + ' ' + Math.round(performance.now() - f.t) + 'ms');
       lost = true; stop(); stopTour(true); hush(); stillShown(true); pathStop(); lostEvent(true, { msg: String(e.statusMessage || ''), key: kindNow(), sc: opt.scale, inFlight, warming: warmSync ? 1 : 0 });
-      if (bandJob) { bandJob.cancelled = true; bandJob = null; }   // (round 10a: see cancelJob)
+      if (bandJob) frameLeft(bandJob, { gone: true });   // (round 10a: see cancelJob)
     }, on);
     canvas.addEventListener('webglcontextrestored', () => {
       // (the clock directly: diskSet would hold it within its limit for input from outside; from dc55d44)
@@ -11422,8 +11449,13 @@ void main(){
       // (round 22b: and the lines kept for the asymmetry's share alone, which follow the parameters too (lambda, R_TI): the wind's
       // parcels (p.cs), the cut's lines in its plane (planeS) and the close-up's open lines (magOpenS). The 3D lines were drawn anew
       // and the flow arrows went on along the old ones, the cut's and the close-up's lines kept until the asymmetry changed)
-      planeS = magOpenS = null; for (const p of parcels) p.cs = NaN;
-      mpDirty = true; linesS = null; rSn = 0; snowNow();
+      // (round 22f: these were dropped here, and now key on parGen, as the 3D lines (linesS), the snow line (rSn), the cut's lines
+      // (sliceGeom), the planets' disks (cpdState) and the still's signature: what is kept and follows the parameters keys on parGen,
+      // which every change of them moves on (parApply, diskGapAlpha), so that none can miss a cache. Not so: the GPU's copies, sent
+      // again at the next frame (mpDirty; a parGen key would send them after diskGapAlpha, which they do not follow), and the gaps'
+      // tables, which follow alphaGap alone and are dear to make (ray traces, a texture sent): dropped where it changes (parApply and
+      // here; diskGapAlpha))
+      mpDirty = true; snowNow();
       if (gapChanged) { planets.forEach((p) => { p.dSet = -1; }); plRows = ''; }
       touched();
     };
@@ -11601,7 +11633,7 @@ void main(){
       if (a == null) return GAP_ALPHA;
       const v = finiteNumber(a);
       // (round 14a: the parameter alphaGap too, and the cut's lines with it (parGen), which this did not start over; its own range
-      // is wider than the page's slider's)
+      // is wider than the page's slider's. Round 22f: parGen, so every cache that keys on it, see paramsTouched; the gaps' own here)
       if (isFinite(v) && v >= 1e-5 && v <= 0.1) { GAP_ALPHA = PAR.alphaGap = v; gapKMemo.clear(); trapMemo.clear(); gapLightMemo.clear(); planets.forEach((p) => { p.dSet = -1; }); plRows = ''; parGen++; dirty = true; }
       return GAP_ALPHA;
     };
@@ -11731,8 +11763,7 @@ void main(){
       o = o && typeof o === 'object' ? o : {};   // (round 22b: null threw after stepping++, the frames held for good; so in the two below)
       if (lost || !fbFloat) return null;
       if (testBy) return { error: 'another test holds the target', by: testBy };   // (testT is one: see diskTestBusy)
-      testBy = 'frameread';
-      await gpuDone(); stepping++;
+      return scripted(async () => {
       const e0 = [aeLn, aeGoal, coLn, coGoal], ex = Array.isArray(o.expo) && o.expo.length === 4 && o.expo.every((x) => Number.isFinite(x)) ? o.expo.slice() : e0.slice();
       try {
         await warmNow(); if (lost) return null;
@@ -11745,9 +11776,9 @@ void main(){
       } finally {
         [aeLn, aeGoal, coLn, coGoal] = e0;
         if (testT) { gl.deleteFramebuffer(testT.fb); gl.deleteTexture(testT.tex); testT = null; }
-        stepping--; accN = 0; dirty = true;
-        testBy = '';
+        accN = 0; dirty = true;
       }
+      }, { by: 'frameread' });
     };
     // --- the tour: chapters may be selected by the visitor, or advanced automatically by the legacy diskTour(true).
     // Each chapter establishes the view/components its existing text describes, even when entered directly from an
@@ -12025,8 +12056,8 @@ void main(){
       if (lost) return false;
       maxMs = Math.min(120000, finiteNumber(maxMs) > 0 ? finiteNumber(maxMs) : 5000);   // (round 22b: a number: NaN settled for as long as it was busy)
       const t0 = performance.now();
-      stepping++;
-      try {
+      // (not waiting for the frames before: each of its frames does, scriptFrame)
+      return scripted(async () => {
         await warmNow(maxMs);
         const st = {};
         for (let round = 0; round < 2; round++) {
@@ -12038,9 +12069,9 @@ void main(){
             if (!busy() || performance.now() - t0 > maxMs) break;
           }
         }
-      } finally { stepping--; }
-      dirty = true;
-      return !busy();
+        dirty = true;
+        return !busy();
+      }, { wait: false });
     };
     // A positive, finite step budget, rounded to 1..320 (the shader's static march limit); no argument reads it.
     box.diskSteps = (n) => { if (n == null) return opt.steps; const k = finiteNumber(n); if (isFinite(k) && k > 0) { opt.steps = Math.min(320, Math.max(1, Math.round(k))); touched(); } return opt.steps; };
@@ -12098,13 +12129,25 @@ void main(){
       };
       poll();
     });
+    // (round 22f) The animation frames held (stepping) for the time of a script that draws, fn: the one entry and exit of
+    // diskFrameRead, diskSplitTest, diskCoStudy, diskCoFrames, diskCost, diskSettle and probeFrame, each with its own copy of it
+    // before. The test target taken first where o.by names the test (see diskTestBusy: at the call, before its first wait); the
+    // frames before done (gpuDone; o.wait false where the script waits for them itself: diskSettle in each of its frames,
+    // probeFrame once the frames are held); then stepping raised, and lowered and the target given back however fn ends (round
+    // 22b: diskFrameRead's null threw after stepping++, and the frames were held for good). fn sets back what it changed in its
+    // own finally, and starts the picture over and asks for the next frame (accN, dirty) as each script did
+    async function scripted(fn, o = {}) {
+      if (o.by) testBy = o.by;
+      if (o.wait !== false) await gpuDone();
+      stepping++;
+      try { return await fn(); } finally { stepping--; if (o.by) testBy = ''; }
+    }
     // (round 7) the cost of a frame as it is drawn now (ms, from its submission to the GPU's end): for the page to plan a
     // large picture with the look and the view it has (the frames' intervals it keeps may be another look's)
     // (round 9: through the engine's guard and in its bands, as diskSettle's; FULL warmed first)
     box.diskCost = async () => {
       if (lost) return NaN;
-      await gpuDone(); stepping++;
-      try { await warmNow(); return await scriptFrame('cost', {}); } finally { stepping--; dirty = true; }
+      return scripted(async () => { try { await warmNow(); return await scriptFrame('cost', {}); } finally { dirty = true; } });
     };
     // (round 9) the engine's guard (see GFAC): { ms } its budget (0: off), { key, c1 } a kind's frame at scale 1 measured
     // elsewhere (the page's calibration); returns the budget, the factors and what it knows
@@ -12128,23 +12171,16 @@ void main(){
     // its time reported as a piece; the animation frames draw nothing meanwhile)
     // (in bands sized as they go, as a script's frames: a pass of the moments at the whole disk's view took some 250 ms whole)
     async function probeFrame(kind, at) {
-      accN = 0; probing = kind; coProbeAt = at; stepping++;
+      accN = 0; probing = kind; coProbeAt = at;
+      return scripted(async () => {
       const st = {};
       try {
         await gpuDone(); if (lost) return;   // (the frames before it done first)
-        let t = performance.now();
-        adaptRows = Math.max(BAND_ROWS, Math.ceil(rH / 4)); adaptAim = 60;
-        try { drawOnce(); } finally { adaptRows = 0; adaptAim = 0; }
-        const j = await firstBand('probe'); if (lost) return;
-        if (j && j.sentAt > t) t = j.sentAt;
-        for (;;) {
-          await gpuDone(); if (lost) return;
-          const now = performance.now(), ms = now - t; piece('probe', ms, j, j && j.stages ? { stage: j.sentStage } : {});
-          if (!j || bandJob !== j) break;   // (round 22b: nothing drawn, j null, as scriptFrame since 1.12.0)
-          j.rows = rowsAfter(st, j, ms, 60);
-          bandStep(); t = performance.now();
-        }
-      } finally { probing = 0; coProbeAt = -1; stepping--; }
+        // (its first band a quarter of the rows, the next aiming at 60 ms; each piece told with the moments' pass it drew. Never in
+        // kicks: splitWants leaves the probe's frames out)
+        await scriptBands('probe', performance.now(), { rows: Math.max(BAND_ROWS, Math.ceil(rH / 4)), aim: 60, st, extra: (j) => (j && j.stages ? { stage: j.sentStage } : {}) });
+      } finally { probing = 0; coProbeAt = -1; }
+      }, { wait: false });
     }
     const readF = (t) => { const px = new Float32Array(rW * rH * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.readPixels(0, 0, rW, rH, gl.RGBA, gl.FLOAT, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return px; };
     const coCounts = (px) => {
@@ -12303,8 +12339,7 @@ void main(){
       o = o && typeof o === 'object' ? o : {};
       if (lost || !fbFloat) return null;
       if (testBy) return { error: 'another test holds the target', by: testBy };   // (see diskTestBusy)
-      testBy = 'splittest';
-      await gpuDone(); stepping++;
+      return scripted(async () => {
       const was = splitOn, e0 = [aeLn, aeGoal, coLn, coGoal], k0 = kickK, a0 = kickAdapt;
       const kT = finiteNumber(o.k), rT = finiteNumber(o.rows);
       try {
@@ -12356,9 +12391,9 @@ void main(){
         splitOn = was; [aeLn, aeGoal, coLn, coGoal] = e0; testRows = 0; clearTimeout(testTm); testTm = 0; testLate = false;
         if (kickK !== k0 || kickAdapt !== a0) { kickK = k0; kickAdapt = a0; kickResetAll(); }
         if (testT) { gl.deleteFramebuffer(testT.fb); gl.deleteTexture(testT.tex); testT = null; }
-        stepping--; accN = 0; dirty = true;
-        testBy = '';
+        accN = 0; dirty = true;
       }
+      }, { by: 'splittest' });
     };
     // (round 10a, dev.7 study, dev only) The moments' velocity integral measured (ver2/docs, the study's note): diskCoStudy(cfg)
     // draws one frame of the gas line's moments as frames are drawn (in kicks where the march takes one group a pass; a script's
@@ -12375,8 +12410,7 @@ void main(){
     box.diskCoStudy = async (cfg = {}) => {
       if (lost || !fbFloat) return null;
       if (testBy) return { error: 'another test holds the target', by: testBy };   // (see diskTestBusy)
-      testBy = 'costudy';
-      await gpuDone(); stepping++;
+      return scripted(async () => {
       const e0 = [aeLn, aeGoal, coLn, coGoal], full0 = full, var0 = [...variants], split0 = splitOn, chan = opt.coMode === 'chan';
       let rayT = null;
       try {
@@ -12425,9 +12459,9 @@ void main(){
         if (chan) { splitOn = split0; probing = 0; }
         if (testT) { gl.deleteFramebuffer(testT.fb); gl.deleteTexture(testT.tex); testT = null; }
         if (rayT) { gl.deleteFramebuffer(rayT.fb); gl.deleteTexture(rayT.tex); }
-        stepping--; accN = 0; dirty = true;
-        testBy = '';
+        accN = 0; dirty = true;
       }
+      }, { by: 'costudy' });
     };
     // (the study's end: the guard's measures and the kicks' dropped, measured with the study's march)
     box.diskCoStudyEnd = () => { coStudyKey = ''; kickResetAll(); for (const k in gKnown) delete gKnown[k]; dirty = true; };
@@ -12451,7 +12485,7 @@ void main(){
     box.diskCoFrames = async (o = {}) => {
       o = o && typeof o === 'object' ? o : {};
       if (lost || !fbFloat) return null;
-      await gpuDone(); stepping++;
+      return scripted(async () => {
       const e0 = [aeLn, aeGoal, coLn, coGoal], t0 = time, n = Math.max(1, Math.min(256, Math.round(finiteNumber(o.n) || 1)));
       const ema = Math.max(0, Math.round(finiteNumber(o.ema) || 0)), dt = finiteNumber(o.dt) || 0, keep = new Set(Array.isArray(o.keep) ? o.keep : [n - 1]);
       try {
@@ -12471,8 +12505,9 @@ void main(){
       } finally {
         jitOff = false; coSim = null; [aeLn, aeGoal, coLn, coGoal] = e0;
         if (time !== t0) { time = t0; update(); }
-        stepping--; accN = 0; dirty = true;
+        accN = 0; dirty = true;
       }
+      });
     };
     // (round 10a, for checks) the engine's loops and queues now: the pieces in flight, the GPU timings waiting, the frame in bands,
     // the animation frame asked for, the timers, the warm, and the automatic exposure's state: for state that piles up in a long
@@ -12542,21 +12577,17 @@ void main(){
         await gpuDone(); if (lost || stopped()) return null;   // (the frames before it done first)
         const t0 = performance.now();
         snapLog.sub = i;
-        adaptRows = Math.min(rowsAfter(st, null, 0, aim), Math.ceil(rH / snapBands)); adaptAim = aim;
-        try { draw(); } finally { adaptRows = 0; adaptAim = 0; }
-        let j = await firstBand('snapshot'); if (lost) return null;
-        let b0 = j && j.sentAt >= t0 ? j.sentAt : t0, bMax = 0, sum = 0;
-        for (;;) {
-          await gpuDone(); if (lost) return null;
-          const now = performance.now(), ms = now - b0; bMax = Math.max(bMax, ms); sum += ms; piece('snapshot', ms, j);
-          snapLog.pieces++; snapLog.last = { ms: Math.round(ms * 10) / 10, sub: i, kicks: j && j.split ? j.kicks || 0 : 0, band: j && j.bd ? [j.bd.y0, j.bd.y1, j.bd.k] : null };
-          if (stopped()) { cancelJob(); return null; }
-          if (bandJob !== j) break;
-          // (round 11b: the band's query looked for at pieceWait's pace: every turn on the page's own clock, every 16 ms else)
-          if (j.split) { j.bandMs = (j.bandMs || 0) + ms; j.lastMs = ms; j.st = st; j.aim = aim; while (!lost && bandJob === j && !splitReady(j)) await pieceWait(16); if (lost) return null; if (bandJob !== j) break; }   // (round 10a: see scriptFrame)
-          else j.rows = rowsAfter(st, j, ms, aim);
-          bandStep(); b0 = performance.now();
-        }
+        // (its frames drawn by draw, the exposure found at once with reduced motion; its first band no larger than the bands asked
+        // for; each piece logged, and the stop asked; round 11b: the band's query looked for at pieceWait's pace: every turn on the
+        // page's own clock, every 16 ms else. See scriptBands)
+        const r = await scriptBands('snapshot', t0, { rows: Math.min(rowsAfter(st, null, 0, aim), Math.ceil(rH / snapBands)), aim, st, draw, wait: () => pieceWait(16), nullThrows: true,
+          each: (ms, j) => {
+            snapLog.pieces++; snapLog.last = { ms: Math.round(ms * 10) / 10, sub: i, kicks: j && j.split ? j.kicks || 0 : 0, band: j && j.bd ? [j.bd.y0, j.bd.y1, j.bd.k] : null };
+            if (stopped()) { cancelJob(); return true; }
+            return false;
+          } });
+        if (!r) return null;
+        const { j, sum } = r, bMax = r.max;
         const dt = performance.now() - t0;
         snapLog.bands.push(j ? j.n : 1); snapLog.ms.push(Math.round(dt)); snapLog.band.push(Math.round(bMax));
         // (round 22b: a frame left on the way, a jump or a script's draw meanwhile, is not a frame of the picture: its average was

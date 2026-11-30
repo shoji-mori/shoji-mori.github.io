@@ -101,7 +101,6 @@ export const WORDS = {
     },
     back: 'この眺めに戻る',
     onward: '次へ:', again: 'はじめから:',
-    count: (i, n) => `${i} / ${n}`,
     prev: '前の場所', next: '次の場所',
     play: '再生', pause: '一時停止',
     clockRate: (n) => `今は ×1/${n}。`,
@@ -172,10 +171,9 @@ export const WORDS = {
       note: 'この端末にだけ残した記録です。どこにも送っていません。不具合を知らせるときに貼り付けてください。',
       copy: 'コピー', copied: 'コピーしました', close: '閉じる', none: '記録はありません。'
     },
-    ariaStage: '円盤のモデル',
     ariaRoute: '見どころ',
     show: {
-      gas: 'ガス', pebbles: '小石', wind: '円盤風', jet: 'ジェット', field: '磁力線', planet: '惑星', envelope: 'エンベロープ', labels: '注釈',
+      gas: 'ガス', pebbles: '小石', wind: '円盤風', jet: 'ジェット', field: '磁力線', planet: '惑星', envelope: 'エンベロープ',
       asym: '上下非対称(Mori, Bai & Tomida 2025)', marks: '流れの矢印', waves: '波を強調',
       planetRow: (i, a) => `${i}  ${a} au`, orbit: (i) => `惑星 ${i} の軌道半径`, massOf: (i) => `惑星 ${i} の質量`, remove: '外す',
       addPlanet: '惑星を置く', picking: '円盤をクリックした半径に惑星を置きます(Esc でやめる)。',
@@ -203,8 +201,8 @@ export const WORDS = {
     model: {
       note: '物理の値を変えると、温度、電離、円盤風が式に従って変わります。既定は文献に合わせた値です。変えた値は端末に残り、リンクにも入ります。',
       groups: { star: '星', heat: '降着と温度', wind: '円盤風', planets: '惑星' },
-      names: { lum: '光度 L*', tstar: '色温度 T*', mdot: '降着率 Ṁ', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
-        lamIn: 'レバーアーム λ(塵の内縁 0.08 au)', lamTI: 'レバーアーム λ(熱電離の縁)', lamOut: 'レバーアーム λ(外側、30 au)', chic: '風の根元 χ_c(r₀ を単位に)', alphaGap: 'ギャップの粘性 α' },
+      names: { lum: '光度 L*', mdot: '降着率 Ṁ', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
+        lamTI: 'レバーアーム λ(熱電離の縁)', lamOut: 'レバーアーム λ(外側、30 au)', chic: '風の根元 χ_c(r₀ を単位に)', alphaGap: 'ギャップの粘性 α' },
       def: '既定', reset: (name) => `${name}を既定に戻す`,
       heat: (d) => `熱電離の縁 ${d.rTI} au、スノーライン ${d.snow} au(増光すると ${d.burst} au)、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は内側との比のまま動きます。`,
       wind: (d) => `星へ届く降着 ${d.star} M☉/年(Ṁ の ${d.fStar} %)。30 au を内へ通る流れのうち、${d.share} % を風が運び去ります。`,
@@ -216,9 +214,7 @@ export const WORDS = {
       label: '画質', auto: '自動', low: '低', mid: '中', high: '高', full: '最高',
       autoNote: '自動:端末の速さに合わせて解像度を変え、動きが止まると細かく描き直します。',
       fixedNote: (pct) => `固定:画面の解像度の ${pct} % で描きます(自動の調整は止まります)。`,
-      capped: (pct) => `この眺めでは重すぎるため、${pct} % に下げています(描画が止まらないように)。`,
-      bestNote: '最高(既定):画面の解像度で描きます。重い眺めでは、動きが滞らないよう、自動で一段ずつ下げます。',
-      bestCapped: (pct) => `最高(既定):この眺めは重いため、いまは ${pct} % で描いています。`
+      bestNote: '最高(既定):画面の解像度で描きます。重い眺めでは、動きが滞らないよう、自動で一段ずつ下げます。'
     },
     // (round 11a) moves and talks: the built-in moves, the pace, the scenes and the presenter (app.js)
     talk: {
@@ -410,7 +406,6 @@ export const WORDS = {
     },
     back: 'Back to this view',
     onward: 'Next: ', again: 'From the start: ',
-    count: (i, n) => `${i} / ${n}`,
     prev: 'Previous place', next: 'Next place',
     play: 'Play', pause: 'Pause',
     clockRate: (n) => ` Now ×1/${n}.`,
@@ -475,10 +470,9 @@ export const WORDS = {
       note: 'Kept on this device only; nothing has been sent. Paste it into a report of the problem.',
       copy: 'Copy', copied: 'Copied', close: 'Close', none: 'No record.'
     },
-    ariaStage: 'Model of a protoplanetary disk',
     ariaRoute: 'Highlights',
     show: {
-      gas: 'Gas', pebbles: 'Pebbles', wind: 'Wind', jet: 'Jet', field: 'Field lines', planet: 'Planets', envelope: 'Envelope', labels: 'Labels',
+      gas: 'Gas', pebbles: 'Pebbles', wind: 'Wind', jet: 'Jet', field: 'Field lines', planet: 'Planets', envelope: 'Envelope',
       asym: 'One-sided (Mori, Bai & Tomida 2025)', marks: 'Flow arrows', waves: 'Exaggerate the waves',
       planetRow: (i, a) => `${i}  ${a} au`, orbit: (i) => `Planet ${i}: orbital radius`, massOf: (i) => `Planet ${i}: mass`, remove: 'Remove',
       addPlanet: 'Place a planet', picking: 'Click the disk where the planet should orbit (Esc to stop).',
@@ -506,8 +500,8 @@ export const WORDS = {
     model: {
       note: 'Change a physical value and the temperature, the ionization and the wind follow by the model\u2019s equations. The defaults are the values from the papers it follows. What you change is kept on this device and goes into links.',
       groups: { star: 'The star', heat: 'Accretion and heat', wind: 'The wind', planets: 'Planets' },
-      names: { lum: 'Luminosity L*', tstar: 'Colour temperature T*', mdot: 'Accretion rate Ṁ', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
-        lamIn: 'Lever arm λ (the dust\u2019s inner edge, 0.08 au)', lamTI: 'Lever arm λ (the thermal ionization edge)', lamOut: 'Lever arm λ (the outer disk, 30 au)', chic: 'Wind base χ_c (in units of r₀)', alphaGap: 'Gap viscosity α' },
+      names: { lum: 'Luminosity L*', mdot: 'Accretion rate Ṁ', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
+        lamTI: 'Lever arm λ (the thermal ionization edge)', lamOut: 'Lever arm λ (the outer disk, 30 au)', chic: 'Wind base χ_c (in units of r₀)', alphaGap: 'Gap viscosity α' },
       def: 'Default', reset: (name) => `${name}: back to the default`,
       heat: (d) => `Thermal ionization edge ${d.rTI} au; snow line ${d.snow} au (${d.burst} au in an outburst); the midplane at 1 au ${d.t1} K. The dead zone\u2019s and the outer disk\u2019s α keep their ratios to the inner disk\u2019s.`,
       wind: (d) => `Reaching the star: ${d.star} M☉/yr (${d.fStar} % of Ṁ). Of the flow passing 30 au on its way in, the wind carries away ${d.share} %.`,
@@ -519,9 +513,7 @@ export const WORDS = {
       label: 'Quality', auto: 'Auto', low: 'Low', mid: 'Medium', high: 'High', full: 'Best',
       autoNote: 'Auto: the resolution follows the device’s speed, and once the picture stops moving it is drawn again more finely.',
       fixedNote: (pct) => `Fixed: drawn at ${pct} % of the screen’s resolution (the automatic steps stop).`,
-      capped: (pct) => `Too heavy in this view: held at ${pct} % so that drawing does not stall.`,
-      bestNote: 'Best (the default): drawn at the screen\u2019s resolution, stepped down quietly where a view is too heavy to move smoothly.',
-      bestCapped: (pct) => `Best (the default): this view is heavy, so it is drawn at ${pct} % for now.`
+      bestNote: 'Best (the default): drawn at the screen\u2019s resolution, stepped down quietly where a view is too heavy to move smoothly.'
     },
     talk: {
       moves: { orbit: 'Orbit once', rise: 'Edge-on to face-on', powers: 'From afar to the star', planet: 'Along the disk to the planet', timelapse: 'Speed up time', looks: 'Each look in turn' },

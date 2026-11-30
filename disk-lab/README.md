@@ -275,11 +275,9 @@ either way.
 The suggested citation is built from `CITE_URL` (the public address) and `CITE_YEAR` at the top of `app.js`: change the
 URL there if the page ever moves. The quality levels (render scale of a fixed level) are `QUALITY` beside them. Best is
 the default on a desktop browser with GPU timer queries (round 6; round 9: Auto on a phone or tablet, or without timers,
-as in Safari, `guarded`): not chosen by the visitor, it steps down quietly where a view is too heavy (`BEST_SLOW`, `BEST_AIM`,
-`BEST_UP`, `BEST_STEPS` in `app.js`; DESIGN.md, section 16). Since round 7 that step is for the running clock only (a
-paused picture is drawn at 100 %), and it comes back up one level at a time after a hold (`BEST_HOLD`, doubled up to
-`BEST_HOLD_MAX` when a step up is taken back within `BEST_UNDO`; frames at the display's pace, under `BEST_PACED`, try the
-next level); `diskLab.quality()` and `diskLab.bestLog(true)` show it (DESIGN.md, section 17). A choice is kept with the
+as in Safari, `guarded`). Not chosen by the visitor, it stepped down quietly where a view was too heavy (rounds 6 and 7;
+DESIGN.md, sections 16 and 17) until round 10a's dev.5 kept a fixed level fixed (DESIGN.md, section 23); round 22e removed
+that step's code (`BEST_SLOW` and the rest, `diskLab.bestLog`). A choice is kept with the
 settings (below). While the
 view moves, the volume is drawn at a lower scale and the scale comes back 0.2 s after it stops (`MOVE_K`, `MOVE_FIXED`,
 `MOVE_REST` in `app.js`; DESIGN.md, section 13); `data-move="off"` on `#disk` turns this off, to compare

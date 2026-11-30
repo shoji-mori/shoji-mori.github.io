@@ -112,7 +112,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .stage-hint.on,.stage-note.on{opacity:1}
 /* a lost WebGL context that does not come back: a way to draw again, over the still picture */
 .stage-retry{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;display:grid;justify-items:center;gap:10px;max-width:min(340px,calc(100% - 2*var(--gx)));padding:14px 18px;border-radius:12px;background:rgba(12,15,23,.84);border:1px solid var(--line);font-size:13px;color:var(--text);text-align:center}
-.stage-retry[hidden]{display:none}
 .still-why{display:block;margin-top:4px;font-size:11.5px;color:var(--text-3);overflow-wrap:anywhere}
 .stage-note{white-space:normal;text-align:center;color:var(--text)}
 /* (round 10a) the version in the bar (also on a page that has stopped), a development build's as a badge; the safe start's
@@ -121,7 +120,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .mark .build.dev{padding:1px 7px;border-radius:999px;background:#7a2f5c;color:#fff;font-weight:500}
 .stage-ver{font-size:11px;color:var(--text-3)}
 .stage-safe{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:6;display:grid;gap:8px;width:min(460px,calc(100% - 2*var(--gx)));padding:10px 12px;border-radius:12px;background:rgba(12,15,23,.9);border:1px solid var(--line-2);font-size:12.5px;line-height:1.55;color:var(--text)}
-.stage-safe[hidden],.stage-log[hidden]{display:none}
 .safe-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .safe-acts .icon-x{margin-left:auto}
 .stage-log{position:absolute;inset:12px;z-index:8;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:8px;max-width:760px;margin:0 auto;padding:12px 14px;border-radius:12px;background:rgba(10,12,18,.96);border:1px solid var(--line-2);color:var(--text);font-size:12.5px}
@@ -202,7 +200,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 /* (round 9) the top of the rail: what is kept on this device, and Reset */
 .rail-keep{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px;padding:10px 0 10px}
 .rail-keep .rail-note{margin:0}
-.rail-keep #resetNote{grid-column:1/-1;font-size:11.5px}
 .rail-keep .chip svg{width:13px;height:13px}
 .rail-version{margin:18px 0 26px;font-size:11px;letter-spacing:.02em;color:var(--text-3)}
 .rail-context:not(:empty){margin-top:8px;display:grid;gap:8px;justify-items:start}
@@ -316,7 +313,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .mp-group{margin:2px 0 6px}
 .mp-group .talk-sub{margin:10px 0 4px}
 .mp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 8px;width:100%;margin:4px 0}
-.mp-row[hidden]{display:none}
 .mp-name{grid-row:1;grid-column:1;font-size:12px;color:var(--text-2)}
 .mp-row input[type=range]{grid-row:2;grid-column:1;min-width:0;width:100%;accent-color:var(--accent)}
 .mp-val{grid-row:2;grid-column:2;font-size:11px;color:var(--text-2);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
@@ -351,7 +347,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .probe-note{margin:6px 0 0;font-size:11.5px;color:var(--text-2)}
 .probe-mark{position:absolute;z-index:6;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none;animation:probe-fade 2.6s ease-out forwards}
 @keyframes probe-fade{0%{opacity:1;transform:scale(.6)}20%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.4)}}
-@media (prefers-reduced-motion:reduce){.probe-mark{animation:probe-fade 1.2s linear forwards}}
 .pop-name{font-variant-numeric:tabular-nums;white-space:pre}
 /* the site's mark, white and faint, in the lower right of the stage (the saved pictures carry it too) */
 .watermark{position:absolute;right:14px;bottom:12px;z-index:3;width:56px;height:auto;opacity:.13;pointer-events:none;user-select:none}
@@ -415,7 +410,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
    phones read best; as large as the stage allows (in the presenter, the screen), the address under it in letters for the back
    of a room */
 .qr-over{position:absolute;inset:0;z-index:8;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.88);container-type:size}
-.qr-over[hidden]{display:none}
 .qr-card{display:grid;justify-items:center;gap:12px;text-align:center}
 /* (no stroke: the icons' rule for every svg above would stroke each module 1.5 modules wide in the text's colour) */
 .qr-code svg{display:block;width:min(58vh,80vw);width:min(62cqh,86cqw);height:auto;border-radius:4px;stroke:none}
@@ -432,7 +426,6 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .talk .ex-go{margin-top:8px}
 #exGo:disabled{opacity:.4;cursor:default}
 .export-cover{position:absolute;inset:0;z-index:11;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px var(--gx);background:var(--night)}
-.export-cover[hidden]{display:none}
 .ex-preview{display:block;width:100%;max-width:960px;height:auto;max-height:calc(100% - 130px);aspect-ratio:16/9;object-fit:contain;border-radius:6px;background:#000}
 .ex-progress{font-size:13px;color:var(--text);text-align:center;font-variant-numeric:tabular-nums;min-height:1.6em}
 .ex-front{font-size:12px;color:var(--text-3);text-align:center;max-width:52ch}

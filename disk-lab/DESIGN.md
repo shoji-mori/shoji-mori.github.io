@@ -8175,3 +8175,39 @@ I が dev.32 の見た目。
   (控えには前の自作の並びが残る)。今は控えにも自作があれば、開くのを断り「ファイルに保存してから」と知らせる(twoOwn、前からある断り方)。
   talk-logic の場面 1 をこの決めに書き換え(名前を変えたリンクの並びがファイルに置き換わらず、知らせが出て、「前の並びに戻す」で入れ替わる)、
   ファイルの読み込みの競争の場面は、先に今の並びを空にしてから。
+- 第 22e 巡(2026-11-30、発注者「使われていないコードを消す」):動きと絵は変えずに、もう通らないコードと読まれない値を外した。(1) ページ:既定の最高の
+  静かな一段下げと固定の質の滞りの見張り(guardBest、guardFixed、relaxGuard、bestReset、BEST_* の定数、bestCap・qCap・costs ほか、それに仕える
+  skipFrames、scaleFor の import、diskLab.bestLog、quality() の qCap・bestCap・hold)。第 10a 巡 dev.5・dev.6 から、dt ≥ 0 は早い return で抜け、
+  dt < 0 は dt > 0 を満たさず、qCap と bestCap は 1 のままだった。check.js の一時停止の項目の qCap ≥ 0.99(いつも真)を外し、README の段落も直した。
+  (2) シェーダー:書くだけの gExG、使わない ACC_COL、TH_KI・TH_KM・TH_KV・TH_TAUH、phaseHG・phaseDisk と G_DISK_HG、MAG_COLB・MAG_SURF・
+  MAG_GASB・MAG_CAVB、magLight の tz。main の jj は jitter と同じ式(gFc はその前で書き終え、uJit は uniform)なので、jitter の宣言を上へ移して置き換えた。円盤の地図の A > 0、
+  turbAmp(0.5 R) > 0、At > 0 はいつも真(turbAmp ≥ 1.7 × DZ_TURB = 0.204。R_TI はパラメータの範囲で 0.04〜2.4 au、uMP はリンクの直後に送る)で外した。
+  (3) エンジンの JS:BPL[3] と同じ BP の表(格子の C0・SMAX・CHIMAX は残し、列の説明は BPL の前へ、NT は BPL から。chiOfTau の既定の B = BP は
+  使われていない)、PLANET.HP、init の CHI_C、deadTop、いつも空の切り口の線 dead と edge、drawField の dD、drawSlice の textW(外のものと同じ)、
+  job.bandMs、fullProgram の単位の割り当て(fullUnits と一文ずつ同じ:呼ぶだけに)。(4) 文言:どこからも届かない count、ariaStage、show.labels、
+  model.names.tstar・lamIn、quality.capped・bestCapped(日英とも)。(5) CSS:全体の [hidden]{display:none!important} と重なる 5 つ、動きを減らす設定で
+  全体の animation:none!important に負ける .probe-mark の規則、sr-only で絶対配置の #resetNote の規則。残したもの:windWJS(massflux-check が使う)、
+  分けた行進の j.st = st(スクリプトの帯で recBand の見積もりが読む)、R19DBG。確かめたこと:node --check。Node の検査 13 本(と probe-panel、crop、
+  mp4、qr、file-tools)が前後とも合格(params-check の違いは消した空の線 2 本と、回ごとに揺れる時刻の値だけ)。params-check の偽の WebGL で 17 通りの
+  設定の全シェーダーの原文(289 本)を前後で比べ、違いは上の削除(とそれを述べた注釈)、jj の置き換え、地図の判定だけ。GPU では描いていない。エンジンの SHA と
+  disk-lab.css・app.js・words.js の ?v= はまとめるときに(release-check はそれで 2 項目不合格)。
+- 第 22f 巡(2026-11-30、写しの一本化。発注者が承認した「ずれてバグを生んだ写しを一つに」):絵も振る舞いも変えずに、エンジンの四つの写しを
+  一か所に。(1) スクリプトが一コマを片ごとに待って描くループ(scriptFrame、probeFrame、保存の各コマ)を scriptBands に、違いは引数に。保存の
+  コマだけ j がないときの抜けがなく、幅のない箱で何も描かれないと j.split を読んで例外を出す:変えずに残した(o.nullThrows、直すなら別の巡で)。
+  (2) 帯のコマを捨てる所(cancelJob、splitStep の三つの出口、drawOnce、文脈の喪失)を frameLeft に、戻す uniform や平均を残すかは引数に。
+  (3) 描くスクリプトの入口と出口(diskFrameRead、diskSplitTest、diskCoStudy、diskCoFrames、diskCost、diskSettle、probeFrame)を scripted に:
+  stepping を上げたあとのどこで例外が出ても下げ、試験の標的を返す(これまでは引数の getter が例外を出すとコマが止まったままだった。違うのは
+  この場合だけ)。diskBench と保存は自分の旗(benching、snapping)を try の直前で上げていて、そのまま。(4) 設定から決まる控え(3D の磁力線、
+  近景の開いた線、風の粒子、切り口の面の線、雪線)の鍵に parGen を足し、paramsTouched で一つずつ捨てるのをやめた(切り口の線、CPD、静止画の
+  署名はすでに parGen)。diskGapAlpha でも作り直す(同じ数で。GPU には何も送らない)。ギャップの表と GPU への写し(mpDirty)は変わった所で
+  捨てるまま。確かめたこと:Node の偽の WebGL に仮想の時計、タイマー、GPU を足し、17 の経路で WebGL の呼び出しを引数まで、箱のイベント、
+  重ね描きの属性、スクリプトの戻り値を記録して、変更の前後で一致。Node の検査 13 本は合格。
+- 第 22g 巡(2026-11-30、発注者の選んだ物理の直し):(1) λ の分布:R_TI が R_IN = 0.08 au 以下になる設定(降着率 1e-9 で α か T_TI が高い)で、
+  内側の λ が 4 から 1.2 に跳び、星へ届く割合が 0.925 → 0.319 と不連続になっていた。R_TI の内側は lin を保つ形に(JS と GLSL の両方)。設定を
+  連続に変えたとき、0.925 → 0.925 → 0.927 → 0.933 となめらかに。(2) 小石の孤立質量:Bitsch et al. 2018(A&A 612, A30)の式 (10)〜(11)、
+  M_iso = 25 f_fit M⊕、f_fit の α の項 [0.34 (log α3 / log α)^4 + 0.66](α3 = 1e-3)を、ギャップの α で(論文が試した 1e-4〜1e-2 に抑える)。
+  これまでは α = 1e-3 に固定。既定の α(1e-3)では同じ絵。(3) ミリ波の見え方の行進で、位置 p が入口のまま、歩幅がずっと入口の場所で決まっていた
+  (第 15b 巡から)。p を t とともに進め、歩幅は入口のときより短くしない(dsE3)。位置だけ直すと、絵は同じのまま全体の眺めが 2 倍以上
+  重くなった(縮尺 0.5 で 37 → 85 ms:この見え方の行進は小石の層 pebSlab を歩むだけで、体積は光も吸収もしない)。折衷で、絵は前と同じ
+  (平均の差 0.00〜0.02 段)、重さは全体 36〜38 ms(前 37〜39)、ミリ波の場所 57(前 66〜77)、スノーライン 61〜64(前 90〜97)、星のそばは
+  400 ms で縮尺 0.7 に下がっていたのが 91〜96 ms で縮尺 1 に。
