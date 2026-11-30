@@ -3749,6 +3749,10 @@ vec3 cpdSrc(float T){
   if (uLook == 3) return G_MM * (T / 100.0) * MM_COL;
   return G_OPT * nirPlanck(T) * tcolor(T);
 }
+// (round 22i, the owner: "the planet's point stays") The planet's point, a body, apart from its disk's light: set by planetLight (and
+// cpdVolume) for the march to add whatever the gas's see-through, its dimming by the disk's own column as much as the gas is seen,
+// mix(1, that, uOpac.x). With the gas at 100 % see-through it had gone with the disk, its label naming nothing
+vec3 gPlPt = vec3(0.0);
 #ifndef CPD_VOL_OFF
 // (Round 19d, the visual review: "a formless yellow smudge on a dark grey fog: one cannot tell the planet from its disk, see the
 // disk as a disk, or read its size".) In the model look the planet's disk is drawn as the volume the script's cpdPhys describes,
@@ -3808,6 +3812,7 @@ vec4 cpdVolume(vec3 q, vec3 rd, float aspect){
   float fp = max(pv.z, 1e-6) * 2.0 * uTanHalf / uRes.y, dp = 1e9;
   if (pv.z > 0.0) dp = length(gFc - (vec2(pv.x / (pv.z * uTanHalf * aspect), pv.y / (pv.z * uTanHalf)) * 0.5 + 0.5) * uRes) / uPx;
   bool inD = b2 < Rb * Rb, inP = dp < CPD_PR;
+  gPlPt = vec3(0.0);
   if (!inD && !inP) return vec4(0.0);
   // (the inner edge: no farther out than a tenth of R_out, for the smallest envelopes)
   float rin = min(CPD_RIN, 0.1 * R), eps = max(rin, 0.75 * fp), c = sqrt(b2 + eps * eps), sm = inD ? sqrt(Rb * Rb - b2) : 0.0;
@@ -3832,7 +3837,7 @@ vec4 cpdVolume(vec3 q, vec3 rd, float aspect){
         tp += exp(-0.75 * lx - exp(8.0 * lx) - 0.5 * st2 / (hp * hp)) / hp;
       }
       float e = max(dp - 0.0007 / (fp * uPx), 0.0);
-      col += exp(-CPD_TE / 2.5066 * tp * dl) / CPD_GV * mix(MAT_PLANET, vec3(1.0), 0.5) * (CPD_PA * exp(-e * e / 0.8) + 0.1 * exp(-dp / 2.5));
+      gPlPt = mix(1.0, exp(-CPD_TE / 2.5066 * tp * dl), uOpac.x) * mix(MAT_PLANET, vec3(1.0), 0.5) * (CPD_PA * exp(-e * e / 0.8) + 0.1 * exp(-dp / 2.5)) * uCpd[0].w;   // (round 22i: see gPlPt)
     }
     if (u1 <= u0) continue;
     float du = (u1 - u0) / float(CPD_NS), E = exp(u0 + jj * du), kE = exp(du);
@@ -3857,8 +3862,9 @@ vec4 planetLight(vec3 ro, vec3 rd, float aspect){
   vec3 q = ro - uPlV.xyz;
   float R_CPD = uCpd[1].x;
   bool mat = uLook == 0, old = uCpd[2].w > 0.5;
+  gPlPt = vec3(0.0);
 #ifndef CPD_VOL_OFF
-  if (mat && !old) return cpdVolume(q, rd, aspect) * uPlV.w;   // (round 19d: the model look's disk as a volume, see cpdVolume)
+  if (mat && !old) { vec4 v = cpdVolume(q, rd, aspect) * uPlV.w; gPlPt *= uPlV.w; return v; }   // (round 19d: the model look's disk as a volume, see cpdVolume)
 #endif
   // (round 13e: in the millimetre look the disk's own optical depth, the clouds' columns in proportion)
   float k = uLook == 3 && !old ? uCpd[2].x : 1.0;
@@ -3876,7 +3882,7 @@ vec4 planetLight(vec3 ro, vec3 rd, float aspect){
   if (pv.z > 0.0) {
     vec2 ppx = (vec2(pv.x / (pv.z * uTanHalf * aspect), pv.y / (pv.z * uTanHalf)) * 0.5 + 0.5) * uRes;
     float d = length(gFc - ppx) / uPx, rp = 0.0007 / (pv.z * 2.0 * uTanHalf / uRes.y) / uPx;   // CSS px
-    em += (mat ? mix(MAT_PLANET, vec3(1.0), 0.5) : tcolor(1300.0)) * (4.0 * exp(-max(d - rp, 0.0) * max(d - rp, 0.0) / 0.8) + 0.1 * exp(-d / 2.5)) * exp(-0.25 * tt) * uCpd[0].w;
+    gPlPt = (mat ? mix(MAT_PLANET, vec3(1.0), 0.5) : tcolor(1300.0)) * (4.0 * exp(-max(d - rp, 0.0) * max(d - rp, 0.0) / 0.8) + 0.1 * exp(-d / 2.5)) * mix(1.0, exp(-0.25 * tt), uOpac.x) * uCpd[0].w * uPlV.w;   // (round 22i: see gPlPt)
   }
   return vec4(em, tt) * uPlV.w;
 }
@@ -5027,7 +5033,7 @@ void main(){
           if (t >= jL.y) { col += tr * jetLobe(ro, rd, -1.0, jitter, true).x * jetCol(); jL.y = 1e9; budget -= KW_JET; }
 #ifdef FULL
           if (!starDone && t >= tStar) { starAt(ro, rd, jitter, starGlow, tCut, tSkip0, col, tr, cL); starDone = true; budget -= KW_STAR; }
-          if (t >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * pl.rgb * uOpac.x; tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
+          if (t >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * (pl.rgb * uOpac.x + gPlPt); tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
 #endif
           continue;
         }
@@ -5048,7 +5054,7 @@ void main(){
         if (!starDone && t1 >= tStar) { vec3 sg = tr * starGlow; col += sg; cL += dot(sg, LUMW); starDone = true; }
 #endif
 #ifdef FULL
-        if (t1 >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * pl.rgb * uOpac.x; tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
+        if (t1 >= tPl) { vec4 pl = planetLight(ro, rd, aspect); col += tr * (pl.rgb * uOpac.x + gPlPt); tr *= seeB(uOpac.x, pl.a); tPl = 1e9; budget -= KW_PL; }
         // (the millimetre look: the volume neither emits nor absorbs there, only the pebble sheet and the star; skip its
         // samples. From origin/main's dc55d44)
         // (round 22g, the owner's choice: and its place moved on with it, as the other looks' after their sample: p stayed at the entry,
@@ -5269,12 +5275,16 @@ void main(){
     fragColor = vec4(c * max(L - ${BLOOM.T}, 0.0) / max(L, 1e-4) / ${(1 - BLOOM.T).toFixed(3)}, 1.0);
     return;
   }
-  vec2 d = (uPass == 1 ? vec2(uSrcTexel.x, 0.0) : vec2(0.0, uSrcTexel.y)) * uStep, uv = gl_FragCoord.xy * uSrcTexel;
-  vec3 c = texture(uSrc, uv).rgb * 0.2270;
-  c += (texture(uSrc, uv + d).rgb + texture(uSrc, uv - d).rgb) * 0.1946;
-  c += (texture(uSrc, uv + 2.0 * d).rgb + texture(uSrc, uv - 2.0 * d).rgb) * 0.1216;
-  c += (texture(uSrc, uv + 3.0 * d).rgb + texture(uSrc, uv - 3.0 * d).rgb) * 0.0541;
-  c += (texture(uSrc, uv + 4.0 * d).rgb + texture(uSrc, uv - 4.0 * d).rgb) * 0.0162;
+  // (round 22h: the taps held within the part drawn this frame, uDst, at its last texel's centre, hi: beyond it the targets keep an
+  // older frame's glow, or nothing on a fresh target, once the render scale has come down (they are sized from accT, which only
+  // grows), and the glow along the right and top edges took that in. Where the part is the whole target, the same to the bit: the
+  // edge's clamp gave the last texel there too)
+  vec2 d = (uPass == 1 ? vec2(uSrcTexel.x, 0.0) : vec2(0.0, uSrcTexel.y)) * uStep, uv = gl_FragCoord.xy * uSrcTexel, hi = (uDst - 0.5) * uSrcTexel;
+  vec3 c = texture(uSrc, min(uv, hi)).rgb * 0.2270;
+  c += (texture(uSrc, min(uv + d, hi)).rgb + texture(uSrc, min(uv - d, hi)).rgb) * 0.1946;
+  c += (texture(uSrc, min(uv + 2.0 * d, hi)).rgb + texture(uSrc, min(uv - 2.0 * d, hi)).rgb) * 0.1216;
+  c += (texture(uSrc, min(uv + 3.0 * d, hi)).rgb + texture(uSrc, min(uv - 3.0 * d, hi)).rgb) * 0.0541;
+  c += (texture(uSrc, min(uv + 4.0 * d, hi)).rgb + texture(uSrc, min(uv - 4.0 * d, hi)).rgb) * 0.0162;
   fragColor = vec4(c, 1.0);
 }`;
   const SHOW_FS = `#version 300 es
@@ -5378,7 +5388,7 @@ void main(){
     c = mix(c, 0.25 * t, uSoft);
   }
   if (uSelfR.y > 0.0) c = selfRange(c, uv);   // (round 21c: see selfRange; with no range the pass as before)
-  if (uBloomP.z > 0.0) c += uBloomP.z * texture(uBloom, gl_FragCoord.xy / uDev * uBloomP.xy).rgb;
+  if (uBloomP.z > 0.0) c += uBloomP.z * texture(uBloom, min(gl_FragCoord.xy / uDev * uBloomP.xy, uBloomP.xy - 0.5 / vec2(textureSize(uBloom, 0)))).rgb;   // (round 22h: within the part drawn, see BLOOM_FS)
   if (uTone > 0.0) { vec3 k = clamp(c, 0.0, 1.0); c -= uTone * k * (1.0 - k) * (1.0 - k); }
   if (uFaceOn != 0) { vec4 f = texelFetch(uFace, ivec2(gl_FragCoord.xy), 0); c = c * (1.0 - f.a) + f.rgb; }
   fragColor = vec4(c + (hash12(gl_FragCoord.xy + 17.0) - 0.5) / 255.0, 1.0);
@@ -6883,9 +6893,11 @@ void main(){
     const NACC = 36, accMarks = [];
     for (let i = 0; i < NACC; i++) {
       const [u1, u2] = sobol2(i + 71);
-      const R0 = 1.2 * Math.pow(20 / 1.2, u1), phi0 = 2 * Math.PI * u2;   // (round 8: to 20 au, as the layer goes on outside the dead zone)
-      accMarks.push({ R0, phi0, side: 1, u: (0.618034 * i) % 1 });
-      accMarks.push({ R0, phi0: phi0 + 2.4, side: -1, u: (0.618034 * i + 0.5) % 1 });
+      // (round 8: from 1.2 to 20 au, as the layer goes on outside the dead zone; round 22h: from 1.3 ACC.R_END where that is farther, see
+      // drawAcc, so u1 kept and the radius taken there)
+      const phi0 = 2 * Math.PI * u2;
+      accMarks.push({ u1, phi0, side: 1, u: (0.618034 * i) % 1 });
+      accMarks.push({ u1, phi0: phi0 + 2.4, side: -1, u: (0.618034 * i + 0.5) % 1 });
     }
     // starlight reaching a point at radius R and height h: softened falloff with the distance from the star,
     // shadowed inside the disk (optical depth toward the star; round 18b: and in the crest's shadow, xCrestJS)
@@ -7357,10 +7369,14 @@ void main(){
       if (gainA > 0.02) for (const m of accMarks) {
         const ws = m.side > 0 ? w[0] : w[1], ks = m.side > 0 ? k[0] : k[1];
         if (ws <= 0.01) continue;
-        const c = 1.25 * ks * MODEL.H0 * 0.5236, e0 = Math.pow(m.R0, 1.25), e1 = Math.pow(ACC.R_END, 1.25), T = (e0 - e1) / c;
+        // (round 22h: the start from max(1.2, 1.3 ACC.R_END) au: where the parameters set R_TI beyond 1 au (R_END = 1.2 R_TI, to 2.9 au),
+        // marks starting inside R_END had T < 0 and never drew, and those just outside it went round in a second and hopped. The same
+        // marks as before while R_END is under 0.92 au, the default's)
+        const Rlo = Math.max(1.2, 1.3 * ACC.R_END), R0 = Rlo * Math.pow(20 / Rlo, m.u1);
+        const c = 1.25 * ks * MODEL.H0 * 0.5236, e0 = Math.pow(R0, 1.25), e1 = Math.pow(ACC.R_END, 1.25), T = (e0 - e1) / c;
         const ph = ((time / T + m.u) % 1 + 1) % 1;
         const at = (t) => {
-          const R = Math.pow(Math.max(e0 - c * t, e1), 0.8), phi = m.phi0 + 4 * (Math.pow(R, -0.25) - Math.pow(m.R0, -0.25)) / (ks * MODEL.H0);
+          const R = Math.pow(Math.max(e0 - c * t, e1), 0.8), phi = m.phi0 + 4 * (Math.pow(R, -0.25) - Math.pow(R0, -0.25)) / (ks * MODEL.H0);
           return [R * Math.cos(phi), R * Math.sin(phi), m.side * (m.side > 0 ? zAccHJS(R) : zAccLowJS(R, asymSm())) * Hof(R)];
         };
         const t = ph * T, P = at(t), q = project(P);
@@ -8479,7 +8495,9 @@ void main(){
       const rgb = (col) => 'rgb(' + col.map((v) => Math.round(255 * Math.min(1, Math.max(0, v)))).join(',') + ')';
       if (c) return { title: c.title[j], description: c.description[j], units: c.units, min: c.min, max: c.max,
         rangeMode: lookNow === 'co' ? (coHold ? 'fixed' : 'auto') : 'fixed',
-        items: c.swatches ? layerSwatches(c).map(([color, ja_, en]) => ({ label: j ? en : ja_, color })) : c.ticks.map(([u, label]) => ({ label, color: rgb(c.col(u)) })) };
+        // (round 22h: and a bar's key the magnetosphere's two regions where the drawn key shows them under the bar, magFrame.vis > 0.5:
+        // the text of the key had the ticks alone, the T and rho faces close to the star)
+        items: c.swatches ? layerSwatches(c).map(([color, ja_, en]) => ({ label: j ? en : ja_, color })) : c.ticks.map(([u, label]) => ({ label, color: rgb(c.col(u)) })).concat(magFrame.vis > 0.5 ? MAG_SW.map(([color, ja_, en]) => ({ label: j ? en : ja_, color })) : []) };
       // (round 18k) the own light: its colours of the brightness temperature at the ticks, then the materials that keep theirs
       if (lookNow === 'model' && selfOn() && !selfOld) {
         const k = box.diskSelfKey();
@@ -10142,7 +10160,8 @@ void main(){
       const pEnv = !!pV && !CPD_OLD && cpdState(pV).D < 0.5;
       // (round 21j: named only where the planet is on the panel and its words whole there: beside it on the right, else on the left. The
       // heat's cut, its planet at 10 au beyond the panel's left edge, showed half the words at that edge, naming nothing in view)
-      const pText = ja() ? (pEnv ? '惑星とまわりの包み' : '惑星と周惑星円盤') : (pEnv ? 'planet and its envelope' : 'planet and its disk');
+      // (round 22i: the planet alone where its disk goes with the gas, the gas's see-through under a tenth seen, see gPlPt)
+      const pText = opt.opac[0] < 0.1 ? (ja() ? '惑星' : 'planet') : ja() ? (pEnv ? '惑星とまわりの包み' : '惑星と周惑星円盤') : (pEnv ? 'planet and its envelope' : 'planet and its disk');
       let plX = null, plY = 0;
       if (pa > 0 && pq[2] > zN && pq[0] >= 0 && pq[0] <= W && pq[1] >= 0 && pq[1] <= Hh) {
         const rc = (pV ? cpdROut(pV) : 0.4 * PLANET.RH) / pq[2] * Hh / (2 * basis.th);   // radius of the planet's disk on the screen (px; round 13e: as drawn)
@@ -10967,9 +10986,9 @@ void main(){
         const now = performance.now(), ms = now - b0; piece(what, ms, j, o.extra ? o.extra(j) : undefined); sum += ms; max = Math.max(max, ms);
         if (o.each && o.each(ms, j)) return null;
         // (with no band's job, j null (nothing drawn: a page hidden, its picture 1 x 1), there is nothing to step: done. Until 1.12.0
-        // it went on to read j.split and threw, check.js's identity block on a hidden page; probeFrame since round 22b. Round 22f: a
-        // snapshot's frame did not ask (o.nullThrows) and throws there still, as it did: kept so, a change for its own round)
-        if ((!j && !o.nullThrows) || bandJob !== j) break;
+        // it went on to read j.split and threw, check.js's identity block on a hidden page; probeFrame since round 22b; the snapshot's
+        // frames since round 22h (round 22f had kept its throw, o.nullThrows, for a round of its own)
+        if (!j || bandJob !== j) break;
         // (round 10a: a frame in kicks, see SPLIT: its band's time summed, its rows set when it is done (splitStep), the next
         // piece once the band is seen done or not)
         // (the query read at most once a frame: in WebKit each read is a round trip to the GPU's process, see slowSync; at o.wait's
@@ -12580,7 +12599,7 @@ void main(){
         // (its frames drawn by draw, the exposure found at once with reduced motion; its first band no larger than the bands asked
         // for; each piece logged, and the stop asked; round 11b: the band's query looked for at pieceWait's pace: every turn on the
         // page's own clock, every 16 ms else. See scriptBands)
-        const r = await scriptBands('snapshot', t0, { rows: Math.min(rowsAfter(st, null, 0, aim), Math.ceil(rH / snapBands)), aim, st, draw, wait: () => pieceWait(16), nullThrows: true,
+        const r = await scriptBands('snapshot', t0, { rows: Math.min(rowsAfter(st, null, 0, aim), Math.ceil(rH / snapBands)), aim, st, draw, wait: () => pieceWait(16),
           each: (ms, j) => {
             snapLog.pieces++; snapLog.last = { ms: Math.round(ms * 10) / 10, sub: i, kicks: j && j.split ? j.kicks || 0 : 0, band: j && j.bd ? [j.bd.y0, j.bd.y1, j.bd.k] : null };
             if (stopped()) { cancelJob(); return true; }
