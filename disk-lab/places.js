@@ -3,8 +3,11 @@
 // for a wide stage and are lengthened on narrow ones (see fitDistance). The text of each place is in words.js under the
 // same id.
 //
-//   view    el, az (degrees), d (au); p: 1 follows the planet (az is then measured from the planet)
+//   view    el, az (degrees), d (au); p: 1 follows the planet (az is then measured from the planet); tx, ty, tz (au): the point looked
+//           at, off the star (or the planet), 0 unless given (round 22k)
 //   fitW    half-width (au) that must stay in view across the stage; 0 when the subject sits at the centre
+//   panW    (round 22k) on a stage narrower than high, the point looked at moved this far (au) to the picture's right: a cut's face,
+//           there a fifth of the frame about the star, at the centre
 //   look    the look the place is written for
 //   field   the field lines drawn there (the engine's lines over the volume)
 //   cut     null, or { slice: 1 (half) | 2 (quarter), sq } with sq one of T, rho, tau, layers, none
@@ -27,10 +30,12 @@ export const PLACES = [
   { id: 'whole', view: { el: 38.63, az: 0.61, d: 53.8 }, fitW: 20, look: 'model', field: 1, cut: null, needs: 1 | 2 | 4 | 8 },
   { id: 'wind', view: { el: 10, az: -80, d: 60 }, fitW: 22, look: 'model', field: 1, cut: null, needs: 1 | 2 | 8 | 64, action: 'asym' },
   { id: 'snow', view: { el: 30, az: -65, d: 9 }, fitW: 3.6, look: 'model', field: 0, cut: null, needs: 1 | 2 | 4, action: 'burst' },
-  { id: 'planet', view: { p: 1, el: 30, az: 160, d: 1.6 }, fitW: 0.6, look: 'model', field: 0, cut: null, needs: 1 | 2 | 4 | 16, action: 'waves' },
+  // (round 22k, the visual review: looking 0.12 au above the planet, so that on a wide stage the crest of the gap's lit outer wall, which
+  // the text speaks of, is in the picture: it was cut by the top edge)
+  { id: 'planet', view: { p: 1, el: 30, az: 160, d: 1.6, tz: 0.12 }, fitW: 0.6, look: 'model', field: 0, cut: null, needs: 1 | 2 | 4 | 16, action: 'waves' },
   { id: 'mm', view: { el: 50, az: -65, d: 15 }, fitW: 6, look: 'mm', field: 0, cut: null, needs: 4 | 16, action: 'noplanet' },
-  { id: 'heat', view: { el: 6, az: -65, d: 2.4 }, fitW: 1.3, look: 'model', field: 0, cut: { slice: 1, sq: 'T' }, needs: 1 | 2, action: 'cut' },
-  { id: 'deadzone', view: { el: 24, az: -65, d: 3.4 }, fitW: 1.6, look: 'model', field: 0, cut: { slice: 2, sq: 'layers' }, needs: 1 | 2, action: 'cut' },
+  { id: 'heat', view: { el: 6, az: -65, d: 2.4 }, fitW: 1.3, panW: 0.65, look: 'model', field: 0, cut: { slice: 1, sq: 'T' }, needs: 1 | 2, action: 'cut' },
+  { id: 'deadzone', view: { el: 24, az: -65, d: 3.4 }, fitW: 1.6, panW: 0.8, look: 'model', field: 0, cut: { slice: 2, sq: 'layers' }, needs: 1 | 2, action: 'cut' },
   { id: 'star', view: { el: 22, az: -65, d: 0.15 }, fitW: 0.07, look: 'model', field: 1, cut: null, needs: 1 | 2 },
   { id: 'afar', view: { el: 14, az: -65, d: 340 }, fitW: 0, look: 'model', field: 0, cut: null, needs: 1 | 2 | 8 | 32 | 64 }
 ];
@@ -48,8 +53,12 @@ export function fitDistance(place, aspect) {
 // The engine's state for arriving at a place (diskSet keys), given the components shown now and the stage's aspect.
 export function placeState(place, mode, aspect) {
   // (round 18a: a place's view is unrolled, roll 0)
-  const v = place.view, st = { p: v.p ? 1 : 0, el: v.el, az: v.az, d: Math.round(fitDistance(place, aspect) * 1000) / 1000,
-    tx: 0, ty: 0, tz: 0, roll: 0, look: place.look, field: place.field, mode: (mode | place.needs) & ~(place.hides ?? 0) };
+  // (round 22k: the point looked at, view.t*, and on a narrow stage a cut's face at the centre, panW along the picture's right, which
+  // for an unrolled view at azimuth az is (-sin az, cos az, 0))
+  const v = place.view, pan = place.panW && aspect > 0 && aspect < 1 ? place.panW : 0, az = v.az * Math.PI / 180;
+  const st = { p: v.p ? 1 : 0, el: v.el, az: v.az, d: Math.round(fitDistance(place, aspect) * 1000) / 1000,
+    tx: Math.round(((v.tx ?? 0) - pan * Math.sin(az)) * 1000) / 1000, ty: Math.round(((v.ty ?? 0) + pan * Math.cos(az)) * 1000) / 1000, tz: v.tz ?? 0,
+    roll: 0, look: place.look, field: place.field, mode: (mode | place.needs) & ~(place.hides ?? 0) };
   if (place.cut) { st.slice = place.cut.slice; st.sq = place.cut.sq; } else st.slice = 0;
   return st;
 }

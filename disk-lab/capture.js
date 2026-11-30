@@ -49,6 +49,10 @@ export function cropFor(w, h, ratio) {
 // would cut away, is moved into the crop's lower left corner: for the time of the snapshot, the engine's copy of its overlay
 // (the SVG of the lines and labels it serializes before drawing it on the picture) has its scale bar groups shifted; the
 // labels stay where the picture puts them. Ratio 0: the snapshot as it is.
+// (Round 22j, the owner: "発表と保存で大きく") The engine is given the crop as the lettering's frame (in shares of the picture) and
+// lays the lettering out within it itself: the scale bar in the crop's lower left corner, the keys in its other corners, the names
+// kept whole inside it; with the larger lettering (opts.lettering: true; the engine's diskSnapshot), at the cut picture's scale.
+// Nothing is shifted here then (round 22l: with the page's lettering too). An engine before round 22j: the scale bar shifted here.
 export function framed(box, opts = {}, ratio = 0) {
   const realm = box.ownerDocument?.defaultView || globalThis;
   const prior = realm[captureQueue] || Promise.resolve();
@@ -59,9 +63,15 @@ export function framed(box, opts = {}, ratio = 0) {
 async function captureFrame(box, opts, ratio, realm) {
   if (!(ratio > 0)) return captureVolume(box, opts, realm);
   const canvas = box.querySelector(':scope > canvas');
+  // (round 22j: the crop of the canvas as it is now, the screen's; the snapshot's own is the same shares to a pixel. Only with an
+  // engine that knows the lettering's scale, box.diskLettering: another would pass over the frame, and the bar would not be moved.
+  // Round 22l: with the page's lettering too, not only the larger: the cut's key, in the stage's upper left corner, was cut in half
+  // by a 4:3 crop of a wide stage, its title and first numbers gone, since round 11c, which moved the scale bar alone)
+  const own = typeof box.diskLettering === 'function' && !!canvas && canvas.width > 0 && canvas.height > 0;
+  if (own) { const r = cropFor(canvas.width, canvas.height, ratio); opts = { ...opts, frame: [r.x / canvas.width, r.y / canvas.height, r.w / canvas.width, r.h / canvas.height] }; }
   const proto = realm.XMLSerializer.prototype, serialize = proto.serializeToString;
   proto.serializeToString = function (node, ...args) {
-    if (canvas && node && node.classList && node.classList.contains('disk-overlay')) {
+    if (!own && canvas && node && node.classList && node.classList.contains('disk-overlay')) {
       // (the overlay's viewBox is the stage's CSS pixels; the canvas, at this moment, the snapshot's pixels)
       const vb = (node.getAttribute('viewBox') || '').split(/\s+/).map(Number), vw = vb[2], vh = vb[3];
       const r = cropFor(canvas.width, canvas.height, ratio);

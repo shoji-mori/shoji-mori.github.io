@@ -3,21 +3,21 @@
 // what is shown, cut, variants, time, view) and the highlights (places.js), and keeps its controls in step with the
 // engine through the engine's public API and events.
 // See DESIGN.md for the reasons behind each choice.
-import { PLACES, placeById, placeState, fitDistance } from './places.js?v=389a9cd3e3';
-import { WORDS } from './words.js?v=24e88389cd';
+import { PLACES, placeById, placeState, fitDistance } from './places.js?v=cd24ebbec2';
+import { WORDS } from './words.js?v=0579a90f47';
 import { probe, calibrate, govern, MIN_SCALE } from './quality.js?v=05d0e32989';
-import { snapshot, toPng, framed, cropFor } from './capture.js?v=0ced47c1fa';
+import { snapshot, toPng, framed, cropFor } from './capture.js?v=6db2a18676';
 import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stashFor, sceneWriter } from './seq.js?v=bdba4fa0e2';
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=7b591f35b8';
 import { mp4Parts } from './mp4.js?v=4e35f951d3';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=b7559badd5';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=5a81e8f52d';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.13.1-dev.84', RELEASED = '2026-11-30';
+const VERSION = '1.14.0-dev.85', RELEASED = '2026-12-01';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -303,7 +303,7 @@ function away() {
   const s = S();
   if (s.slice !== target.slice || s.p !== target.p) return true;
   if (Math.abs(s.el - target.el) > 1.5 || Math.abs(Math.log(s.d / target.d)) > 0.12) return true;
-  if (Math.hypot(s.tx, s.ty, s.tz) > 0.03 * s.d) return true;
+  if (Math.hypot(s.tx - (target.tx || 0), s.ty - (target.ty || 0), s.tz - (target.tz || 0)) > 0.03 * s.d) return true;   // (round 22k: the place's own point looked at, see places.js)
   if (Math.abs((((s.roll || 0) - (target.roll || 0)) % 360 + 540) % 360 - 180) > 3) return true;   // (round 18a: rolled away)
   const daz = ((s.az - placeAzAt(s)) % 360 + 540) % 360 - 180;
   return Math.abs(daz) > 3;
@@ -701,6 +701,7 @@ rail.addEventListener('click', (e) => {
   else if (b.dataset.saveSize) { saveSize = b.dataset.saveSize; try { sessionStorage.setItem(KEY('disk-lab-save-size'), saveSize); } catch { /* for this view only */ } renderSaveSize(); }
   else if (b.dataset.saveRatio) setSaveFrame(b.dataset.saveRatio);   // (round 11c: the slide's shape, and the credit)
   else if (b.id === 'saveCredit') setSaveFrame(null, !saveCredit);
+  else if (b.id === 'saveLarge') setSaveFrame(null, null, !saveLarge);   // (round 22j: the saved picture's lettering larger)
   else if (b.dataset.quality) setQuality(b.dataset.quality);
   else if (b.id === 'citeCopy') copyCite();
   else if (b.dataset.planetOn != null) { const pl = S().planets; const i = Number(b.dataset.planetOn); if (pl[i]) { pl[i][1] = pl[i][1] ? 0 : 1; if (pl[i][1] && !roomFor(pl, pl[i][0], i, pl[i][2])) pl[i][1] = 0; box.diskSet({ planets: pl }); } }
@@ -2112,9 +2113,14 @@ const saveSizeButtons = SAVE_SIZES.map((k) => {
 // picture's, 4K 3840 px wide). The background stays black (the supervisor's choice, disk-lab-handoff.md 6). And a one-line credit
 // burnt into the lower right corner, beside the mark, off unless turned on (the owner, 2026-11-03: free to use, no credit required;
 // the citation stays below, to copy). Both kept for the visit, as the size is.
+// (Round 22j, the owner: "発表と保存で大きく") And the picture's own lettering larger, "Larger lettering", off unless turned on and kept
+// for the visit as the others: the scale bar, the names, the cut's key and the gas line's at the scale of a slide, their type some
+// 2 % of the picture's shorter side (the engine's diskSnapshot({ lettering: true }): 1/520 of that side for each of the page's CSS
+// px, never smaller than the page's, so a phone's picture stays as it is), laid out anew for the picture, within the crop where
+// a shape is chosen (capture.js, framed: the keys and the scale bar in the crop's corners). The page's own picture does not change.
 const SAVE_RATIOS = { screen: 0, '16:9': 16 / 9, '4:3': 4 / 3 };
-let saveRatio = 'screen', saveCredit = false;
-try { const r = sessionStorage.getItem(KEY('disk-lab-save-ratio')); if (r in SAVE_RATIOS) saveRatio = r; if (sessionStorage.getItem(KEY('disk-lab-save-credit')) === '1') saveCredit = true; } catch { /* the defaults */ }
+let saveRatio = 'screen', saveCredit = false, saveLarge = false;
+try { const r = sessionStorage.getItem(KEY('disk-lab-save-ratio')); if (r in SAVE_RATIOS) saveRatio = r; if (sessionStorage.getItem(KEY('disk-lab-save-credit')) === '1') saveCredit = true; if (sessionStorage.getItem(KEY('disk-lab-save-large')) === '1') saveLarge = true; } catch { /* the defaults */ }
 const saveRatioNow = () => SAVE_RATIOS[saveRatio] || 0;
 const saveRatioButtons = Object.keys(SAVE_RATIOS).map((k) => {
   const b = el('button', { type: 'button', 'data-save-ratio': k, 'aria-pressed': String(k === saveRatio) });
@@ -2150,6 +2156,7 @@ function renderSaveSize(p = null) {
   // (round 20q: without the mark when it is hidden, see markSet)
   $('saveSizeNote').textContent = saveSize !== '1' && p.k === 1 ? w.coScreen(p.w, p.h) : p.k > 1 && p.to < 0.999 ? w.lower(p.w, p.h, Math.round(100 * p.to)) : (markShown ? w.note : w.noteNoMark)(p.w, p.h);
   if (saveRatio !== 'screen') $('saveSizeNote').textContent += T().saveFrame.crop;   // (round 11c: the cut, said)
+  if (saveLarge) $('saveSizeNote').textContent += T().saveFrame.largeNote;   // (round 22j: the larger lettering, said)
 }
 async function saveImage(btn) {
   if (saving) return;
@@ -2162,7 +2169,7 @@ async function saveImage(btn) {
     // measured just before saving is the running one, within the guard's budget)
     const p = savePlan(saveSize !== '1' ? await box.diskCost() : 0);
     renderSaveSize(p);
-    const c = await shotFramed({ scale: p.to, size: p.k, bands: p.bands, bandMs: p.band, frames: SAVE_FRAMES, onFrame: (i, n) => note(T().imageProgress(i, n), 0) });
+    const c = await shotFramed({ scale: p.to, size: p.k, bands: p.bands, bandMs: p.band, frames: SAVE_FRAMES, lettering: saveLarge, onFrame: (i, n) => note(T().imageProgress(i, n), 0) });   // (round 22j: lettering, the picture's own, larger)
     if (c) await watermark(c);
     if (c && saveCredit) credit(c);   // (round 11c)
     const blob = c && await toPng(c);
@@ -2209,11 +2216,13 @@ function renderSaveFrame() {
   saveRatioButtons.forEach((b) => { b.textContent = w[b.dataset.saveRatio]; pressed(b, b.dataset.saveRatio === saveRatio); });
   $('saveRatioGroup').setAttribute('aria-label', w.label);
   $('saveCredit').textContent = w.credit; pressed($('saveCredit'), saveCredit);
+  $('saveLarge').textContent = w.large; pressed($('saveLarge'), saveLarge);   // (round 22j)
 }
-function setSaveFrame(ratio, withCredit) {
+function setSaveFrame(ratio, withCredit, large) {
   if (ratio in SAVE_RATIOS) saveRatio = ratio;
   if (withCredit != null) saveCredit = !!withCredit;
-  try { sessionStorage.setItem(KEY('disk-lab-save-ratio'), saveRatio); sessionStorage.setItem(KEY('disk-lab-save-credit'), saveCredit ? '1' : '0'); } catch { /* for this visit only */ }
+  if (large != null) saveLarge = !!large;   // (round 22j: the larger lettering)
+  try { sessionStorage.setItem(KEY('disk-lab-save-ratio'), saveRatio); sessionStorage.setItem(KEY('disk-lab-save-credit'), saveCredit ? '1' : '0'); sessionStorage.setItem(KEY('disk-lab-save-large'), saveLarge ? '1' : '0'); } catch { /* for this visit only */ }
   renderSaveSize();
 }
 // a picture of the model cut to the shape chosen, with the governor resting meanwhile (as shot)
@@ -2643,6 +2652,8 @@ function engineSettings() {
   // the M1 Max (check.js's slowest kick, its aim about 10 ms, failing since 1.9.9 at least), at 36 10 to 12; and a frame's GPU time
   // in kicks the same within the noise, the visible look at scale 0.16 455 ms against 460, at 0.25 1038 against 1142)
   if (typeof box.diskSplit === 'function') box.diskSplit({ k: SWITCH.kick > 0 ? SWITCH.kick : guarded ? 32 : 36, mb: guarded ? 8 : 32, adapt: SWITCH.kadapt });
+  // (round 22j: the presenter's lettering, see present: an engine built anew in a talk starts at the page's)
+  if (typeof box.diskLettering === 'function') box.diskLettering(presenting);
 }
 // the engine's own changes (keys, a drag, the easter eggs, a restored context) reach the controls
 box.addEventListener('diskstate', () => sync());
@@ -3641,12 +3652,21 @@ function present(on) {
   presenting = on; sceneI = -1; sceneMoved = false;
   wasFull = on && !!fullEl();
   lab.toggleAttribute('data-present', on); flogAdd({ k: 'set', present: on ? 1 : 0 });
+  if (typeof box.diskLettering === 'function') box.diskLettering(on);   // (round 22j: the picture's lettering for a room, see below)
   // (the focus off the rail's button: Space or Enter must not press a hidden button meanwhile)
   if (on && document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur();
   if (on) { fullscreen(true); fullOnce = true; clearTimeout(idleTimer); keepAwake(true); hud(T().talk.presentHint, ''); }
   else { fullscreen(false); black(false); keepAwake(false); hud('', ''); armIdle(); $('presentBtn').focus({ preventScroll: true }); }
   renderTalk();
 }
+// (Round 22j, the owner: "発表と保存で大きく") The presenter's lettering: the picture's own (the scale bar, the names, the cut's key and
+// the gas line's: the engine's overlay) is 11 px on the page, 1 % of a 1080 px screen. While presenting the engine draws it by the
+// stage's size (diskLettering(true): 1/520 of the stage's shorter side for each of the page's px, so the type is 2.1 % of that side,
+// 23 px on a 1080 px screen; never smaller than the page's, so a stage under 520 px keeps it, where a larger key would not fit),
+// and follows the stage as it changes (full screen, a window resized); at the end the page's again. The engine tells its scale
+// ('disklettering'), kept on the stage as --lettering for what the page lays out there with it (disk-lab.css: the scene's caption
+// above the taller scale bar, and the model look's key, the page's own, as large as the picture's lettering); none at 1
+box.addEventListener('disklettering', (e) => { const s = Number(e.detail && e.detail.s); if (s > 1) stage.style.setProperty('--lettering', String(s)); else stage.style.removeProperty('--lettering'); });
 // (review of round 11a) Opened by ?present=1, the presenter asks for full screen with no gesture, and the browser refuses: its first
 // key or press then asks once more, as a gesture of the visitor's
 let fullOnce = false;

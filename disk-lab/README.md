@@ -77,7 +77,7 @@ you to repeat the edit. An imported playback speed applies to that visit.
 | `places.js` | the nine places (view, look, components, control) and the distance fitted to the stage |
 | `words.js` | the text that changes with the state, in both languages |
 | `quality.js` | whether the live model can run, the start-up calibration and the render-scale governor |
-| `capture.js` | saving a picture (works around `drawImage` reading nothing from the engine's canvas in Chrome); round 11c: a picture cut to 16:9 or 4:3 about its centre, the scale bar moved into the crop's corner |
+| `capture.js` | saving a picture (works around `drawImage` reading nothing from the engine's canvas in Chrome); round 11c: a picture cut to 16:9 or 4:3 about its centre, the scale bar moved into the crop's corner; round 22j: with the larger lettering, the crop given to the engine as the lettering's frame; round 22l: with the page's lettering too |
 | `seq.js` | the scenes for talks (round 11a): a scene from the engine's state, every value checked, a sequence as a JSON file or in a `#seq=` link |
 | `qr.js` | QR codes for the audience (round 11c), with nothing but itself: byte mode, error correction M, versions 1–40, the standard's masks by the penalty rules (ISO/IEC 18004), drawn as SVG |
 | `mp4.js` | the video's file (round 11b): a minimal MP4 writer of its own (one H.264 track as WebCodecs gives it; ftyp, mdat, moov), no dependency |
@@ -130,6 +130,14 @@ macOS Core Image's readers on PNGs where they are on the machine) and the pictur
 
     node ver2/tools/disk-lab-v2/qr-check.mjs
     node ver2/tools/disk-lab-v2/crop-check.mjs
+And the picture's own lettering at a scale (round 22j, below under "Saving a larger picture"): the engine run on params-check.mjs's
+fake DOM, its overlay read as the markup it writes. Scale 1 is the page's (with `--base <revision>`, the whole overlay against that
+revision's engine, to the letter); the lettering at scale 2 is that of a stage half the size, enlarged; a talk's scale follows the
+stage, every part on the panel and apart from the others and from the presenter's caption; a narrow stage keeps the page's lettering;
+a saved picture's own lettering and frame leave the page's overlay as it is; the function's values (`--dump <folder>` writes the
+overlays as markup):
+
+    node ver2/tools/disk-lab-v2/lettering-check.mjs     # and with --base <revision>, --dump <folder>, --engine <file>
 The video's file (round 11b): files built from synthetic samples and read back, broken ones read with their problem named, and
 (where ffmpeg and ffprobe are installed) a real H.264 stream written again and decoded frame for frame the same; and the talks' and
 the video's logic, app.js run on a fake DOM, encoder and engine (the calls frame by frame, the page put back after a cancel):
@@ -316,6 +324,8 @@ within the budget, the still on arrival refined to the level as after any flight
 exporter. Older installations can supply the first lists from `disk-lab-seq` and `disk-lab-seq-prev`. If an older tab edits either
 of them later, its list can be downloaded from Moves and talks. The development build has its own storage prefix.
 `diskLab.talk` gives the scenes, a link, the moves and the presenter to scripts. DESIGN.md, section 25.
+While presenting, the picture's own lettering is larger (round 22j: `box.diskLettering(true)`, see "Saving a larger picture"), the
+scene's caption stands clear of the taller scale bar and the model look's key is as large (`--lettering` on the stage, disk-lab.css).
 
 ## Tilt to look in (round 12b)
 
@@ -368,8 +378,27 @@ For slides (round 11c): the picture's shape, the screen's, 16:9 or 4:3 (`SAVE_RA
 stretched (`capture.js`'s `cropFor` and `framed`; the scale bar, drawn 18 px from the stage's lower left corner, is moved into the
 crop's while the engine serializes its overlay). The size chosen is the cut picture's (4K at 16:9 is 3840 × 2160); what the GPU
 draws, its bands within the guard and `SAVE_MPX` are still the whole canvas's. The background is black (no transparent or white
-background: the supervisor's choice). "Credit in the corner", on by default, burns `Disk Lab (Mori 2026) · shoji-mori.github.io/disk-lab`
+background: the supervisor's choice). "Credit in the corner", off by default (the owner, 2026-11-03: free to use, no credit required), burns `Disk Lab (Mori 2026) · shoji-mori.github.io/disk-lab`
 (from `CITE_YEAR` and `CITE_URL`) into the lower right, beside the mark, small and faint; the citation stays below, to copy.
+
+Larger lettering (round 22j, the owner: "larger in a talk and in a saved picture"): the picture's own lettering (the scale bar and
+its length's name, the snow line's and the planet's names, the cut's key with its bar, numbers and swatches, the names on its faces
+and its arrows' key, the gas line's key) is 11 px on the page, 1 % of a 1080 px screen. The engine lays it out in units of its own,
+`annS` CSS px each, and draws each lettered element by a transform of its own, `scale(annS)`: at 1, the page's, the overlay is as
+before to the letter; at a scale s the lettering is what it is on a stage s times smaller, enlarged (the names' room, the keys'
+rows, the snow line's name against its ring and the scale bar's length, 150 units at most, by the same rules: a larger lettering has
+a longer bar, as true to the picture), but for the arrows of the arrows' key, which stay as long in CSS px as those they measure.
+`box.diskLettering(true)` takes the scale from the stage, its shorter side over 520 px (the type 2.1 % of that side: 23 px on a 1080
+px screen), never under 1 (a stage under 520 px, a phone's, keeps the page's lettering: a larger key would not fit across it) and 4
+at most, and follows the stage; a number sets a scale; `false` the page's; the page is told of a new scale (`disklettering`, its
+`s`). The presenter turns it on and off (app.js, `present`). "Larger lettering" under Save an image, off by default and kept for the
+visit as the shape and the credit are, gives the saved picture a lettering of its own: `diskSnapshot({ lettering: true })` lays the
+last frame's lettering out once more at the picture's scale for the copy it serializes and back again in the same task, so that the
+page's own overlay never shows it (nor its scale bar a fade to the picture's); with a shape chosen, `capture.js` gives the crop as
+the lettering's frame (`{ frame: [x, y, w, h] }`, shares of the picture) and the engine lays the lettering out within it, the scale
+bar and the keys in the crop's corners, the names whole inside it (the scale bar is then not moved by `capture.js`). Round 22l: the
+crop is given so with the page's lettering too (the cut's key, in the stage's upper left corner, was cut in half by a 4:3 crop of a
+wide stage since round 11c, which moved the scale bar alone); only an engine from before round 22j has its scale bar moved.
 
 ## A QR code for the audience (round 11c)
 

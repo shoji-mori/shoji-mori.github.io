@@ -2,5 +2,5 @@ Disk Lab v2's own engine since 2026-10-16 (see CHANGES.md); not copied from lab/
 base: lab/disk/disk3d.js
 base commit: 9436767182acd621abc77cf5a47fef86fa0a590f
 sha256 of the base: 736b68fc62d25468757064d0628b715daed7d689a02bf2133287d35b50d8c32a
-sha256 of this engine: b7559badd50c163d303872fcd2a137e998f1bbf1b608decae86d3313e4d5a5ac
+sha256 of this engine: 5a81e8f52d32ca739856c566fa6fbf3fbd81f8731e86dee7256de958a70a5ae4
 updated: 2026-11-30

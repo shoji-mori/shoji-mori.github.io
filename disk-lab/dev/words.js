@@ -122,9 +122,11 @@ export const WORDS = {
       coScreen: (w, h) => `この見え方は計算が重いため、画面と同じ ${w} × ${h} px で保存します。`
     },
     // (round 11c) the saved picture's shape (cut from the middle of the view, never stretched) and the credit in its corner
+    // (round 22j: large, the picture's own lettering at a slide's scale, and its note; see app.js, saveLarge)
     saveFrame: {
-      label: '保存する画像の縦横比', screen: '画面のまま', '16:9': '16:9', '4:3': '4:3', credit: '隅に出典',
-      crop: '眺めの中央から切り出します(引き伸ばしません)。縮尺の帯は隅に移します。'
+      label: '保存する画像の縦横比', screen: '画面のまま', '16:9': '16:9', '4:3': '4:3', credit: '隅に出典', large: '文字を大きく',
+      crop: '眺めの中央から切り出します(引き伸ばしません)。縮尺の帯と凡例は切り出した絵の隅に置きます。',
+      largeNote: '図の中の文字(縮尺の帯、名前、色の帯と凡例)は、画像の短い辺の約 2 % の大きさで描きます(小さい画面ではそのまま)。'
     },
     // (round 11c) the QR code for the audience: "QR code" beside "Copy a link", and Q in the presenter (app.js, qrShow)
     qr: {
@@ -268,7 +270,7 @@ export const WORDS = {
       title: (r) => `探針:R = ${r} au の赤道面`, close: '探針を外す',
       T: '温度', rho: 'ガスの密度', sigma: '面密度', H: 'スケールハイト', vK: 'ケプラー速度', P: '公転周期', alpha: '乱流の強さ α', region: '領域', water: '水',
       laminar: 'なし(層流)', none: '—(円盤のガスはない)', days: '日', yr: '年',
-      regions: { inner: '熱で電離した内側の円盤', dead: 'デッドゾーン', acc: '降着層', base: '風の根元', wind: '円盤風', outer: '弱い乱流の外側円盤', hall: 'ホール効果の層', cavity: '磁気圏の空洞', jet: 'ジェット', envelope: 'エンベロープ' },
+      regions: { inner: '熱で電離した内側の円盤', dead: 'デッドゾーン', acc: '降着層', base: '風の根元', wind: '円盤風', outer: '弱い乱流の外側円盤', hall: 'ホール効果の層', cavity: '磁気圏の空洞', jet: 'ジェット', envelope: 'エンベロープ', outflow: '軸に沿った流出の空洞' },
       physics: {
         inner: (n) => `${n.tTI} K を超えてアルカリ金属が電離し、磁場がガスと結びつきます。磁気回転不安定で強く乱れ(α ≈ ${n.aIn})、降着の熱で円盤が自らを温めています。`,
         dead: '電離が弱く、オーム散逸で磁場がガスと結びつかないため、乱流のない静かな層です(磁気回転不安定が働かない)。降着は上の降着層が担い、小石は赤道面に沈んで内側へ流れていきます。',
@@ -279,7 +281,8 @@ export const WORDS = {
         hall: '磁場が回転と同じ向きのとき、ホール効果で電流の層が片側へ押しやられ、その下で磁場が一方向に巻かれています。',
         cavity: '星の磁場がガス円盤を切り取った内側です。ガスは磁力線に沿って星へ落ちていきます。',
         jet: '星のそばから軸に沿って細く速く吹き出すジェットです。',
-        envelope: '母体の雲の名残です。円盤を包み、星と円盤へ落ちてきます。'
+        envelope: '母体の雲の名残です。円盤を包み、星と円盤へ落ちてきます。',
+        outflow: '軸に沿った流出の空洞です。エンベロープのガスは払われ、円盤風の磁力線もここまでは来ません(ジェットのすぐ外)。'
       },
       snowIn: (r) => `蒸気(スノーライン ${r} au の内側)`, snowOut: (r) => `氷(スノーライン ${r} au の外側)`, snowOutWarm: (r) => `蒸気(スノーライン ${r} au の外側だが、ここは 160 K より暖かい)`,
       gap: (o) => `${o.a} au の惑星のギャップの中:ガスは周りの ${o.f} %(ギャップは軌道で深さ ${o.depth} %、半分の深さでの幅 ${o.w} au:Kanagawa et al. 2016)${o.bump ? `。圧力の山(小石が集まる所)は ${o.bump} au` : ''}`, trap: (a) => `${a} au の惑星の外側の圧力の山:小石が集まります`,
@@ -426,8 +429,9 @@ export const WORDS = {
       coScreen: (w, h) => `This look is heavy to compute, so it is saved at the screen’s size, ${w} × ${h} px.`
     },
     saveFrame: {
-      label: 'Shape of the saved image', screen: 'As the screen', '16:9': '16:9', '4:3': '4:3', credit: 'Credit in the corner',
-      crop: ' Cut from the middle of the view, not stretched; the scale bar moves into the corner.'
+      label: 'Shape of the saved image', screen: 'As the screen', '16:9': '16:9', '4:3': '4:3', credit: 'Credit in the corner', large: 'Larger lettering',
+      crop: ' Cut from the middle of the view, not stretched; the scale bar and the keys are placed in its corners.',
+      largeNote: ' The picture’s own lettering (the scale bar, the labels, the colour bars and keys) is drawn at about 2 % of the image’s shorter side (unchanged on a small screen).'
     },
     qr: {
       label: 'QR code of the link',
@@ -563,7 +567,7 @@ export const WORDS = {
       title: (r) => `Probe: the midplane at R = ${r} au`, close: 'Remove the probe',
       T: 'Temperature', rho: 'Gas density', sigma: 'Surface density', H: 'Scale height', vK: 'Keplerian speed', P: 'Orbital period', alpha: 'Turbulence α', region: 'Region', water: 'Water',
       laminar: 'none (laminar)', none: '— (no disk gas)', days: 'days', yr: 'yr',
-      regions: { inner: 'thermally ionized inner disk', dead: 'dead zone', acc: 'accretion layer', base: 'wind base', wind: 'disk wind', outer: 'weakly turbulent outer disk', hall: 'Hall layer', cavity: 'magnetospheric cavity', jet: 'jet', envelope: 'envelope' },
+      regions: { inner: 'thermally ionized inner disk', dead: 'dead zone', acc: 'accretion layer', base: 'wind base', wind: 'disk wind', outer: 'weakly turbulent outer disk', hall: 'Hall layer', cavity: 'magnetospheric cavity', jet: 'jet', envelope: 'envelope', outflow: 'outflow cavity' },
       physics: {
         inner: (n) => `Above ${n.tTI} K the alkali metals ionize and the field couples to the gas: the magnetorotational instability stirs it strongly (α ≈ ${n.aIn}), and the accretion’s heat warms the disk from within.`,
         dead: 'Too weakly ionized for the field to couple (Ohmic diffusion): no magnetorotational turbulence, the gas is quiet. The accretion goes on in the layer above; pebbles settle to the midplane and drift inward.',
@@ -574,7 +578,8 @@ export const WORDS = {
         hall: 'With the field aligned with the rotation, the Hall effect pushes the current layer to one side; below it the field is wound one way.',
         cavity: 'Inside the star’s magnetosphere, which truncates the gas disk: the gas falls onto the star along the field lines.',
         jet: 'The narrow, fast jet launched along the axis close to the star.',
-        envelope: 'The remains of the parent cloud, falling onto the star and the disk it surrounds.'
+        envelope: 'The remains of the parent cloud, falling onto the star and the disk it surrounds.',
+        outflow: 'The outflow’s cavity along the axis, cleared of the envelope’s gas; the disk wind’s field lines do not reach it (just outside the jet).'
       },
       snowIn: (r) => `vapour (inside the snow line at ${r} au)`, snowOut: (r) => `ice (outside the snow line at ${r} au)`, snowOutWarm: (r) => `vapour (outside the snow line at ${r} au, but warmer than 160 K here)`,
       gap: (o) => `in the gap of the planet at ${o.a} au: the gas at ${o.f} % of its surroundings (the gap ${o.depth} % deep at the orbit, ${o.w} au wide at half depth: Kanagawa et al. 2016)${o.bump ? `; the pressure maximum, where pebbles collect, at ${o.bump} au` : ''}`, trap: (a) => `at the pressure maximum outside the planet at ${a} au: pebbles collect here`,

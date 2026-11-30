@@ -397,8 +397,14 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .lab[data-present]:not([data-pointer]) .stage,.lab[data-present]:not([data-pointer]) .disk-panel canvas{cursor:none}
 .present-black{position:absolute;inset:0;z-index:9;background:#000;display:none}
 .lab[data-black] .present-black{display:block}
-.present-hud{position:absolute;left:28px;bottom:44px;z-index:5;display:none;gap:2px;max-width:calc(100% - 200px);pointer-events:none;opacity:0;transition:opacity .6s}
+/* (round 22j, the owner: "発表と保存で大きく") the picture's own lettering is larger while presenting (the engine's overlay, by the
+   stage's size; app.js keeps its scale on the stage as --lettering, none at 1): the scene's caption stands clear above the taller
+   scale bar and its length's name (its foot 44 px from the stage's times the scale: 44 px at the page's, as before; the name's top
+   is 35 px times the scale up), and leaves the wider key beside it its room; and the model look's key, the page's own, is as large
+   as the picture's lettering, growing from its own corner */
+.present-hud{position:absolute;left:28px;bottom:calc(44px*var(--lettering,1));z-index:5;display:none;gap:2px;max-width:calc(100% - 200px*var(--lettering,1));pointer-events:none;opacity:0;transition:opacity .6s}
 .lab[data-present] .present-hud{display:grid}
+.lab[data-present] .mat-key{transform:scale(var(--lettering,1));transform-origin:100% 100%}
 .present-hud.on{opacity:1}
 .present-cap{font-size:clamp(18px,2.4vw,32px);font-weight:500;line-height:1.25;color:var(--text);text-shadow:0 1px 10px rgba(0,0,0,.8)}
 .present-n{font-size:13px;font-variant-numeric:tabular-nums;color:var(--text-2);text-shadow:0 1px 6px rgba(0,0,0,.8)}
@@ -514,6 +520,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
   .about-inner{padding-top:calc(40px + env(safe-area-inset-top,0px));padding-bottom:calc(44px + env(safe-area-inset-bottom,0px))}
   .about-close{top:calc(14px + env(safe-area-inset-top,0px))}
   .mat-key{top:8px;bottom:auto;right:8px;padding:5px 8px;font-size:10px;gap:2px}
+  .lab[data-present] .mat-key{transform-origin:100% 0}   /* (round 22j: larger while presenting, from the corner it sits in here) */
   .mat-list{gap:1px}
   .stage-hint{bottom:40px;left:auto;right:10px;transform:none}
   .watermark{width:44px;right:10px;bottom:10px}

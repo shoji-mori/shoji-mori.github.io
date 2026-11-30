@@ -473,7 +473,7 @@
     ['jet', '#ffe4a8', 1.0, 'ジェット', 'jet'],   // (round 9: pale yellow, the coral before; see JET)
     ['env', '#ad89d6', 1.0, 'エンベロープ', 'envelope'],
     ['mag', '#9070ff', 1.0, '磁気圏', 'magnetosphere'],
-    ['curt', '#ff4fc8', 1.0, '降着のカーテン', 'accretion curtains'],
+    ['curt', '#ff6a9a', 1.0, '降着のカーテン', 'accretion curtains'],   // (round 22k, the owner: one rose for the curtains in every look, #ff4fc8 before; see MAG_COL, CUT.LAY.STREAM)
     ['planet', '#ffd040', 1.0, '惑星と周惑星円盤', 'planets and their disks']
   ];
   const linHex = (h) => [1, 3, 5].map((i) => Math.pow(parseInt(h.slice(i, i + 2), 16) / 255, 2.2));
@@ -503,7 +503,7 @@
     TR: [30, 2000],
     T: ['#273871', '#2d4583', '#345295', '#3c62a4', '#4572b4', '#5685c1', '#6899ce', '#8ab6df', '#e8e6e0', '#dfca9c', '#d9b276', '#d29e61', '#ca8c54', '#c17a49', '#b76a40', '#ad5a39', '#9f4b34', '#913c31', '#802e2c', '#6e2328', '#5c1b25'],
     RHO: ['#0f1321', '#1b243f', '#27355f', '#324b78', '#3c6293', '#417ca4', '#4c97b3', '#64b1bc', '#84c9c4', '#bbdebb', '#f3edc7'],
-    LAY: { MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', HALL: '#60a49b', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#f197c2' },
+    LAY: { MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', HALL: '#60a49b', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#ff6a9a' },
     A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9 }
   };
   // (a colour of the table in display values, to four decimals, as the GLSL and the keys both take it; and as a GLSL vec3)
@@ -3677,18 +3677,29 @@ uniform vec2 uBgTurn;     // (round 13b) the sky's turn about the disk's axis, (
 // in 0 to 1; a star of the default sky stays where it is as more come (h is the cell's), its brightness moving within that law.
 // At 1 the share is dens itself, the sky of before to the bit
 uniform float uStars;
-vec3 starsIn(vec3 rd, float pixA, float cell, float dens0, float bmax, float bmin, float glow, float seed, vec3 ext){
-  float cs = cell * uPx * pixA, dens = min(dens0 * uStars, 1.0);
-  vec3 c = floor(rd / cs);
+// (round 22k, the visual review: "the background stars sit in square chips; some are cut in half") A star is its cell's, and the
+// pixel looked at its own cell's alone: a star's glow stopped at the cell's faces (2 to 8 px from its centre, a step of 10 to 30
+// levels after the stretch), and a star placed beyond its cell by normalize was cut in half. Now the pixel takes the stars of its
+// cell and of the 26 around it (the same stars, at the same places and brightness: each still its own cell's), and the glow closes
+// smoothly by 0.8 of a cell (8 px at the default sky's 10 px cells), within the cells looked at. Once a pixel, at the march's end
+vec3 starOne(vec3 c, vec3 rd, float cs, float cpx, float pixA, float dens, float bmax, float bmin, float glow, float seed, vec3 ext){
   float h = hash13(c + 0.37 * uSeed + seed);
   if (h < 1.0 - dens) return vec3(0.0);
   vec3 o = vec3(hash13(c + 1.3 + seed), hash13(c + 2.9 + seed), hash13(c + 4.1 + seed));
   vec3 sdir = normalize((c + 0.2 + 0.6 * o) * cs);
   float sig0 = 0.55 * uPx * pixA, sig = max(sig0, 0.6 * pixA), u = (h - 1.0 + dens) / dens;
   float d2 = dot(rd - sdir, rd - sdir) / (sig * sig);
-  float b = u * u * u * bmax + bmin, prof = (sig0 * sig0) / (sig * sig) * exp(-0.5 * d2) + glow * u * u * u * exp(-sqrt(d2) * sig / (2.5 * uPx * pixA));
+  if (d2 * sig * sig > cs * cs * 0.64) return vec3(0.0);   // (beyond 0.8 of a cell: nothing of it)
+  float dpx = sqrt(d2) * sig / (uPx * pixA);   // (CSS px from its centre)
+  float b = u * u * u * bmax + bmin, prof = (sig0 * sig0) / (sig * sig) * exp(-0.5 * d2) + glow * u * u * u * exp(-dpx / 2.5) * (1.0 - smoothstep(0.4 * cpx, 0.8 * cpx, dpx));
   if (hash13(c + 9.7 + seed) < 0.06) ext = vec3(1.0);   // (in front of the cloud)
   return mix(vec3(0.76, 0.84, 1.0), vec3(1.0, 0.87, 0.72), o.x) * b * prof * ext;
+}
+vec3 starsIn(vec3 rd, float pixA, float cell, float dens0, float bmax, float bmin, float glow, float seed, vec3 ext){
+  float cs = cell * uPx * pixA, dens = min(dens0 * uStars, 1.0);
+  vec3 c0 = floor(rd / cs), sum = vec3(0.0);
+  for (int k = 0; k < 27; k++) sum += starOne(c0 + vec3(float(k % 3) - 1.0, float((k / 3) % 3) - 1.0, float(k / 9) - 1.0), rd, cs, cell, pixA, dens, bmax, bmin, glow, seed, ext);
+  return sum;
 }
 // (round 9, the owner: "the stars a little brighter") more of them and brighter (2.2 % of 10 px cells; 1.5 % of 11 before,
 // the brightest 0.135 against 0.064), the brightest with a soft glow
@@ -4024,7 +4035,10 @@ vec4 layersFace(float R, float z, vec3 q){
   float za = low ? zAccLow(R, f) : zAccH(R);
   if (uJet > 0.0 && abs(z) > JET_Z0 && R < jetR(abs(z))) return vec4(LAY_JET, LAY_A_JET);   // (round 8: the jet along the axis)
   // (round 19e: the opacities by name, LAY_A_*, 0.8 and 0.5 written here before)
-  if (zh > zb || q.z < -4.0) { bool env = uExcl.x > 0.5 && envShare(R, z) > 0.5; return vec4(env ? LAY_ENV : LAY_WIND, (env ? LAY_A_ENV : LAY_A_WIND) * smoothstep(-11.5, -10.5, q.y)); }   // (round 15b: the envelope where it holds the place, EXCL)
+  // (round 22k, the owner: "the cavity unpainted") where the place falls to the envelope (no wind line reaches it) but within the
+  // envelope's own cavity (its streamlines from within TH_CAV of the axis, emptied: envMu0), nothing: the tube beside the jet had been
+  // painted and keyed as the envelope, its 1.5 % residue, where the model has no infall; as the probe now says (regionJS: 'outflow')
+  if (zh > zb || q.z < -4.0) { bool env = uExcl.x > 0.5 && envShare(R, z) > 0.5; float rr = length(vec2(R, z)); if (env && envMu0(rr, abs(z) / rr) > cos(TH_CAV)) return vec4(0.0); return vec4(env ? LAY_ENV : LAY_WIND, (env ? LAY_A_ENV : LAY_A_WIND) * smoothstep(-11.5, -10.5, q.y)); }   // (round 15b: the envelope where it holds the place, EXCL)
   // (round 8, from the midplane up: the dead zone, the accretion layer where the field bends, the wind-launching region, the
   // wind; the turbulent inner disk and the weakly turbulent outer disk, with the layer at the midplane there)
   vec3 c = LAY_BASE;
@@ -4380,7 +4394,7 @@ const vec2 MAG_CELLS = vec2(10.0, 2.0); // the columns' fluctuations: cells arou
 const float MAG_PULSE = 0.005, MAG_FL = 2.2;   // their time (s of the model's clock; the fall takes 0.024 s) and contrast
 // (the colours are a choice for the picture: the falling gas of several thousand K shines in hydrogen lines, red like
 // H-alpha; the shock where it lands heats the gas to about a million K, which shines in ultraviolet and X-rays: violet)
-const vec3 MAG_COL = vec3(1.0, 0.36, 0.50);    // the curtains' glow
+const vec3 MAG_COL = vec3(1.0, 0.145, 0.3297);    // the curtains' glow (round 22k: the rose of the model look's and the cut's, #ff6a9a, in linear values; (1.0, 0.36, 0.50) before, a paler pink)
 const vec3 HOT_COL = vec3(0.76, 0.66, 1.0);    // the shocks where they land
 const vec3 CAV_COL = vec3(0.55, 0.45, 1.0);    // the closed magnetosphere's edge, faintly
 float dbg(int i, float d){ float v = i < 4 ? uDbg[i] : i < 8 ? uDbg2[i - 4] : uDbg3[i - 8]; return v == 0.0 ? d : v; }   // R19DBG
@@ -4423,7 +4437,8 @@ vec3 magColumn(vec3 p){
   float tff = sqrt(L * L * L / (2.0 * GM_V)) * (sqrt(x * (1.0 - x)) + acos(sqrt(x)));
   float n = vnoise3(vec3(phm / TAU * MAG_CELLS.x, u * MAG_CELLS.y, (uMagT - tff) / MAG_PULSE), MAG_CELLS.x);
   float fl2 = dbg(4, 1.4), n2 = vnoise3(vec3(phm / TAU * 48.0, u * 3.0, (uMagT - tff) / (2.5 * MAG_PULSE)), 48.0), e = w * rho / 500.0;
-  return (uLook == 0 ? MAT_CURT : MAG_COL) * (dbg(3, 10000.0) * e * sqrt(e) * exp(MAG_FL * n + fl2 * n2 - 0.0171 * (MAG_FL * MAG_FL + fl2 * fl2)));
+  // (round 22k, the owner: the columns' gain 7500, 10000 before: the near curtain no longer flat at full red, the far one keeps its streaks)
+  return (uLook == 0 ? MAT_CURT : MAG_COL) * (dbg(3, 7500.0) * e * sqrt(e) * exp(MAG_FL * n + fl2 * n2 - 0.0171 * (MAG_FL * MAG_FL + fl2 * fl2)));
 }
 // the star's surface at the unit normal nrm: the photosphere (limb darkened) and the hot spots where the curtains land:
 // arcs (parts of rings) at the colatitudes where the lines L meet the surface (sin^2 theta = MAG_RS / L), as wide in
@@ -5491,6 +5506,8 @@ void main(){
     if (R > RB_JS || az > ZB_JS) return ['envelope', 'R > ' + RB_JS + ' au or |z| > ' + ZB_JS + ' au (outside the wind’s cylinder)'];
     if (jet > 0 && az > JET.Z0 && R < Math.min(JET.RL + JET.BASE * az, JET.RC + Math.tan(JET.CONE) * az)) return ['jet', 'R < the jet’s radius at |z|'];
     if (R < MAG.RT) return ['cavity', 'R < r_T = ' + MAG.RT + ' au (inside the magnetosphere)'];
+    // (round 22k: within the envelope's cavity, the outflow's, the place is neither the envelope's nor the wind's: see layersFace)
+    if ((zh > zb || x < -4) && env && envMu0JS(Math.hypot(R, z), Math.abs(z) / Math.hypot(R, z)) > Math.cos(ENV.TH_CAV)) return ['outflow', 'within TH_CAV = 30° of the axis where the envelope\u2019s streamlines start (its cavity, emptied); no wind line reaches it'];
     if (zh > zb || x < -4) return env ? ['envelope', 'P_env > P_wind: the infall’s ram pressure over the wind’s (round 15b)'] : ['wind', '|z| > z_base = ' + zb.toFixed(2) + ' H, or ln tau* < -4'];
     if (R < MODEL.R_IN) return ['inner', 'r_T < R < R_IN = ' + MODEL.R_IN + ' au (the dust-free gas disk)'];
     if (mriAmpJS(R) > 0.5) return ['inner', 'R < ' + (0.95 * NONIDEAL.R_TI).toFixed(2) + ' au (mriAmp > 0.5: T_vis > ' + THERMO.T_TI + ' K)'];
@@ -6352,6 +6369,37 @@ void main(){
     const plabel = overlay.querySelector('.disk-plabel');
     // (the small rings that marked the planets from round 3 are gone in round 7: the planets glow instead, see uPlG)
     const [sgroup, sgroup2] = overlay.querySelectorAll('.disk-scale');   // the bar, and the one it replaces as it fades out
+    // (round 22j, the owner: "発表と保存で大きく") The picture's own lettering (the scale bar and its length's name, the snow
+    // line's and the planet's names, the cut's key with its bar, numbers and swatches, the names on its faces and its arrows' key,
+    // the gas line's key) is 11 px on the page: 1 % of a 1080 px screen, not read from the back of a room nor on a slide. It is
+    // laid out in units of its own, annS CSS px each (1: as the page shows it, the overlay then as before to the letter), on a
+    // panel of annW x annH of them from annO, and each of its elements is drawn scaled by annS (annTo: a transform on the element
+    // itself, with which go its type, its halo, its lines' widths, its ticks and its swatches; no group is added: the overlay's
+    // parts stay as they were). What the lettering shows at scale s is then what it shows at 1 on a stage s times smaller,
+    // enlarged: nothing is placed or fitted by a rule of its own (the names' room on the panel, the snow line's name once its ring
+    // is wider than it, the keys' rows, the scale bar's length, 150 units at most: a larger lettering has a longer bar, as true to
+    // the picture). Only the arrows of the arrows' key stay in CSS px, as long as those they measure.
+    // annFit: the scale by the panel's shorter side over ANN_REF px (annFor), so that the type is 2.1 % of it, as on a stage of
+    // ANN_REF px; never under 1, so a narrower stage, a phone's, keeps the page's lettering (a larger key would not fit across it:
+    // the widest, the gas line's, is 425 px), and ANN_MAX at most (a 4K screen at one pixel a CSS px). For a talk
+    // (box.diskLettering(true), the page's presenter) and a saved picture (diskSnapshot's lettering). annF: the part of the stage
+    // the lettering is laid out in ([x, y, w, h], shares of it: a saved picture's crop); none, the whole stage. The page is told of
+    // a new scale ('disklettering': s), for what it lays out beside the picture's own (annLay's tell: not for a saved picture's).
+    const ANN_REF = 520, ANN_MAX = 4;
+    let annS = 1, annFit = false, annF = null, annW = 0, annH = 0, annO = [0, 0], annTr = '', annTold = 1;
+    const annFor = (w, h) => Math.min(ANN_MAX, Math.max(1, Math.round(100 * Math.min(w, h) / ANN_REF) / 100));
+    const annLay = (tell = true) => {
+      const f = annF ? [annF[0] * W, annF[1] * Hh, annF[2] * W, annF[3] * Hh] : [0, 0, W, Hh];
+      if (annFit) annS = annFor(f[2], f[3]);
+      annO = [f[0], f[1]]; annW = f[2] / annS; annH = f[3] / annS;
+      annTr = [f[0] || f[1] ? 'translate(' + f[0].toFixed(2) + ' ' + f[1].toFixed(2) + ')' : '', annS !== 1 ? 'scale(' + annS + ')' : ''].filter(Boolean).join(' ');
+      if (tell && annS !== annTold) { annTold = annS; box.dispatchEvent(new CustomEvent('disklettering', { detail: { s: annS } })); }
+    };
+    // a point of the stage (CSS px) in the lettering's units; an element of the lettering drawn at its scale (set when it changes)
+    const annX = (x) => (x - annO[0]) / annS, annY = (y) => (y - annO[1]) / annS;
+    const annTo = (e) => { if (e._ann !== annTr) { e._ann = annTr; if (annTr) e.setAttribute('transform', annTr); else e.removeAttribute('transform'); } };
+    // the last frame's lettering, as it was laid out (see the frame's finish): laid out once more for a saved picture's own (lettered)
+    let letters = null;
 
     // (round 10a) The page's flight recorder (app.js, its section of that name): what the engine is about to do and has done,
     // told in 'diskrec' events, dispatched synchronously, so that the page can write a step down before it is sent: a link,
@@ -8388,6 +8436,10 @@ void main(){
     const cbarTicks = mkS('path', { fill: 'none', stroke: 'rgba(190,215,240,0.8)', 'stroke-width': 1 });
     let cbarFor = '';
     const swatchRects = [];
+    // (round 22k, the visual review: a see-through region's swatch at the face's own opacity, CUT.A, over the key's dark ground: drawn
+    // full, the wind's, the jet's and the envelope's swatches showed colours the face never has, the wind below the disk nearer the
+    // wind base's swatch than its own)
+    const swA = (col) => (cutOld ? 1 : col === CUT.LAY.WIND ? CUT.A.WIND : col === CUT.LAY.JET ? CUT.A.JET : col === CUT.LAY.ENV ? CUT.A.ENV : col === CUT.LAY.MAG ? CUT.A.MAG : col === CUT.LAY.STREAM ? CUT.A.STREAM : 1);
     function drawCbar(q, li) {
       const c = CBAR[q];
       cbarRect.setAttribute('visibility', c && !c.swatches ? 'visible' : 'hidden');
@@ -8402,9 +8454,9 @@ void main(){
         const sw = layerSwatches(c);
         sw.forEach(([col, ja_, en], i) => {
           const t = ja() ? ja_ : en, w = 14 + textW(t);
-          if (x > 18 && x + w > W - 14) { x = 18; y += 17; }
+          if (x > 18 && x + w > annW - 14) { x = 18; y += 17; }
           if (!swatchRects[i]) swatchRects[i] = mkS('rect', { width: 10, height: 10, stroke: 'rgba(190,215,240,0.5)', 'stroke-width': 0.6 });
-          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('fill', col); e.setAttribute('visibility', 'visible');
+          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.setAttribute('visibility', 'visible');
           sLabel(li++, x + 14, y + 9, t);
           right = Math.max(right, x + w); x += w + 12;
         });
@@ -8421,7 +8473,12 @@ void main(){
       }
       let d = '';
       const yb = KB.y + KB.h;   // (the bar's lower edge: 32 before round 19e, see KB)
-      for (const [u, t] of c.ticks) { const x = 18 + CBW * u; d += 'M' + x.toFixed(1) + ' ' + yb + 'L' + x.toFixed(1) + ' ' + (yb + 4); sLabel(li++, x, yb + 15, t, 'middle'); }
+      // (round 22l: the ticks' numbers 10 apart at least by textW, some 6 as drawn (its digits are narrower than the type's, 22 against
+      // 19 for "100"), a pair closer pushed apart by halves, the ticks where they are: 100 and 160 K, the snow line's, 25 apart on the
+      // temperature's bar, stood 2 apart and read "100160" from the back of a room in a talk's shot)
+      const tw = c.ticks.map(([, t]) => textW(t)), lx = c.ticks.map(([u]) => 18 + CBW * u);
+      for (let i = 1; i < lx.length; i++) { const gap = lx[i] - lx[i - 1] - (tw[i] + tw[i - 1]) / 2; if (gap < 10) { lx[i - 1] -= (10 - gap) / 2; lx[i] += (10 - gap) / 2; } }
+      c.ticks.forEach(([u, t], i) => { const x = 18 + CBW * u; d += 'M' + x.toFixed(1) + ' ' + yb + 'L' + x.toFixed(1) + ' ' + (yb + 4); sLabel(li++, lx[i], yb + 15, t, 'middle'); });
       cbarTicks.setAttribute('d', d);
       sLabel(li++, 18, 18, title);
       // (close to the star, the magnetosphere's two regions under the bar)
@@ -8431,7 +8488,7 @@ void main(){
         MAG_SW.forEach(([col, ja_, en], i) => {
           const t = ja() ? ja_ : en, w = 14 + textW(t);
           if (!swatchRects[i]) swatchRects[i] = mkS('rect', { width: 10, height: 10, stroke: 'rgba(190,215,240,0.5)', 'stroke-width': 0.6 });
-          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', yb + 25); e.setAttribute('fill', col); e.setAttribute('visibility', 'visible');
+          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', yb + 25); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.setAttribute('visibility', 'visible');
           sLabel(li++, x + 14, yb + 34, t); right = Math.max(right, x + w); x += w + 12;
         });
         bottom = yb + 40;
@@ -8462,6 +8519,7 @@ void main(){
       const aC = annOf(ANN.CO), on = lookNow === 'co' && aC > 0;
       coG.setAttribute('opacity', on ? aC.toFixed(3) : '0');
       if (!on) return;
+      annTo(coG);   // (round 22j: the key in the lettering's units, drawn at its scale: see annS; the group holds nothing else)
       if (!coE.rect) {
         const mk = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); coG.appendChild(e); return e; };
         const id = 'disk-cobar-' + Math.random().toString(36).slice(2, 9);
@@ -8484,7 +8542,7 @@ void main(){
       const title = spec.title[j ? 0 : 1] + (j ? (coHold ? '・範囲:固定' : '・範囲:自動') : (coHold ? ' · range: fixed' : ' · range: auto'));
       txt(18, 18, title);
       // (the channel's velocity beside the bar, or under it on a narrow panel)
-      const ch = (j ? 'チャンネル ' : 'channel ') + (opt.coV >= 0 ? '+' : '−') + Math.abs(opt.coV).toFixed(2) + ' km/s', chW = textW(ch), below = 18 + CBW + 14 + chW > W - 14;
+      const ch = (j ? 'チャンネル ' : 'channel ') + (opt.coV >= 0 ? '+' : '−') + Math.abs(opt.coV).toFixed(2) + ' km/s', chW = textW(ch), below = 18 + CBW + 14 + chW > annW - 14;
       if (mode === 'chan') { if (below) txt(18, 66, ch); else txt(18 + CBW + 14, 33, ch); }
       while (n < coE.texts.length) coE.texts[n++].textContent = '';
       backTo(coE.back, Math.max(18 + CBW + 14 + (mode === 'chan' && !below ? chW : 0), 18 + textW(title)), mode === 'chan' && below ? 72 : 53);
@@ -8529,6 +8587,7 @@ void main(){
     const sLabel = (i, x, y, text, anchor) => {
       if (!sLabels[i]) sLabels[i] = mkS('text', { class: 'disk-label', stroke: '#0a0d18', 'stroke-width': 3, 'stroke-opacity': 0.75, 'paint-order': 'stroke' });
       const e = sLabels[i]; e.textContent = text; e.setAttribute('x', x.toFixed(1)); e.setAttribute('y', y.toFixed(1)); e.setAttribute('text-anchor', anchor || 'start');
+      annTo(e);   // (round 22j: x and y in the lettering's units, see annS)
     };
     // a point (Rs, z) of the cut faces: Rs >= 0 on the right face, along cutE[1], Rs < 0 on the left one, along cutE[0]
     // (for the 1/2 cut the two halves of one plane, Rs along basis.r)
@@ -8745,24 +8804,29 @@ void main(){
       // contours' values sit in regions too narrow to tell": the page's key names the lines, and the legend the colours,
       // with the magnetosphere's two regions close to the star)
       li = drawCbar(opt.sliceQ, li);
+      // (round 22j: the key, laid out in the lettering's units, drawn at its scale: see annS; its words by sLabel. And the names
+      // placed on the faces, their room and the key's box in the same units: place takes x and y in them)
+      for (const e of [cbarBack, cbarRect, cbarTicks, ...swatchRects]) annTo(e);
       const boxes = [[0, 0, CBW + 30, KB.y + KB.h + 20]];
       const place = (x, y, t, anchor) => {
         const w = textW(t), x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x, b = [x0 - 2, y - 11, x0 + w + 2, y + 3];
-        if (b[0] < 2 || b[2] > W - 2 || b[1] < 2 || b[3] > Hh - 24 || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false;
+        if (b[0] < 2 || b[2] > annW - 2 || b[1] < 2 || b[3] > annH - 24 || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false;
         boxes.push(b); sLabel(li++, x, y, t, anchor);
         return true;
       };
       // (round 8) one key for both kinds of arrows, as their length is the logarithm of the speed: 1, 10 and 100 km/s
+      // (round 22j: its line and right end where the lettering's units put them, 18 and 14 of them from the panel's edges, see annS;
+      // the arrows themselves in CSS px, as long as those they measure; their words in the units)
       if (dA || dAcc) {
-        const y0 = Hh - 18;
-        let kd = '', x = W - 14;
+        const y0 = annO[1] + (annH - 18) * annS;
+        let kd = '', x = annO[0] + (annW - 14) * annS;
         for (const v of [100, 10, 1]) {
           const l = arrowLen(v), x1 = x - l;
           kd += 'M' + x1.toFixed(1) + ' ' + y0 + 'L' + x.toFixed(1) + ' ' + y0 + 'M' + (x - ARROW.HEAD).toFixed(1) + ' ' + (y0 - 2.3) + 'L' + x.toFixed(1) + ' ' + y0 + 'L' + (x - ARROW.HEAD).toFixed(1) + ' ' + (y0 + 2.3);
           x = x1 - 8;
         }
         sP.arrows.setAttribute('d', dA + kd);
-        boxes.push([x - 70, y0 - 12, W, Hh]); sLabel(li++, x - 2, y0 + 4, '1, 10, 100 km/s', 'end');
+        boxes.push([annX(x) - 70, annY(y0) - 12, annW, annH]); sLabel(li++, annX(x) - 2, annY(y0) + 4, '1, 10, 100 km/s', 'end');
       }
       sP.acc.setAttribute('d', dAcc);
       // (the 1/4 cut: through its face, below the disk's thin layer, lies the space under the disk behind it, dark, beside
@@ -8770,7 +8834,7 @@ void main(){
       // (round 19e: not on the density's face, which paints the wind's gas there: nothing is seen through it)
       if (opt.cut === 'quarter' && sliceU >= 0.82 && (cutOld || opt.sliceQ !== 'rho')) {
         const sz = cam[2] >= 0 ? -1 : 1, qL = sp(0.3 * camD, sz * 0.14 * camD);
-        if (inView(qL)) place(qL[0], qL[1], sz < 0 ? (ja_ ? '円盤の下の空間(切り口ごしに)' : 'the space under the disk, through the cut') : (ja_ ? '円盤の上の空間(切り口ごしに)' : 'the space over the disk, through the cut'), 'middle');
+        if (inView(qL)) place(annX(qL[0]), annY(qL[1]), sz < 0 ? (ja_ ? '円盤の下の空間(切り口ごしに)' : 'the space under the disk, through the cut') : (ja_ ? '円盤の上の空間(切り口ごしに)' : 'the space over the disk, through the cut'), 'middle');
       }
       // close to the star, on every face: the X-points at the truncation radius, marked (the closed magnetosphere and the
       // curtains' cross-section are painted, and named in the legend)
@@ -8801,6 +8865,7 @@ void main(){
         W = box.clientWidth; Hh = box.dataset.aspect ? Math.round(W * Number(box.dataset.aspect)) : (box.clientHeight || Math.round(W * 0.62));
         box.style.height = Hh + 'px';
       }
+      annLay();   // (round 22j: the lettering's panel for this size, see annS)
       toastFit();
       if (lost) return;   // (without a context: the static picture shows, and the canvas is sized when the context is back)
       // the canvas at the screen's pixels (the cut face is drawn there, faceT), the volume at the render scale (accT,
@@ -10111,6 +10176,9 @@ void main(){
       drawEnv();
       drawCoBar();
       fieldMs = performance.now() - f0;
+      // (round 22j) the frame's lettering from here to the scale bar (the cut's lines and key, the names, the bar), kept as it is
+      // laid out, letters: a saved picture with a lettering of its own lays it out once more for itself (see lettered)
+      letters = () => {
       drawSlice();
       legendEvent();
       // snow line annotation, projected with the same camera; with the slice, only the half that is kept
@@ -10136,24 +10204,39 @@ void main(){
         if (pen && Math.hypot(q[0] - qPrev[0], q[1] - qPrev[1]) > 0.5 * Math.max(W, Hh)) pen = false;
         d += (pen ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); pen = true; qPrev = q;
         x0r = Math.min(x0r, q[0]); x1r = Math.max(x1r, q[0]);
-        if (i < 72 && i % 3 === 0) pts.push(q);
+        if (i < 72 && i % 3 === 0) pts.push([q[0], q[1], q[2], i]);   // (round 22k: with its place on the ring, i, for the own light's arc)
       }
       const lt = ja() ? 'スノーライン' : 'snow line', lw = textW(lt), ringW = x1r - x0r, shown = ringW >= 40;
-      const ringF = ss(40, 70, ringW), labF = ss(110, 160, ringW);
+      // (round 22j: the name's part in the lettering's units, see annS: its room on the panel, the lines it avoids, and the ring's
+      // width it waits for, as wide against the name at every scale)
+      const ringF = ss(40, 70, ringW), labF = ss(110, 160, ringW / annS);
       let best = null, bestS = Infinity;
       for (const q of shown ? pts : []) {
-        const bx = q[0] + 8, by = q[1] + 14;
-        if (bx < 4 || bx + lw > W - 4 || by < 14 || by > Hh - 30) continue;   // (on the panel, clear of the scale bar)
+        const bx = annX(q[0]) + 8, by = annY(q[1]) + 14;
+        if (bx < 4 || bx + lw > annW - 4 || by < 14 || by > annH - 30) continue;   // (on the panel, clear of the scale bar)
         let n = 0;
-        for (let k = 0; k < fieldPts.length; k += 2) { const x = fieldPts[k], y = fieldPts[k + 1]; if (x > bx - 3 && x < bx + lw + 3 && y > by - 13 && y < by + 4) n++; }
-        const sc = n - 0.002 * q[1];   // (fewest lines, then the lowest)
+        for (let k = 0; k < fieldPts.length; k += 2) { const x = annX(fieldPts[k]), y = annY(fieldPts[k + 1]); if (x > bx - 3 && x < bx + lw + 3 && y > by - 13 && y < by + 4) n++; }
+        const sc = n - 0.002 * annY(q[1]);   // (fewest lines, then the lowest)
         if (sc < bestS) { bestS = sc; best = q; }
       }
-      ring.setAttribute('d', shown && SNOW_RING ? d : '');
+      // (round 22k, the owner: "a short arc there") In the own light the one edge in view is the hot inner disk's, 0.77 au at the snow
+      // line's place, and the name hung by it was read as that edge's: a short dashed arc of the ring, 60 degrees about the name's point,
+      // shows where the snow line is (the whole ring stays off, SNOW_RING, the owner's choice of round 13a)
+      let arc = '';
+      if (best && labF > 0 && lookNow === 'model' && selfOn()) {
+        let pn = false;
+        for (let k = -6; k <= 6; k++) {
+          const a = ((best[3] + k + 72) % 72) / 72 * Math.PI * 2, P = [rSn * Math.cos(a), rSn * Math.sin(a), 0];
+          const q = kept(P) ? project(P) : null;
+          if (!q || q[2] <= zN) { pn = false; continue; }
+          arc += (pn ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); pn = true;
+        }
+      }
+      ring.setAttribute('d', shown && SNOW_RING ? d : arc);
       label.textContent = best && labF > 0 ? lt : '';
       const aop = annAmp.toFixed(3);
       ring.setAttribute('opacity', (ringA * ringF).toFixed(3)); label.setAttribute('opacity', (ringA * labF).toFixed(3));
-      if (best) { label.setAttribute('x', best[0] + 8); label.setAttribute('y', best[1] + 14); }
+      if (best) { label.setAttribute('x', annX(best[0]) + 8); label.setAttribute('y', annY(best[1]) + 14); annTo(label); }
       // the planet, named when it shows (close up)
       const pq = project(pPos), pa = ss(0.3, 0.6, pVis) * (kept(pPos) ? 1 : 0);
       // (round 13e: a planet of few thermal masses wears an envelope, see cpdPhys)
@@ -10162,15 +10245,17 @@ void main(){
       // heat's cut, its planet at 10 au beyond the panel's left edge, showed half the words at that edge, naming nothing in view)
       // (round 22i: the planet alone where its disk goes with the gas, the gas's see-through under a tenth seen, see gPlPt)
       const pText = opt.opac[0] < 0.1 ? (ja() ? '惑星' : 'planet') : ja() ? (pEnv ? '惑星とまわりの包み' : '惑星と周惑星円盤') : (pEnv ? 'planet and its envelope' : 'planet and its disk');
+      // (round 22j: in the lettering's units, see annS: the planet, its disk's radius, the panel and the name's place)
       let plX = null, plY = 0;
-      if (pa > 0 && pq[2] > zN && pq[0] >= 0 && pq[0] <= W && pq[1] >= 0 && pq[1] <= Hh) {
-        const rc = (pV ? cpdROut(pV) : 0.4 * PLANET.RH) / pq[2] * Hh / (2 * basis.th);   // radius of the planet's disk on the screen (px; round 13e: as drawn)
-        const lw = textW(pText), xR = pq[0] + 0.75 * rc + 10, xL = pq[0] - 0.75 * rc - 10 - lw;
-        plY = pq[1] - 0.35 * rc - 12;
-        if (plY >= 14) plX = xR + lw <= W - 4 ? xR : xL >= 4 ? xL : null;
+      const pu = [annX(pq[0]), annY(pq[1])];
+      if (pa > 0 && pq[2] > zN && pu[0] >= 0 && pu[0] <= annW && pu[1] >= 0 && pu[1] <= annH) {
+        const rc = (pV ? cpdROut(pV) : 0.4 * PLANET.RH) / pq[2] * Hh / (2 * basis.th) / annS;   // radius of the planet's disk on the screen (px; round 13e: as drawn; round 22j: in the lettering's units)
+        const lw = textW(pText), xR = pu[0] + 0.75 * rc + 10, xL = pu[0] - 0.75 * rc - 10 - lw;
+        plY = pu[1] - 0.35 * rc - 12;
+        if (plY >= 14) plX = xR + lw <= annW - 4 ? xR : xL >= 4 ? xL : null;
       }
       plabel.textContent = plX !== null ? pText : '';
-      if (plX !== null) { plabel.setAttribute('x', plX.toFixed(1)); plabel.setAttribute('y', plY.toFixed(1)); plabel.setAttribute('opacity', (pa * annOf(ANN.PLANET)).toFixed(2)); }
+      if (plX !== null) { plabel.setAttribute('x', plX.toFixed(1)); plabel.setAttribute('y', plY.toFixed(1)); plabel.setAttribute('opacity', (pa * annOf(ANN.PLANET)).toFixed(2)); annTo(plabel); }
       const QN = { T: ['温度', 'temperature'], rho: ['ガスの密度', 'gas density'], layers: ['磁場とガスの結びつきによる領域', 'the regions of how the field couples to the gas'] }[opt.sliceQ] || ['温度', 'temperature'];
       const CON = { chan: ['チャンネルマップ(' + opt.coV.toFixed(2) + ' km/s)', 'a channel map at ' + opt.coV.toFixed(2) + ' km/s'], m1: ['平均の視線速度(モーメント 1)', 'its mean velocity (moment 1)'], m0: ['積分強度(モーメント 0)', 'its integrated intensity (moment 0)'] }[opt.coMode];
       const cutJa = opt.cut === 'quarter' ? '右手前の 4 分の 1 を切り取り(右の切り口を正面から見る)' : '星を通る鉛直な面で手前の半分を切り取り', cutEn = opt.cut === 'quarter' ? ' The near right quarter is cut away (its right face seen face-on)' : ' The near half is cut away along a vertical plane through the star';
@@ -10198,20 +10283,24 @@ void main(){
       const name = ja() ? '操作できる原始惑星系円盤のモデル' : 'Interactive model of a protoplanetary disk';
       if (canvas.getAttribute('aria-label') !== name) { canvas.setAttribute('aria-label', name); keysEl.textContent = ja() ? KEYS_JA : KEYS_EN; }
       // scale bar: 1 au (or a round multiple) at the distance of the star (of the planet when following it)
-      const o = project(camT), r1 = project(camT.map((v, i) => v + basis.r[i])), pxAu = o[2] > zN ? Math.hypot(r1[0] - o[0], r1[1] - o[1]) : 0;
+      // (round 22j: pxAu, an au in the lettering's units, see annS: the bar's length on the panel, 150 of them at most, its place,
+      // its stroke and its length's name are all in them, each of the three elements drawn at the scale)
+      const o = project(camT), r1 = project(camT.map((v, i) => v + basis.r[i])), pxAu = (o[2] > zN ? Math.hypot(r1[0] - o[0], r1[1] - o[1]) : 0) / annS;
       let Lb = 0.005; for (const c of [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500]) if (c * pxAu <= 150) Lb = c;
       // (the clock's rate, slower zoomed in (clockK), is not written on the picture: Disk Lab says it beside its clock,
       // from diskframe's detail.clock)
       if (Lb !== sbLb) { if (sbLb && !reduce) { sbOld = sbLb; sbT = nowMs(); } sbLb = Lb; }
-      const sbU = Math.min(1, (nowMs() - sbT) / 250), x0 = 18, y0 = Hh - 18;
+      const sbU = Math.min(1, (nowMs() - sbT) / 250), x0 = 18, y0 = annH - 18;
       const bar = (g, L, a) => {
         const [hl, ln, tx] = g.children;
         if (L * pxAu > 320) a = 0;   // (the bar fading out after a big zoom would be drawn across the panel: not at all)
-        for (const e of [hl, ln]) { e.setAttribute('x1', x0); e.setAttribute('x2', x0 + L * pxAu); e.setAttribute('y1', y0); e.setAttribute('y2', y0); }
-        tx.textContent = pxAu > 0 && a > 0 ? L + ' au' : ''; tx.setAttribute('x', x0); tx.setAttribute('y', y0 - 6);
+        for (const e of [hl, ln]) { e.setAttribute('x1', x0); e.setAttribute('x2', x0 + L * pxAu); e.setAttribute('y1', y0); e.setAttribute('y2', y0); annTo(e); }
+        tx.textContent = pxAu > 0 && a > 0 ? L + ' au' : ''; tx.setAttribute('x', x0); tx.setAttribute('y', y0 - 6); annTo(tx);
         g.setAttribute('opacity', (a * annOf(ANN.SCALE)).toFixed(3));
       };
       bar(sgroup, Lb, sbU * sbU * (3 - 2 * sbU)); bar(sgroup2, sbOld, sbU < 1 ? 1 - sbU * sbU * (3 - 2 * sbU) : 0);
+      };   // (the end of letters, round 22j: its body is left at the frame's indent, so that its lines keep their history; what it declares is its own)
+      letters();
       if (fstats) {
         // the overlay's style and layout, forced here so that they are measured (otherwise done after the frame's script)
         const o1 = performance.now(); overlay.getBoundingClientRect(); const o2 = performance.now();
@@ -11298,7 +11387,7 @@ void main(){
     // space pauses; 1 to 5 the views' angles (VIEWS, in step with the preview page's buttons: the distance and the point looked
     // at stay), P the planet, F the field lines, S the slice, A the annotations.
     const VIEWS = [[el0 * 180 / Math.PI, az0 * 180 / Math.PI, dist0], [10, -80, 85], [2, -80, 85], [89, -65, 100], [-14, -80, 85]];
-    const PLANET_VIEW = { p: 1, el: 30, az: 160, d: 1.6, tx: 0, ty: 0, tz: 0 };
+    const PLANET_VIEW = { p: 1, el: 30, az: 160, d: 1.6, tx: 0, ty: 0, tz: 0.12 };   // (round 22k: as places.js's planet, looking 0.12 au above it)
     // (only a handled model key pauses automatic tour advancement; moving focus leaves it alone)
     canvas.addEventListener('keydown', (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -12546,6 +12635,38 @@ void main(){
     };
     // the picture accumulated so far, shown again (the display pass alone; its uniforms are those of the last frame)
     const present = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.useProgram(progShow); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+    // (round 22j) the lettering's scale (see annS): true, for a talk, by the stage's size as it is and as it changes (annFor); a
+    // number, that scale (1 to ANN_MAX); false or anything else, 1, as the page shows it; no argument reads it. A build made anew
+    // after a lost context starts at 1: the page sets it again, as its other settings
+    box.diskLettering = (v) => {
+      if (v === undefined) return annS;
+      const n = finiteNumber(v), s0 = annS;
+      annFit = v === true;
+      if (!annFit) annS = isFinite(n) ? Math.min(ANN_MAX, Math.max(1, n)) : 1;
+      annLay(); if (annS !== s0) touched();
+      return annS;
+    };
+    // (round 22j) The overlay as a saved picture takes it (fn: its clone), with a lettering of the picture's own where asked:
+    // o.lettering true, the scale by the picture's size (annFor), or a number, that scale; o.frame [x, y, w, h], the part of the
+    // picture that a crop keeps, in shares of it: the lettering is laid out within it (the keys and the scale bar in its corners,
+    // the names whole inside it), and its size is the picture's for the scale. The last frame's lettering is laid out once more so
+    // (letters, and the gas line's key), handed to fn, and laid out back as the page has it, in one task: the page's own overlay
+    // is never shown with the picture's lettering, and the page is not told. Neither asked: the overlay as it is. (The scale bar's
+    // length may be another at the picture's scale: its bar is drawn at once, not fading in from the page's, and the page's own
+    // fade, sbLb, sbOld and sbT, is put back as it was.)
+    const lettered = (o, fn) => {
+      const fr = Array.isArray(o.frame) && o.frame.length === 4 && o.frame.every((v) => typeof v === 'number' && v >= 0 && v <= 1) && o.frame[2] > 0 && o.frame[3] > 0 && o.frame[0] + o.frame[2] <= 1 + 1e-9 && o.frame[1] + o.frame[3] <= 1 + 1e-9 ? o.frame.slice() : null;
+      const n = o.lettering === true ? NaN : finiteNumber(o.lettering);
+      if ((o.lettering !== true && !isFinite(n) && !fr) || !letters) return fn();
+      const keep = [annS, annFit, annF, sbLb, sbOld, sbT], lay = () => { annLay(false); drawCoBar(); letters(); };
+      try {
+        if (fr) annF = fr;
+        if (o.lettering === true) annFit = true; else if (isFinite(n)) { annFit = false; annS = Math.min(ANN_MAX, Math.max(1, n)); }
+        lay();
+        if (sbT !== keep[5]) { sbT = -1e9; lay(); }
+        return fn();
+      } finally { [annS, annFit, annF, sbLb, sbOld, sbT] = keep; lay(); }
+    };
     let snapLog = null;   // (the last stepwise snapshot: its frames' bands and times, for checks: diskSnapLog)
     box.diskSnapLog = () => snapLog;
     box.diskSnapshot = async (o = {}) => {
@@ -12619,7 +12740,9 @@ void main(){
       fullWait = false;
       const out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
       const c2 = out.getContext('2d'); c2.drawImage(canvas, 0, 0);
-      const sv = overlay.cloneNode(true);
+      // (round 22j: with the picture's own lettering where asked, { lettering, frame }: see lettered. The type's size and the lines'
+      // widths set below are then the picture's too: each lettered element carries its scale)
+      const sv = lettered(o, () => overlay.cloneNode(true));
       sv.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); sv.setAttribute('width', out.width); sv.setAttribute('height', out.height);
       const style = (sel, attrs) => sv.querySelectorAll(sel).forEach((el) => { for (const k in attrs) el.setAttribute(k, attrs[k]); });
       style('.disk-snowline', { stroke: 'rgba(190,215,240,0.55)', 'stroke-width': 1, 'stroke-dasharray': '3 5' });
