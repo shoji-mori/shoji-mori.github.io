@@ -8440,11 +8440,80 @@ void main(){
     // full, the wind's, the jet's and the envelope's swatches showed colours the face never has, the wind below the disk nearer the
     // wind base's swatch than its own)
     const swA = (col) => (cutOld ? 1 : col === CUT.LAY.WIND ? CUT.A.WIND : col === CUT.LAY.JET ? CUT.A.JET : col === CUT.LAY.ENV ? CUT.A.ENV : col === CUT.LAY.MAG ? CUT.A.MAG : col === CUT.LAY.STREAM ? CUT.A.STREAM : 1);
+    // (round 22m, the visual review: the faces' lines in the key too, in rows below its colours, so that a picture seen without the
+    // page (a talk, a saved picture, a still) says what each line is: the starlight's depth, the snow line, the pebbles, the density's
+    // contours, the field lines and the planet's marks, each while it is drawn (its path not empty), its sample a copy of the face's
+    // own path (the same stroke, width and dashes). Round 6 moved the lines' names off the face into the page's key (app.js,
+    // cutKeyList), which names them beside the controls as before; no names on the face. Not with data-cutlook="old")
+    const LINE_KEY = [
+      ['tau1', [sP.tau1], '星の光が届く深さ(τ* = 1)', 'where starlight reaches (τ* = 1)'],
+      ['ice', [sP.iceHalo, sP.ice], 'スノーライン(160 K)', 'snow line (160 K)'],
+      ['pebbles', [sP.pebHalo, sP.rock, sP.icy], '小石(茶:岩、白:氷)', 'pebbles (brown: rock, white: ice)'],
+      ['contour', [sP.contour], '等密度線(目盛りの値)', 'density contours (at the ticks)'],
+      ['field', [sP.flines], '磁力線', 'field lines'],
+      ['planet', [sP.hill, sP.planet], '惑星の軌道(点)とヒル半径(輪)', 'planet orbit (dot) and Hill radius (ring)']
+    ].map(([k, src, ja_, en]) => {
+      const g = mkS('g', { visibility: 'hidden' });
+      return { k, src, ja: ja_, en, g, parts: src.map((e) => { const p = g.appendChild(e.cloneNode(false)); p.removeAttribute('d'); return p; }) };
+    });
+    // drawn now: the pebbles by either of their lines (not the edge under them), the field lines while they can be seen, the planet's
+    // marks while one is in the picture (planetSeen, drawSlice: its point of the face is worked out wherever it lies), the others by
+    // their own (last) path
+    let planetSeen = false;
+    const lineDrawn = (o) => (o.k !== 'field' || opt.opac[5] > 0.05) && (o.k !== 'planet' || planetSeen) && o.src.slice(o.k === 'pebbles' ? 1 : -1).some((e) => !!e.getAttribute('d'));
+    // a sample's paths, 22 long from (x, y), its middle (in the lettering's units), one for each of its parts
+    const keyRing = (x, y, r) => 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0';
+    const lineSample = (k, x, y) => {
+      const h = 'M' + x + ' ' + y + 'h22';
+      return k === 'ice' ? [h, h] : k === 'pebbles' ? [h, 'M' + x + ' ' + y + 'h11', 'M' + (x + 11) + ' ' + y + 'h11']
+        : k === 'contour' ? ['M' + x + ' ' + (y + 2) + 'c6 -5 16 -5 22 0']
+          : k === 'field' ? ['M' + (x + 1) + ' ' + (y + 4) + 'c4 -1 8 -4 10 -8M' + (x + 11) + ' ' + (y + 4) + 'c4 -1 8 -4 10 -8']
+            : k === 'planet' ? [keyRing(x + 11, y, 5), keyRing(x + 11, y, 2.6)] : [h];
+    };
+    // The lines' samples and names, after the colours, whose key reaches right and bottom. Beside a bar (beside: true), in columns to its
+    // right, top to bottom within the bar's own height (the first row by the title, the third by the ticks' numbers), so that the key
+    // grows no taller over the face (rows below it covered the temperature's face at its left); where they do not fit within the
+    // picture, and below swatches, in rows from just below the colours, wrapped within the key's width or the widest line's own. The
+    // key's ground to them.
+    const drawLineKey = (li, right, bottom, beside) => {
+      const items = cutOld ? [] : LINE_KEY.filter(lineDrawn);
+      if (!items.length) { backTo(cbarBack, right, bottom); return li; }
+      const text = (o) => (ja() ? o.ja : o.en), wOf = (o) => 28 + textW(text(o)), at = [];
+      let r = right, b = bottom;
+      if (beside) {
+        const rows = Math.max(1, Math.floor((bottom - 23) / 17) + 1);
+        let x = right + 8, col = 0;
+        items.forEach((o, i) => {
+          if (i > 0 && i % rows === 0) { x += col + 14; col = 0; }
+          const y = 9 + 17 * (i % rows);
+          at.push([o, x, y]); col = Math.max(col, wOf(o)); r = Math.max(r, x + wOf(o));
+        });
+      }
+      if (!beside || r > annW - 14) {
+        at.length = 0; r = right;
+        const lim = Math.min(annW - 14, Math.max(right, ...items.map((o) => 18 + wOf(o))));
+        let x = 18, y = bottom + 4;
+        items.forEach((o) => {
+          const w = wOf(o);
+          if (x > 18 && x + w > lim) { x = 18; y += 17; }
+          at.push([o, x, y]); r = Math.max(r, x + w); x += w + 12;
+        });
+        b = y + 16;
+      }
+      for (const [o, x, y] of at) {
+        lineSample(o.k, x, y + 5).forEach((d, i) => o.parts[i].setAttribute('d', d));
+        o.g.setAttribute('visibility', 'visible');
+        sLabel(li++, x + 28, y + 9, text(o));
+      }
+      backTo(cbarBack, r, b);
+      return li;
+    };
     function drawCbar(q, li) {
       const c = CBAR[q];
       cbarRect.setAttribute('visibility', c && !c.swatches ? 'visible' : 'hidden');
       cbarBack.setAttribute('visibility', c ? 'visible' : 'hidden');
       swatchRects.forEach((e) => e.setAttribute('visibility', 'hidden'));
+      LINE_KEY.forEach((o) => o.g.setAttribute('visibility', 'hidden'));
       if (!c) { cbarTicks.setAttribute('d', ''); return li; }
       const title = c.title[ja() ? 0 : 1];
       if (c.swatches) {
@@ -8461,8 +8530,7 @@ void main(){
           right = Math.max(right, x + w); x += w + 12;
         });
         sLabel(li++, 18, 18, title);
-        backTo(cbarBack, right, y + 16);
-        return li;
+        return drawLineKey(li, right, y + 16);
       }
       if (cbarFor !== q) {
         // (round 19e: the bar's stops are the map's own, c.stops of them, so that the bar is the face's colours to the stop: the
@@ -8493,8 +8561,7 @@ void main(){
         });
         bottom = yb + 40;
       }
-      backTo(cbarBack, right, bottom);
-      return li;
+      return drawLineKey(li, right, bottom, true);
     }
     const coE = {};
     // the colour bar's ticks for a range top (the bar is the square root of the value): round values near the given
@@ -8741,6 +8808,7 @@ void main(){
       sP.pebHalo.setAttribute('d', sP.rock.getAttribute('d') + sP.icy.getAttribute('d')); sP.pileHalo.setAttribute('d', sP.pile.getAttribute('d'));   // (round 19e: their dark edge)
       // the planet's orbit, where it crosses the plane
       let dPl = '', dHill = '';
+      planetSeen = false;
       const circ = (x, y, r) => 'M' + (x - r).toFixed(1) + ' ' + y.toFixed(1) + 'a' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 1 0 ' + (2 * r).toFixed(1) + ' 0a' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 1 0 ' + (-2 * r).toFixed(1) + ' 0';
       for (const p of planets) {
         if (p.amp <= 0.5) continue;
@@ -8749,6 +8817,7 @@ void main(){
           const c = sp(sr * p.a, 0);
           if (c[2] <= zN) continue;
           dPl += circ(c[0], c[1], 3.5);
+          if (inView(c)) planetSeen = true;   // (round 22m: for the key)
           const rh = Math.hypot(...[0, 1].map((k) => sp(sr * (p.a + hillOf(p)), 0)[k] - c[k]));   // (the Hill radius along the face, in px)
           if (rh > 8) dHill += circ(c[0], c[1], rh);
         }
@@ -8806,8 +8875,9 @@ void main(){
       li = drawCbar(opt.sliceQ, li);
       // (round 22j: the key, laid out in the lettering's units, drawn at its scale: see annS; its words by sLabel. And the names
       // placed on the faces, their room and the key's box in the same units: place takes x and y in them)
-      for (const e of [cbarBack, cbarRect, cbarTicks, ...swatchRects]) annTo(e);
-      const boxes = [[0, 0, CBW + 30, KB.y + KB.h + 20]];
+      for (const e of [cbarBack, cbarRect, cbarTicks, ...swatchRects, ...LINE_KEY.map((o) => o.g)]) annTo(e);
+      // (round 22m: the key's room its ground's, as tall as its rows of colours and lines; the bar's alone before)
+      const boxes = [[0, 0, Math.max(CBW + 30, 8 + Number(cbarBack.getAttribute('width')) + 2), Math.max(KB.y + KB.h + 20, 4 + Number(cbarBack.getAttribute('height')) + 2)]];
       const place = (x, y, t, anchor) => {
         const w = textW(t), x0 = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x, b = [x0 - 2, y - 11, x0 + w + 2, y + 3];
         if (b[0] < 2 || b[2] > annW - 2 || b[1] < 2 || b[3] > annH - 24 || boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) return false;

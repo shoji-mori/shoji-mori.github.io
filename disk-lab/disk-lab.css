@@ -31,6 +31,10 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--night);color:var(--text)}
+/* (round 22m) the night's scrollbars wherever the page scrolls (the dock, the probe's panel, the record, a short phone's page): a pale
+   thumb on no track, as the rail's, inherited from here; the paper dialog's dark on paper. Only the scrollbars: color-scheme would
+   restyle the form controls too. (Windows drew them light on the night; Safari keeps its own) */
+html{scrollbar-color:rgba(255,255,255,.16) transparent}
 body{font:14px/1.6 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11','ss01';overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 a{color:inherit}
@@ -128,7 +132,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .stage-log pre{overflow:auto;margin:0;padding:8px;border-radius:8px;background:rgba(255,255,255,.04);font:11px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .about .about-ver{margin:-8px 0 16px;font-size:12px;color:#6a6f75}
 /* (2026-11-04) the record of updates in a dialog beside About: dark like the record page it frames */
-.about.history{background:#0c0f17;color:var(--text)}
+.about.history{background:#0c0f17;color:var(--text);scrollbar-color:rgba(255,255,255,.16) transparent}
 .about.history .about-close{color:var(--text-2)}
 .about.history .history-inner{padding:36px clamp(14px,3vw,28px) 24px}
 .about.history h2{color:var(--text);font-size:17px;margin:0 0 12px}
@@ -450,7 +454,7 @@ svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke
 .lab[data-state=still] .disk-panel{height:100%!important}
 
 /* ---- the paper dialog ---- */
-.about{width:min(720px,calc(100% - 32px));max-height:calc(100% - 48px);padding:0;border:0;border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.about{width:min(720px,calc(100% - 32px));max-height:calc(100% - 48px);padding:0;border:0;border-radius:14px;background:var(--paper);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.5);scrollbar-color:rgba(21,23,26,.22) transparent}
 .about::backdrop{background:rgba(6,8,13,.62);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 .about-inner{position:relative;padding:40px clamp(22px,5vw,56px) 44px;font-size:15px;line-height:1.75}
 .lang-ja .about-inner{font-size:14.5px;line-height:1.85}
