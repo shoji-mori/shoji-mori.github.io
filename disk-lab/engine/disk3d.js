@@ -3681,12 +3681,16 @@ uniform float uStars;
 // pixel looked at its own cell's alone: a star's glow stopped at the cell's faces (2 to 8 px from its centre, a step of 10 to 30
 // levels after the stretch), and a star placed beyond its cell by normalize was cut in half. Now the pixel takes the stars of its
 // cell and of the 26 around it (the same stars, at the same places and brightness: each still its own cell's), and the glow closes
-// smoothly by 0.8 of a cell (8 px at the default sky's 10 px cells), within the cells looked at. Once a pixel, at the march's end
+// smoothly by 0.8 of a cell (8 px at the default sky's 10 px cells), within the cells looked at. Once a pixel, at the march's end.
+// (Round 22p, a review: the 26 cells around also hold cells no pixel's direction lies in, just inside and outside the unit sphere,
+// whose stars normalize brings onto the sky: about three times the stars of before. A star is drawn only where its own direction
+// lies in its cell, as the sky of before drew its stars whole; the few it cut in half, their centre beyond their cell, are gone)
 vec3 starOne(vec3 c, vec3 rd, float cs, float cpx, float pixA, float dens, float bmax, float bmin, float glow, float seed, vec3 ext){
   float h = hash13(c + 0.37 * uSeed + seed);
   if (h < 1.0 - dens) return vec3(0.0);
   vec3 o = vec3(hash13(c + 1.3 + seed), hash13(c + 2.9 + seed), hash13(c + 4.1 + seed));
   vec3 sdir = normalize((c + 0.2 + 0.6 * o) * cs);
+  if (floor(sdir / cs) != c) return vec3(0.0);   // (round 22p: its own cell's direction only, see above)
   float sig0 = 0.55 * uPx * pixA, sig = max(sig0, 0.6 * pixA), u = (h - 1.0 + dens) / dens;
   float d2 = dot(rd - sdir, rd - sdir) / (sig * sig);
   if (d2 * sig * sig > cs * cs * 0.64) return vec3(0.0);   // (beyond 0.8 of a cell: nothing of it)
@@ -8428,10 +8432,21 @@ void main(){
     // it. KB: the bar's top and height; the ticks, their labels and what follows are placed from them. As before with data-cutlook="old")
     const KB = cutOld ? { y: 24, h: 8 } : { y: 25, h: 11 };
     const cbarRect = mkS('rect', { x: 18, y: KB.y, width: CBW, height: KB.h, fill: 'url(#' + cbarId + ')', stroke: 'rgba(190,215,240,0.5)', 'stroke-width': 0.6 });
-    // a dark backing under the legend (beneath everything on the slice), so that it reads over the bright wind and faces
+    // a dark backing under the legend, so that it reads over the bright wind and faces. (Round 22n: over the face's lines and arrows,
+    // which it dims as it does the picture and the plane's field lines under it, sliceFG: beneath everything on the slice before, the
+    // wind's velocity arrows and the face's lines ran bright across the key's words and samples; its parts, made after it, over it)
     const cbarBack = mkS('rect', { x: 8, y: 4, rx: 5, fill: 'rgba(8,11,20,0.62)' });
-    sliceG.insertBefore(cbarBack, sliceG.firstChild);
-    const textW = (t) => [...t].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2e80 ? 11 : 6.3), 0);   // (the labels' width, about, in px)
+    sliceG.insertBefore(cbarBack, cutOld ? sliceG.firstChild : cbarRect);   // (with data-cutlook="old", beneath everything as before)
+    // The labels' width, in px (round 22o): a CJK character 11, the type's em; a printable ASCII one its advance in Inter, the page's
+    // type at 11 px (LATIN_W: its regular weight's widths in thousandths of the em, from the site's own fonts/inter-latin-400-normal.woff2,
+    // its own glyphs: the page's features cv11 and ss01 are not in that file, nor would the labels take them, their font shorthand
+    // resetting them; round 22p, from the browser's own widths of the words); anything else 6.3, as
+    // before for all of them; and after each the letter spacing, 0.03 em. 6.3 for every Latin character overstated English by about
+    // 8 to 19 % ("jet" 38 %): the keys' swatches stood unevenly apart and their grounds ran past the words. lettering-check reads
+    // these two lines from here.
+    const LATIN_W = [281,288,466,633,642,982,644,300,365,365,501,662,288,460,288,360,631,407,610,618,646,593,620,566,619,620,288,302,662,662,662,511,966,690,654,730,722,601,590,746,743,269,571,672,565,903,753,765,639,765,644,642,646,744,690,985,682,679,629,365,360,365,471,456,323,562,612,571,612,583,370,613,591,242,242,549,242,876,591,600,612,612,376,528,327,591,562,818,546,562,552,426,332,426,662];
+    const textW = (t) => [...t].reduce((w, ch) => { const c = ch.charCodeAt(0); return w + (c > 0x2e80 ? 11 : c >= 32 && c < 127 ? 0.011 * LATIN_W[c - 32] : 6.3) + 0.33; }, 0);
+    const showIf = (e, v) => (v ? e.removeAttribute('visibility') : e.setAttribute('visibility', 'hidden'));   // (round 22p, see drawCbar)
     const backTo = (e, right, bottom) => { e.setAttribute('width', Math.max(0, right - 8 + 10).toFixed(0)); e.setAttribute('height', Math.max(0, bottom - 4).toFixed(0)); };
     const cbarTicks = mkS('path', { fill: 'none', stroke: 'rgba(190,215,240,0.8)', 'stroke-width': 1 });
     let cbarFor = '';
@@ -8456,11 +8471,14 @@ void main(){
       const g = mkS('g', { visibility: 'hidden' });
       return { k, src, ja: ja_, en, g, parts: src.map((e) => { const p = g.appendChild(e.cloneNode(false)); p.removeAttribute('d'); return p; }) };
     });
-    // drawn now: the pebbles by either of their lines (not the edge under them), the field lines while they can be seen, the planet's
-    // marks while one is in the picture (planetSeen, drawSlice: its point of the face is worked out wherever it lies), the others by
-    // their own (last) path
-    let planetSeen = false;
-    const lineDrawn = (o) => (o.k !== 'field' || opt.opac[5] > 0.05) && (o.k !== 'planet' || planetSeen) && o.src.slice(o.k === 'pebbles' ? 1 : -1).some((e) => !!e.getAttribute('d'));
+    // drawn now: the pebbles by either of their lines (not the edge under them), the field lines while they can be seen, the others by
+    // their own (last) path. (Round 22p, a review: "drawn" is "with a step in the picture", keySeen, set by drawSlice from pathOf's
+    // pathSeen and, for the planet's marks, from its point of the face (its dot) and its Hill ring: a path's points are kept a picture's
+    // size beyond it, and a lone M off it was enough before, so that lines out of the picture were keyed)
+    let keySeen = {};
+    const lineDrawn = (o) => (o.k !== 'field' || opt.opac[5] > 0.05) && !!(o.k === 'pebbles' ? keySeen.rock || keySeen.icy : keySeen[o.k]);
+    // (round 22p: with no Hill ring drawn, too small on the screen, the planet's sample and name are of its dot alone)
+    const dotOnly = (o) => o.k === 'planet' && !keySeen.hill, PLANET_DOT = ['惑星の軌道(点)', 'planet orbit (dot)'];
     // a sample's paths, 22 long from (x, y), its middle (in the lettering's units), one for each of its parts
     const keyRing = (x, y, r) => 'M' + (x - r) + ' ' + y + 'a' + r + ' ' + r + ' 0 1 0 ' + 2 * r + ' 0a' + r + ' ' + r + ' 0 1 0 ' + -2 * r + ' 0';
     const lineSample = (k, x, y) => {
@@ -8478,7 +8496,7 @@ void main(){
     const drawLineKey = (li, right, bottom, beside) => {
       const items = cutOld ? [] : LINE_KEY.filter(lineDrawn);
       if (!items.length) { backTo(cbarBack, right, bottom); return li; }
-      const text = (o) => (ja() ? o.ja : o.en), wOf = (o) => 28 + textW(text(o)), at = [];
+      const text = (o) => (dotOnly(o) ? PLANET_DOT[ja() ? 0 : 1] : ja() ? o.ja : o.en), wOf = (o) => 28 + textW(text(o)), at = [];
       let r = right, b = bottom;
       if (beside) {
         const rows = Math.max(1, Math.floor((bottom - 23) / 17) + 1);
@@ -8501,8 +8519,8 @@ void main(){
         b = y + 16;
       }
       for (const [o, x, y] of at) {
-        lineSample(o.k, x, y + 5).forEach((d, i) => o.parts[i].setAttribute('d', d));
-        o.g.setAttribute('visibility', 'visible');
+        lineSample(o.k, x, y + 5).forEach((d, i) => o.parts[i].setAttribute('d', dotOnly(o) && i === 0 ? '' : d));
+        o.g.removeAttribute('visibility');   // (round 22p: shown by inheriting, not 'visible', see drawCbar)
         sLabel(li++, x + 28, y + 9, text(o));
       }
       backTo(cbarBack, r, b);
@@ -8510,8 +8528,9 @@ void main(){
     };
     function drawCbar(q, li) {
       const c = CBAR[q];
-      cbarRect.setAttribute('visibility', c && !c.swatches ? 'visible' : 'hidden');
-      cbarBack.setAttribute('visibility', c ? 'visible' : 'hidden');
+      // (round 22p, a review: shown by taking the attribute away, not by 'visible', which would show them through a hidden overlay, the
+      // static picture's after a lost context or on a slow device, and the page's swap)
+      showIf(cbarRect, c && !c.swatches); showIf(cbarBack, c);
       swatchRects.forEach((e) => e.setAttribute('visibility', 'hidden'));
       LINE_KEY.forEach((o) => o.g.setAttribute('visibility', 'hidden'));
       if (!c) { cbarTicks.setAttribute('d', ''); return li; }
@@ -8525,7 +8544,7 @@ void main(){
           const t = ja() ? ja_ : en, w = 14 + textW(t);
           if (x > 18 && x + w > annW - 14) { x = 18; y += 17; }
           if (!swatchRects[i]) swatchRects[i] = mkS('rect', { width: 10, height: 10, stroke: 'rgba(190,215,240,0.5)', 'stroke-width': 0.6 });
-          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.setAttribute('visibility', 'visible');
+          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.removeAttribute('visibility');
           sLabel(li++, x + 14, y + 9, t);
           right = Math.max(right, x + w); x += w + 12;
         });
@@ -8556,7 +8575,7 @@ void main(){
         MAG_SW.forEach(([col, ja_, en], i) => {
           const t = ja() ? ja_ : en, w = 14 + textW(t);
           if (!swatchRects[i]) swatchRects[i] = mkS('rect', { width: 10, height: 10, stroke: 'rgba(190,215,240,0.5)', 'stroke-width': 0.6 });
-          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', yb + 25); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.setAttribute('visibility', 'visible');
+          const e = swatchRects[i]; e.setAttribute('x', x); e.setAttribute('y', yb + 25); e.setAttribute('fill', col); e.setAttribute('fill-opacity', swA(col)); e.removeAttribute('visibility');
           sLabel(li++, x + 14, yb + 34, t); right = Math.max(right, x + w); x += w + 12;
         });
         bottom = yb + 40;
@@ -8606,13 +8625,21 @@ void main(){
       const txt = (x, y, t, anchor) => { const e = coE.texts[n++]; e.textContent = t; e.setAttribute('x', x.toFixed(1)); e.setAttribute('y', y.toFixed(1)); e.setAttribute('text-anchor', anchor || 'start'); };
       for (const [u, t] of spec.ticks) { const x = 18 + CBW * u; d += 'M' + x.toFixed(1) + ' 32L' + x.toFixed(1) + ' 36'; txt(x, 47, t, 'middle'); }
       coE.ticks.setAttribute('d', d);
-      const title = spec.title[j ? 0 : 1] + (j ? (coHold ? '・範囲:固定' : '・範囲:自動') : (coHold ? ' · range: fixed' : ' · range: auto'));
-      txt(18, 18, title);
+      // (round 22q, a review: where the title with the range's words would pass the panel's right edge, as the mean velocity's English
+      // one did on a 360 px stage, 361 units, the range's words go beside the bar, where the channel's velocity goes and the key stays as
+      // tall, or if that place is taken or too narrow, on a row of their own under it)
+      const tMain = spec.title[j ? 0 : 1], tRange = j ? (coHold ? '範囲:固定' : '範囲:自動') : (coHold ? 'range: fixed' : 'range: auto');
+      const title = tMain + (j ? '・' : ' · ') + tRange, split = 18 + textW(title) > annW - 14;
+      txt(18, 18, split ? tMain : title);
       // (the channel's velocity beside the bar, or under it on a narrow panel)
       const ch = (j ? 'チャンネル ' : 'channel ') + (opt.coV >= 0 ? '+' : '−') + Math.abs(opt.coV).toFixed(2) + ' km/s', chW = textW(ch), below = 18 + CBW + 14 + chW > annW - 14;
       if (mode === 'chan') { if (below) txt(18, 66, ch); else txt(18 + CBW + 14, 33, ch); }
+      const rW = textW(tRange), rBeside = split && !(mode === 'chan' && !below) && 18 + CBW + 14 + rW <= annW - 14, rBelow = split && !rBeside;
+      const yR = mode === 'chan' && below ? 83 : 66;
+      if (rBeside) txt(18 + CBW + 14, 33, tRange); else if (rBelow) txt(18, yR, tRange);
       while (n < coE.texts.length) coE.texts[n++].textContent = '';
-      backTo(coE.back, Math.max(18 + CBW + 14 + (mode === 'chan' && !below ? chW : 0), 18 + textW(title)), mode === 'chan' && below ? 72 : 53);
+      backTo(coE.back, Math.max(18 + CBW + 14 + (mode === 'chan' && !below ? chW : rBeside ? rW : 0), 18 + textW(split ? tMain : title), rBelow ? 18 + rW : 0),
+        rBelow ? yR + 6 : mode === 'chan' && below ? 72 : 53);
     }
     // A read-only text counterpart to the current legend. It remains available when the SVG annotations are hidden.
     const legendSpec = () => {
@@ -8660,9 +8687,31 @@ void main(){
     // (for the 1/2 cut the two halves of one plane, Rs along basis.r)
     const sp = (Rs, z) => { const e = cutE[Rs >= 0 ? 1 : 0], a = Math.abs(Rs); return project([a * e[0], a * e[1], z * SZ]); };
     const inView = (q) => q && q[2] > zN && q[0] > 0 && q[0] < W && q[1] > 0 && q[1] < Hh;
-    // a polyline in (R, z), drawn in the four quadrants of the face that the flags allow
+    // (round 22s, after a review: what the line key counts as in the picture) The picture's rectangle: a saved picture's crop (annF)
+    // where it has one, else the stage. A step meets it with an end in it, or with both ends outside when it crosses it (close up a
+    // step is hundreds of px): their boxes overlap and the rectangle's corners are not all on one side of the step's line. A ring
+    // (the Hill radius) meets it where its circle passes through it: the nearest point of the rectangle within its radius, the
+    // farthest corner beyond it (a ring around the whole picture is not in it, nor one whose centre is just outside missed)
+    const picRect = () => (annF ? [annF[0] * W, annF[1] * Hh, (annF[0] + annF[2]) * W, (annF[1] + annF[3]) * Hh] : [0, 0, W, Hh]);
+    const inRect = (q, r) => q[0] > r[0] && q[0] < r[2] && q[1] > r[1] && q[1] < r[3];
+    const stepIn = (a, b, r) => {
+      if (inRect(a, r) || inRect(b, r)) return true;
+      if (Math.max(a[0], b[0]) < r[0] || Math.min(a[0], b[0]) > r[2] || Math.max(a[1], b[1]) < r[1] || Math.min(a[1], b[1]) > r[3]) return false;
+      const side = (x, y) => Math.sign((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]));
+      const s = [side(r[0], r[1]), side(r[2], r[1]), side(r[0], r[3]), side(r[2], r[3])];
+      return Math.min(...s) <= 0 && Math.max(...s) >= 0;
+    };
+    const ringIn = (c, rad, r) => {
+      const nx = Math.max(r[0], Math.min(c[0], r[2])) - c[0], ny = Math.max(r[1], Math.min(c[1], r[3])) - c[1];
+      const fx = Math.max(Math.abs(r[0] - c[0]), Math.abs(r[2] - c[0])), fy = Math.max(Math.abs(r[1] - c[1]), Math.abs(r[3] - c[1]));
+      return Math.hypot(nx, ny) <= rad && Math.hypot(fx, fy) >= rad;
+    };
+    // a polyline in (R, z), drawn in the four quadrants of the face that the flags allow. (Round 22p) pathSeen: set when a step it draws
+    // is in the picture (the caller clears it; for the line key, keySeen; 22s, stepIn)
+    let pathSeen = false;
     function pathOf(pts, quads) {
       let d = '';
+      const pr = picRect();
       for (const [sr, sz] of quads) {
         if (!faceSeen[sr > 0 ? 1 : 0]) continue;   // (none on a face seen edge-on)
         let pen = false, qPrev = null;
@@ -8672,6 +8721,7 @@ void main(){
           // up, points beside the camera are thrown far off the screen)
           if (q[2] <= zN || q[0] < -W || q[0] > 2 * W || q[1] < -Hh || q[1] > 2 * Hh) { pen = false; continue; }
           if (pen && Math.hypot(q[0] - qPrev[0], q[1] - qPrev[1]) > 0.5 * Math.max(W, Hh)) pen = false;
+          if (pen && !pathSeen && stepIn(qPrev, q, pr)) pathSeen = true;
           d += (pen ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); pen = true; qPrev = q;
         }
       }
@@ -8792,24 +8842,29 @@ void main(){
       const ja_ = ja(), g = buildSlice(opt.sliceQ);
       let li = 0;
       const lines = (ls) => ls.map((c) => (Array.isArray(c) ? pathOf(c, ALL) : c.lr != null && anyWake() ? wakeContours(c.lr) : pathOf(c.pts, c.quads))).join('');
-      sP.contour.setAttribute('d', lines(g.lines));
-      sP.tau1.setAttribute('d', pathOf(g.tau1, ALL));
-      sP.ice.setAttribute('d', pathOf(g.ice, ALL)); sP.iceHalo.setAttribute('d', sP.ice.getAttribute('d'));
+      // (round 22p: each keyed line's path, and whether it has a step in the picture, for the line key)
+      keySeen = {};
+      const keyed = (k, e, f) => { pathSeen = false; e.setAttribute('d', f()); keySeen[k] = pathSeen; };
+      keyed('contour', sP.contour, () => lines(g.lines));
+      keyed('tau1', sP.tau1, () => pathOf(g.tau1, ALL));
+      keyed('ice', sP.ice, () => pathOf(g.ice, ALL)); sP.iceHalo.setAttribute('d', sP.ice.getAttribute('d'));
       // the pebble layer: rock inside the snow line, ice outside, thick where it piles up (just outside the snow line,
       // and at the planet's pressure maximum); broken across the planet's gap
       const spans = (R0, R1, ok) => { const out = []; let a = null; for (let R = R0; R <= R1 + 1e-9; R += 0.01) { if (ok(R)) { if (a === null) a = R; } else if (a !== null) { out.push([a, R]); a = null; } } if (a !== null) out.push([a, R1]); return out; };
-      const segs = (list) => list.map(([a, b]) => pathOf([[a, 0], [b, 0]], UPPER)).join('');
+      // (round 22p, a review: in steps of under 2 % in R, not from end to end: close up the one step spanned more than half the picture or
+      // reached beyond it, and pathOf dropped it, so that the icy pebbles were not drawn at the snow line's and the dead zone's places)
+      const segs = (list) => list.map(([a, b]) => pathOf(logspace(a, b, Math.max(2, Math.ceil(60 * Math.log(b / a)) + 1)).map((R) => [R, 0]), UPPER)).join('');
       const peb = (R) => pebbleAll(R) * pebEdge(R);   // (round 8: ending at the pebbles' own edge, MODEL.R_PEB)
       // (round 6: with the pebbles shown only, as the page's key has it)
       const pebOn = !!(opt.mode & 4);
-      sP.rock.setAttribute('d', pebOn ? segs(spans(MODEL.R_IN, rSn, (R) => peb(R) > 0.3)) : '');
-      sP.icy.setAttribute('d', pebOn ? segs(spans(rSn, 31, (R) => peb(R) > 0.3)) : '');
+      keyed('rock', sP.rock, () => (pebOn ? segs(spans(MODEL.R_IN, rSn, (R) => peb(R) > 0.3)) : ''));
+      keyed('icy', sP.icy, () => (pebOn ? segs(spans(rSn, 31, (R) => peb(R) > 0.3)) : ''));
       sP.pile.setAttribute('d', pebOn ? segs([[rSn * 1.02, rSn * 1.3], ...spans(Math.max(rSn, 2), 31, (R) => peb(R) > 1.8)]) : '');
       sP.pebHalo.setAttribute('d', sP.rock.getAttribute('d') + sP.icy.getAttribute('d')); sP.pileHalo.setAttribute('d', sP.pile.getAttribute('d'));   // (round 19e: their dark edge)
       // the planet's orbit, where it crosses the plane
       let dPl = '', dHill = '';
-      planetSeen = false;
       const circ = (x, y, r) => 'M' + (x - r).toFixed(1) + ' ' + y.toFixed(1) + 'a' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 1 0 ' + (2 * r).toFixed(1) + ' 0a' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 1 0 ' + (-2 * r).toFixed(1) + ' 0';
+      const pr = picRect();
       for (const p of planets) {
         if (p.amp <= 0.5) continue;
         for (const sr of [-1, 1]) {
@@ -8817,9 +8872,10 @@ void main(){
           const c = sp(sr * p.a, 0);
           if (c[2] <= zN) continue;
           dPl += circ(c[0], c[1], 3.5);
-          if (inView(c)) planetSeen = true;   // (round 22m: for the key)
+          if (inRect(c, pr)) keySeen.planet = true;   // (round 22m: for the key; 22p, keySeen; 22s, the picture's rectangle)
           const rh = Math.hypot(...[0, 1].map((k) => sp(sr * (p.a + hillOf(p)), 0)[k] - c[k]));   // (the Hill radius along the face, in px)
-          if (rh > 8) dHill += circ(c[0], c[1], rh);
+          // (22s: the ring by its circle, ringIn; a ring in the picture with its dot outside still names the planet's row)
+          if (rh > 8) { dHill += circ(c[0], c[1], rh); if (ringIn(c, rh, pr)) keySeen.hill = keySeen.planet = true; }
         }
       }
       sP.planet.setAttribute('d', dPl); sP.hill.setAttribute('d', dHill);
@@ -8828,7 +8884,9 @@ void main(){
       // before); fewer below with the wind's asymmetry. (Round 8: with the gas and the flow arrows, not with the lines)
       let dF = '', dA = '';
       shapePlaneLines(Math.round(ASYM_F_JS * asymSm() * 100) / 100);
+      pathSeen = false;
       if (showField) for (const L of planeLines) dF += pathOf(L.up.pts, UPPER) + pathOf(L.low.pts, LOWER);
+      keySeen.field = pathSeen;
       if ((opt.mode & 8) && marksOn()) for (const L0 of planeLines) for (const [sr, sz] of ALL) {
         if (!faceSeen[sr > 0 ? 1 : 0]) continue;
         let acc = 0, prev = null;
@@ -10305,7 +10363,8 @@ void main(){
       ring.setAttribute('d', shown && SNOW_RING ? d : arc);
       label.textContent = best && labF > 0 ? lt : '';
       const aop = annAmp.toFixed(3);
-      ring.setAttribute('opacity', (ringA * ringF).toFixed(3)); label.setAttribute('opacity', (ringA * labF).toFixed(3));
+      // (round 22p, a review: the own light's short arc, drawn with the name, fades in with it, not at the ring's full strength alone)
+      ring.setAttribute('opacity', (ringA * (SNOW_RING ? ringF : labF)).toFixed(3)); label.setAttribute('opacity', (ringA * labF).toFixed(3));
       if (best) { label.setAttribute('x', annX(best[0]) + 8); label.setAttribute('y', annY(best[1]) + 14); annTo(label); }
       // the planet, named when it shows (close up)
       const pq = project(pPos), pa = ss(0.3, 0.6, pVis) * (kept(pPos) ? 1 : 0);
@@ -12739,8 +12798,41 @@ void main(){
     };
     let snapLog = null;   // (the last stepwise snapshot: its frames' bands and times, for checks: diskSnapLog)
     box.diskSnapLog = () => snapLog;
+    // (Round 22r) The page's own type for a picture's words. An SVG drawn as an image reaches no web font, so they were set in Helvetica:
+    // the stills, drawn so, showed it until the engine's overlay, in the page's Inter, took their place, and a saved picture's keys
+    // were laid out for Inter's widths (textW). The @font-face of the labels' family at the regular weight is found in the page's
+    // style sheets, its file fetched once and put into the picture's SVG as data, under a name of its own, with its unicode-range:
+    // other characters (the Japanese) fall to the system's, as on the page. Nothing found or fetched: Helvetica, as before. (Round 22s,
+    // after a review) With font-display: swap, as the page's rule: a browser that decodes the data later than the image is drawn
+    // (WebKit may) sets the words in Helvetica, not unseen in the block period; the file from the cache the page's own type filled,
+    // stale or not (offline too); a fetch that failed tried again at the next picture, not Helvetica for the visit; the fetch begun
+    // with the snapshot, beside its frames
+    let snapType = null;
+    const snapTypeRule = () => snapType || (snapType = (async () => {
+      try {
+        const lab = overlay.querySelector('.disk-label') || overlay;
+        const fam = getComputedStyle(lab).fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
+        for (const sh of document.styleSheets) {
+          let rules; try { rules = sh.cssRules; } catch (e) { continue; }   // (a sheet of another origin cannot be read)
+          for (const r of rules || []) {
+            if (r.type !== 5) continue;   // (CSSRule.FONT_FACE_RULE)
+            const f = r.style.getPropertyValue('font-family').trim().replace(/^["']|["']$/g, ''), w = r.style.getPropertyValue('font-weight').trim() || '400';
+            const u = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(r.style.getPropertyValue('src'));
+            if (f !== fam || !/^(400|normal)$/.test(w) || !u) continue;
+            const res = await fetch(new URL(u[1], sh.href || location.href), { cache: 'force-cache' });
+            if (!res.ok) { snapType = null; return ''; }
+            const bytes = new Uint8Array(await res.arrayBuffer());
+            let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            const range = r.style.getPropertyValue('unicode-range').trim();
+            return '@font-face{font-family:"Disk Lab Label";src:url(data:font/woff2;base64,' + btoa(bin) + ') format("woff2");font-display:swap' + (range ? ';unicode-range:' + range : '') + '}';
+          }
+        }
+      } catch (e) { snapType = null; }   // (none: Helvetica, this time)
+      return '';
+    })());
     box.diskSnapshot = async (o = {}) => {
       if (lost) return null;   // (no picture without a context)
+      const typeP = snapTypeRule();   // (round 22s: begun now, awaited once the frames are drawn)
       // (round 11a, after the review: a path under way taken over first, where it is: the snapshot plans its bands once, from what is
       // drawn at its start, and a path, a scene's dearer look on arrival or a move's next leg must not change the picture under it. Not
       // on the page's own clock (diskManual): an exporter snapshots each frame mid-path on purpose, the path held still meanwhile)
@@ -12817,7 +12909,10 @@ void main(){
       const style = (sel, attrs) => sv.querySelectorAll(sel).forEach((el) => { for (const k in attrs) el.setAttribute(k, attrs[k]); });
       style('.disk-snowline', { stroke: 'rgba(190,215,240,0.55)', 'stroke-width': 1, 'stroke-dasharray': '3 5' });
       style('.disk-scale line', { stroke: 'rgba(190,215,240,0.85)', 'stroke-width': 1 });   // (the halo's own style, inside the overlay, wins)
-      style('text', { fill: 'rgba(190,215,240,0.85)', 'font-family': 'Helvetica, Arial, sans-serif', 'font-size': 11, 'letter-spacing': '0.04em' });
+      // (round 22r: the page's type where it was found, its letter spacing too, 0.03 em; else Helvetica's 0.04 em, as before)
+      const typeRule = await typeP;
+      if (typeRule) { const st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = typeRule; sv.insertBefore(st, sv.firstChild); }
+      style('text', { fill: 'rgba(190,215,240,0.85)', 'font-family': (typeRule ? '"Disk Lab Label", ' : '') + 'Helvetica, Arial, sans-serif', 'font-size': 11, 'letter-spacing': typeRule ? '0.03em' : '0.04em' });
       const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(sv)], { type: 'image/svg+xml' }));
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });

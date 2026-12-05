@@ -11,13 +11,13 @@ import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stash
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=20261107r18e';
 import { mp4Parts } from './mp4.js?v=20261107r18e';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=c376dc931c';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=150018a415';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.14.1', RELEASED = '2026-12-03';
+const VERSION = '1.14.2', RELEASED = '2026-12-05';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -1533,7 +1533,8 @@ function probeRender() {
     const envRows = () => [reg, row(w.envV, sig3(vK1 * Math.sqrt(2 / rr)) + ' km/s'), row(w.rho, w.noScale),
       ...(Math.atan2(q.R, Math.abs(q.z)) < p.env.thCav ? [line(w.inCavity)] : []), ...(rr > p.env.R ? [line(w.beyondEnv)] : [])];
     rows = p.region === 'cavity' && M ? magRows() : p.region === 'wind' && Wd ? windRows() : p.region === 'jet' ? [reg, row(w.jetV, String(Math.round(p.jetV)) + ' km/s'), row(w.rho, w.noScale)]
-      : p.region === 'envelope' && p.env ? envRows() : diskRows();
+      : p.region === 'envelope' && p.env ? envRows() : p.region === 'outflow' ? [reg] : diskRows();
+    // (round 22p, a review: the envelope's emptied cavity, 'outflow' since round 22k, has no disk's numbers: its name and what it is)
     if ((p.region === 'wind' && !(s.mode & 8)) || (p.region === 'envelope' && !(s.mode & 32))) rows.push(line(w.hidden));
     if (!q.miss) for (const pl of p.planets) {
       const pc = 100 * pl.gap;
