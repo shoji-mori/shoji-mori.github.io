@@ -3905,13 +3905,14 @@ vec4 planetLight(vec3 ro, vec3 rd, float aspect){
 // Quantities on the cut face at the point Rs (signed, along uSliceR) and z of the plane, with phi its azimuth:
 // the temperature (tempAt; round 7), log10 of the gas density (the disk with its turbulence, plus the wind) relative to the midplane
 // at 1 au, and ln tau* toward the star (the smooth disk, as for the irradiation). The same expressions as
-// the volume uses.
+// the volume uses. (round 22t) w: log10 of the density without the envelope's part, the disk's and the wind's, for the wind's tint
+// on the regions' face (layersFace)
 const float LN10 = 2.302585;
 // (round 15b) the wind and the envelope exclusive (EXCL in the script): x 1 (0 as before, data-excl="0"); y ln of the envelope's rho0
 // at the infall rate (the model's unit). envShare: the envelope's share of the place at (R, z) (the envelope map's b, a)
 uniform vec2 uExcl;
 float envShare(float R, float z){ vec4 e = texture(uEnvMap, vec2((log(max(length(vec2(R, z)), 0.5)) - LNE_MIN) / LNE_SPAN, abs(atan(z, R)) / (0.5 * PI))); return z >= 0.0 ? e.b : e.a; }
-vec3 sliceQuantities(float Rs, float z, float phi){
+vec4 sliceQuantities(float Rs, float z, float phi){
   float R = max(abs(Rs), 1e-3), lnR = log(R), H = H0 * exp(1.25 * lnR), zh = z / H;
   float x = clamp(xRim(R, abs(z), LNTAU1 - 1.25 * lnR - cutOut(R) + gapLn(R) - 0.5 * zh * zh), -30.0, 30.0);
   vec4 w = windMap(R, z);
@@ -3930,10 +3931,12 @@ vec3 sliceQuantities(float Rs, float z, float phi){
             + exp(w.w + wEdge + gapLn(exp(w.x))) * (z > 0.0 ? 1.0 : uWindLow);
   // (round 15b) with the exclusion, the envelope's gas where it holds the place: Ulrich's density at the infall rate (uExcl.y), not
   // the model look's picture (ENV_RHO); before, the face showed the disk and the wind alone
+  float rhoDW = rho;
   if (uExcl.x > 0.5) { float re = length(vec2(R, z)); rho += exp(uExcl.y + texture(uEnvMap, vec2((log(max(re, 0.5)) - LNE_MIN) / LNE_SPAN, abs(atan(z, R)) / (0.5 * PI))).r) * envShare(R, z); }
   // (round 18b: the temperature in the crest's shadow, xCrest; the faces stay where the gas's own depth, x, puts them: in the
   // shadow beyond the gas the starlight's depth stays high where there is nothing to paint)
-  return vec3(uSliceQ == 1 ? tempAt(R, lnR, zh, max(x, xCrest(R, abs(z)))) : 0.0, log(max(rho, 1e-30) * ${G(Math.sqrt(2 * Math.PI) * MODEL.H0)}) / LN10, x);
+  return vec4(uSliceQ == 1 ? tempAt(R, lnR, zh, max(x, xCrest(R, abs(z)))) : 0.0, log(max(rho, 1e-30) * ${G(Math.sqrt(2 * Math.PI) * MODEL.H0)}) / LN10, x,
+              log(max(rhoDW, 1e-30) * ${G(Math.sqrt(2 * Math.PI) * MODEL.H0)}) / LN10);
 }
 // The stretch (tIn, tOut) of the ray in the part cut away (empty when tIn >= tOut): the intersection of the two
 // half-spaces dot(p, n_i) > uSliceOff, so a single stretch, as the part is convex. (A camera within 1e-5 of its distance
@@ -4033,7 +4036,7 @@ vec4 magFace(float R, float z, vec3 p3, bool gas){
   if (gas && R > MAG_RT && R < R_IN * 1.05 && abs(z) < 2.0 * H0 * pow(R, 1.25)) return vec4(LAY_MRI, 1.0);
   return vec4(0.0);
 }
-vec4 layersFace(float R, float z, vec3 q){
+vec4 layersFace(float R, float z, vec4 q){
   float H = H0 * pow(R, 1.25), zh = abs(z) / H, zb = zBase(R) / H, zk = zKinkH(R), f = asymF();
   bool low = z < 0.0;
   float za = low ? zAccLow(R, f) : zAccH(R);
@@ -4042,7 +4045,10 @@ vec4 layersFace(float R, float z, vec3 q){
   // (round 22k, the owner: "the cavity unpainted") where the place falls to the envelope (no wind line reaches it) but within the
   // envelope's own cavity (its streamlines from within TH_CAV of the axis, emptied: envMu0), nothing: the tube beside the jet had been
   // painted and keyed as the envelope, its 1.5 % residue, where the model has no infall; as the probe now says (regionJS: 'outflow')
-  if (zh > zb || q.z < -4.0) { bool env = uExcl.x > 0.5 && envShare(R, z) > 0.5; float rr = length(vec2(R, z)); if (env && envMu0(rr, abs(z) / rr) > cos(TH_CAV)) return vec4(0.0); return vec4(env ? LAY_ENV : LAY_WIND, (env ? LAY_A_ENV : LAY_A_WIND) * smoothstep(-11.5, -10.5, q.y)); }   // (round 15b: the envelope where it holds the place, EXCL)
+  // (round 22t, a review of the stills: the wind's tint as plain as the wind's own gas, q.w. Where the place passes from the envelope
+  // to the wind, its share falling from 0.5 to 0 over a few texels of the envelope map, the total density, q.y, still held the
+  // envelope's part, so that a hairline of the wind's tint, 3 to 5 px, ran from the star across the cavity at the dead zone's place)
+  if (zh > zb || q.z < -4.0) { bool env = uExcl.x > 0.5 && envShare(R, z) > 0.5; float rr = length(vec2(R, z)); if (env && envMu0(rr, abs(z) / rr) > cos(TH_CAV)) return vec4(0.0); return vec4(env ? LAY_ENV : LAY_WIND, env ? LAY_A_ENV * smoothstep(-11.5, -10.5, q.y) : LAY_A_WIND * smoothstep(-11.5, -10.5, q.w)); }   // (round 15b: the envelope where it holds the place, EXCL)
   // (round 8, from the midplane up: the dead zone, the accretion layer where the field bends, the wind-launching region, the
   // wind; the turbulent inner disk and the weakly turbulent outer disk, with the layer at the midplane there)
   vec3 c = LAY_BASE;
@@ -4062,7 +4068,7 @@ vec4 sliceFace(vec3 pc){
   // colour on both sides of the face's edge)
   if (dot(pc, pc) < MAG_RS * MAG_RS) return vec4(0.0);
   float R = length(pc.xy), z = pc.z / uSliceZ;   // the plane may be off the star while it sweeps
-  vec3 q = sliceQuantities(R, z, atan(pc.y, pc.x));
+  vec4 q = sliceQuantities(R, z, atan(pc.y, pc.x));
   float hole = smoothstep(R_IN * 0.8, R_IN * 1.3, R), holeG = max(hole, uMag * smoothstep(MAG_RT * 0.95, MAG_RT * 1.08, R));   // (the gas's, close up)
   // (close to the star the magnetosphere's regions, on every face: the gas disk inside the dust's edge keeps its
   // quantity, on the layers' face its colour)
@@ -5148,7 +5154,10 @@ void main(){
     // the axis by the view's own turn with the clock (uBgTurn), the sky holds still in the picture while the clock turns
     // the view, and turns as the view is turned (with no turn, (1, 0), the direction is the same to the bit)
     dSky.xy = vec2(uBgTurn.x * dSky.x + uBgTurn.y * dSky.y, uBgTurn.x * dSky.y - uBgTurn.y * dSky.x);
-    if (uBg == 1 || (uBg == 2 && uLook > 1)) bg = stars(dSky, pixA);
+    // (round 22u, the owner: "in the millimetre look, none": stars do not show at millimetre wavelengths, and over the disk they stood
+    // beside the planet's point as its equals; the sky's faint gradient stays)
+    if (uLook == 3) bg = vec3(0.0);
+    else if (uBg == 1 || (uBg == 2 && uLook > 1)) bg = stars(dSky, pixA);
     else if (uBg == 2) {
       vec4 sk = texture(uSky, vec2(atan(dSky.y, dSky.x) / (2.0 * PI) + 0.5, asin(clamp(dSky.z, -1.0, 1.0)) / PI + 0.5));
       // (round 9) a rich field behind the cloud, denser toward the Milky Way's band: faint ones in small cells, brighter ones
@@ -8962,7 +8971,10 @@ void main(){
       // (round 19e: not on the density's face, which paints the wind's gas there: nothing is seen through it)
       if (opt.cut === 'quarter' && sliceU >= 0.82 && (cutOld || opt.sliceQ !== 'rho')) {
         const sz = cam[2] >= 0 ? -1 : 1, qL = sp(0.3 * camD, sz * 0.14 * camD);
-        if (inView(qL)) place(annX(qL[0]), annY(qL[1]), sz < 0 ? (ja_ ? '円盤の下の空間(切り口ごしに)' : 'the space under the disk, through the cut') : (ja_ ? '円盤の上の空間(切り口ごしに)' : 'the space over the disk, through the cut'), 'middle');
+        // (round 22t, a review of the stills: moved in to 14 units from the panel's edge, as the arrows' key keeps, rather than dropped
+        // where it would cross it; on an upright stage its middle fell some 60 units from the right edge, and the tall stills lacked it)
+        const t = sz < 0 ? (ja_ ? '円盤の下の空間(切り口ごしに)' : 'the space under the disk, through the cut') : (ja_ ? '円盤の上の空間(切り口ごしに)' : 'the space over the disk, through the cut'), hw = textW(t) / 2;
+        if (inView(qL)) place(Math.min(Math.max(annX(qL[0]), 14 + hw), annW - 14 - hw), annY(qL[1]), t, 'middle');
       }
       // close to the star, on every face: the X-points at the truncation radius, marked (the closed magnetosphere and the
       // curtains' cross-section are painted, and named in the legend)
@@ -10337,7 +10349,11 @@ void main(){
       const lt = ja() ? 'スノーライン' : 'snow line', lw = textW(lt), ringW = x1r - x0r, shown = ringW >= 40;
       // (round 22j: the name's part in the lettering's units, see annS: its room on the panel, the lines it avoids, and the ring's
       // width it waits for, as wide against the name at every scale)
-      const ringF = ss(40, 70, ringW), labF = ss(110, 160, ringW / annS);
+      // (round 22t, a review of the stills: the name whole or none at rest, as a rule, its fade from 98 to 112 units of the ring's width,
+      // from 110 to 160 before. That wide fade left it at rest between them on many stages: 3 % on a 360 px phone at the snow line's
+      // place (115 units) and in the millimetre's upright still, 45 % at the millimetre's place on a 500 px high stage; the name
+      // itself is 55 units in English, 68 in Japanese, so it still waits for a ring some twice as wide, the owner's round 5)
+      const ringF = ss(40, 70, ringW), labF = ss(98, 112, ringW / annS);
       let best = null, bestS = Infinity;
       for (const q of shown ? pts : []) {
         const bx = annX(q[0]) + 8, by = annY(q[1]) + 14;

@@ -3,7 +3,7 @@
 // what is shown, cut, variants, time, view) and the highlights (places.js), and keeps its controls in step with the
 // engine through the engine's public API and events.
 // See DESIGN.md for the reasons behind each choice.
-import { PLACES, placeById, placeState, fitDistance } from './places.js?v=cd24ebbec2';
+import { PLACES, placeById, placeState, fitDistance } from './places.js?v=92bb88b764';
 import { WORDS } from './words.js?v=0579a90f47';
 import { probe, calibrate, govern, MIN_SCALE } from './quality.js?v=20261107r18e';
 import { snapshot, toPng, framed, cropFor } from './capture.js?v=6db2a18676';
@@ -11,13 +11,13 @@ import { SEQ_V, SEQ_MAX, PACES, keyFrom, checkSeq, seqToHash, seqFromHash, stash
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js?v=20261107r18e';
 import { mp4Parts } from './mp4.js?v=20261107r18e';
 
-const ENGINE_SRC = 'engine/disk3d.js?v=150018a415';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
+const ENGINE_SRC = 'engine/disk3d.js?v=1ca58749c9';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
 // (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
-const VERSION = '1.14.2', RELEASED = '2026-12-05';
+const VERSION = '1.14.3', RELEASED = '2026-12-06';
 const VERSION_LINE = `Disk Lab v${VERSION} (${RELEASED}) · engine ${ENGINE_SRC.split('v=')[1]}`;
 // (round 14a) The rail's Model section, the model's parameters (DESIGN.md section 34), shown while MODEL_UI is true: the one
 // switch for the public page. The parameters a link carries (mp=) and those kept on this device apply either way, and Reset all
@@ -273,11 +273,25 @@ function placeStateNow(pl, asp = aspect()) {
   const st = placeState(pl, S().mode, asp);
   // (the planet's place shows the first planet at 3 au, as its text says; others are kept)
   // (round 8: a Jupiter, as the place's text says)
-  if (pl.id === 'planet') { const ps = S().planets.filter((p, j) => j > 0 && roomFor([[3, 1, 1]], p[0], -1, p[2])); st.planets = [[3, 1, 1], ...ps].slice(0, 4); st.pi = 0; }
+  if (pl.id === 'planet') { const ps = S().planets.filter((p, j) => j > 0 && roomFor([[3, 1, 1]], p[0], -1, p[2])); st.planets = [[3, 1, 1], ...ps].slice(0, 4); st.pi = 0; if (S().waves) st.d *= WAVES_OUT; }
   // (round 15a: likewise where none shown lies within the place's half-width, fitW: the start's planet at 10 au is outside the
   // millimetre place's 6 au, whose text speaks of the gap; a Jupiter at 3 au comes first, the shown ones kept where there is room)
   else if ((pl.needs & 16) && !S().planets.some((p) => p[1] && (!pl.fitW || p[0] < pl.fitW))) st.planets = [[3, 1, 1], ...S().planets.filter((p) => p[1] && roomFor([[3, 1, 1]], p[0], -1, p[2]))].slice(0, 4);
   return st;
+}
+// (round 22u, the owner's choice after a review of the stills) The planet's spiral waves show from some 4 au, not from the place's
+// 1.6, where its one button changed next to nothing: at the place's view the button eases the view out to WAVES_OUT times the
+// place's distance with them on, and back with them off (the place's state, target, with it, so the view is not taken as moved
+// away); a view the visitor has moved is left where it is. Arriving with them on, the place is the farther view.
+const WAVES_OUT = 2.5;
+function wavesToggle() {
+  const on = S().waves ? 0 : 1;
+  if (live() && !away()) {
+    const d = placeState(PLACES[placeI], S().mode, aspect()).d * (on ? WAVES_OUT : 1);
+    box.diskSet({ waves: on, d, fly: reduce ? 0 : 1 });
+    target = { ...target, d };
+  } else box.diskSet({ waves: on });
+  sync();
 }
 function goPlace(i, { fly = true } = {}) {
   placeI = Math.min(PLACES.length - 1, Math.max(0, i));
@@ -430,7 +444,7 @@ function renderActions(s) {
       box.diskBurst(); burstUntil = Date.now() + 8000; sync(); setTimeout(sync, 8100);
     } }, w.actions.burst));
   } else if (pl.action === 'waves') {
-    kids.push(el('button', { type: 'button', class: 'action', 'aria-pressed': String(!!s.waves), onclick: () => { box.diskSet({ waves: S().waves ? 0 : 1 }); sync(); } }, w.actions.waves));
+    kids.push(el('button', { type: 'button', class: 'action', 'aria-pressed': String(!!s.waves), onclick: wavesToggle }, w.actions.waves));
   } else if (pl.action === 'noplanet') {
     kids.push(el('button', { type: 'button', class: 'action', 'aria-pressed': String(!(s.mode & 16)), onclick: () => { box.diskSet({ mode: S().mode ^ 16 }); sync(); } }, w.actions.noplanet));
   }
