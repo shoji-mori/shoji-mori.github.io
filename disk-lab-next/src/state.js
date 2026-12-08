@@ -1,0 +1,118 @@
+// The page's state, and its form in a link: #v=az,el,d[,tx,ty,tz]&look=model&hide=wind,jet&place=whole&t=120&speed=3&lang=ja
+// (co=chan:2, the gas line's map and the channel's velocity, km/s, in its look: co=m1, co=m0)
+// (t: the model's clock, s; it starts stopped, whatever the link: the owner's choice)
+// (planets=3:1,10:0.3: each planet's orbit, au, and mass, Jupiter masses, '-' a slot left free (planets.js); planets=none; left
+// out for the first one, Jupiter at 10 au)
+// (mp=md3e-7_ls10: the model's parameters not at their defaults, the first page's form, params.js)
+// (asym=1: the wind one-sided, the field aligned with the rotation (Mori, Bai & Tomida 2025), the first page's asym; left out for
+// the symmetric wind, the default)
+// (p=1: the view follows the planet, with the view alone: the first Disk Lab's p, its planet's place's; engine.js turnStep)
+// (op=, col=, wb=, stars=: the display settings, each part's see-through and colour, the wind's brightness and the stars' number,
+// the first page's forms, palette.js)
+// The view is the only thing that changes continuously; the link is rewritten a moment after it stops.
+
+export const SHOW_KEYS = ['gas', 'skin', 'wind', 'jet', 'env', 'field', 'labels', 'stars', 'rail'];
+export const SPEEDS = [0.3, 1, 3, 10];   // the clock's speeds (the old page's)
+
+import { parFromLink, parToLink } from './params.js';
+import { opDef, opFromLink, opToLink, colFromLink, colToLink, wbFrom, stFrom, factorToLink } from './palette.js';
+
+const round = (x, k) => Math.round(x * k) / k;
+export const PLANETS_DEF = [[10, 1, 1]];   // [a (au), on, m (M_J)]: the owner's choice, a Jupiter at 10 au
+// the orbits and the masses the panel sets (planets.js) and the model takes (model/disk.js planetsFrom: its PLANETS.RANGE and MASS)
+export const PL_A = [0.05, 20], PL_M = [10 / 317.83, 3];
+export const samePlanets = (a, b) => a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1] && p[2] === b[i][2]);
+
+export function defaults() {
+  const ja = (navigator.language || '').toLowerCase().startsWith('ja');
+  return {
+    lang: localStorage.getItem('dl-next-lang') || (ja ? 'ja' : 'en'),
+    place: 'whole',
+    view: null,
+    look: 'model',
+    co: { mode: 'chan', v: 2 },   // the gas line's map and channel (the old page's coMode, coV: 2 km/s)
+    cut: { kind: null, q: 'T' },
+    show: Object.fromEntries(SHOW_KEYS.map((k) => [k, true])),
+    time: { t: 0, speed: 1 },
+    planets: PLANETS_DEF.map((p) => [...p]),
+    waves: false,   // the planets' waves exaggerated (the planet's place's own control: waves=1)
+    asym: false,    // the wind one-sided (the wind's place's own control and the show panel's option under the wind: asym=1)
+    follow: false,  // the view follows the first planet on as the clock runs (the planet's place; p=1)
+    par: {},   // the model's parameters chosen (params.js): none, every one at its default
+    // the display settings (palette.js): the share seen of each part, the model look's colours chosen (none: every default), the
+    // wind's brightness and the number of the stars behind, times the defaults'
+    op: opDef(), col: {}, wb: 1, nstars: 1,
+    quality: localStorage.getItem('dl-next-quality') || 'high'
+  };
+}
+
+export function fromHash(st, hash = location.hash) {
+  const q = new URLSearchParams(hash.replace(/^#/, ''));
+  if (q.has('v')) {
+    const a = q.get('v').split(',').map(Number);
+    if (a.length >= 3 && a.every(Number.isFinite)) st.view = { az: a[0], el: a[1], d: a[2], tx: a[3] || 0, ty: a[4] || 0, tz: a[5] || 0, roll: 0 };
+    st.place = null;
+  }
+  // (the view's roll about the line of sight, degrees: the first Disk Lab's roll= of its round 18a, with the view alone)
+  if (q.has('roll') && st.view) { const r = Number(q.get('roll')); if (Number.isFinite(r)) st.view.roll = ((r % 360) + 540) % 360 - 180; }
+  if (q.has('v')) st.follow = q.get('p') === '1';
+  if (q.has('place')) st.place = q.get('place');
+  if (q.has('look')) st.look = q.get('look');
+  if (q.has('co')) {
+    const [m, v] = q.get('co').split(':'), vn = Number(v);
+    st.co = { mode: ['chan', 'm1', 'm0'].includes(m) ? m : 'chan', v: v != null && Number.isFinite(vn) ? Math.max(-12, Math.min(12, round(vn, 100))) : st.co.v };
+  }
+  if (q.has('cut')) { const [kind, qq] = q.get('cut').split(':'); if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers'].includes(qq) ? qq : 'T' }; }
+  if (q.has('lang') && ['ja', 'en'].includes(q.get('lang'))) st.lang = q.get('lang');
+  if (q.has('hide')) for (const k of q.get('hide').split(',')) if (k in st.show) st.show[k] = false;
+  if (q.has('planets')) {
+    const v = q.get('planets');
+    st.planets = v === 'none' ? [] : v.split(',').slice(0, 4).map((x) => {
+      if (x === '-') return [10, 0, 1];
+      // (read as the model reads them: within the panel's ranges, to three figures; so the page frames and names the planet the
+      // picture draws, a link's 25 au at 20 au)
+      const [a, m] = x.split(':').map(Number), within = (v, [lo, hi]) => Math.min(hi, Math.max(lo, +v.toPrecision(3)));
+      return Number.isFinite(a) && a > 0 ? [within(a, PL_A), 1, Number.isFinite(m) && m > 0 ? within(m, PL_M) : 1] : [10, 0, 1];
+    });
+    while (st.planets.length && !st.planets[st.planets.length - 1][1]) st.planets.pop();
+  }
+  if (q.has('mp')) st.par = parFromLink(q.get('mp'));
+  if (q.has('op')) st.op = opFromLink(q.get('op'));
+  if (q.has('col')) st.col = colFromLink(q.get('col'));
+  if (q.has('wb')) st.wb = wbFrom(q.get('wb'));
+  if (q.has('stars')) st.nstars = stFrom(q.get('stars'));
+  if (q.has('waves')) st.waves = q.get('waves') === '1';
+  if (q.has('asym')) st.asym = q.get('asym') === '1';
+  const t = Number(q.get('t')), sp = Number(q.get('speed'));
+  if (q.has('t') && Number.isFinite(t) && t >= 0) st.time = { ...st.time, t };
+  if (SPEEDS.includes(sp)) st.time = { ...st.time, speed: sp };
+  return st;
+}
+
+export function toHash(st, view) {
+  const v = [round(view.az, 100), round(view.el, 100), round(view.d, view.d < 1 ? 1e4 : 1000)];
+  if (Math.abs(view.tx) + Math.abs(view.ty) + Math.abs(view.tz) > 1e-6) v.push(round(view.tx, 1e4), round(view.ty, 1e4), round(view.tz, 1e4));
+  const parts = [`v=${v.join(',')}`];
+  if (Math.abs(view.roll || 0) >= 0.05) parts.push(`roll=${round(view.roll, 10)}`);
+  if (st.follow) parts.push('p=1');
+  if (st.place) parts.push(`place=${st.place}`);
+  if (st.look !== 'model') parts.push(`look=${st.look}`);
+  if (st.look === 'co') parts.push(`co=${st.co.mode}${st.co.mode === 'chan' ? ':' + round(st.co.v, 100) : ''}`);
+  if (st.cut && st.cut.kind) parts.push(`cut=${st.cut.kind}:${st.cut.q}`);
+  const hidden = Object.entries(st.show).filter(([, on]) => !on).map(([k]) => k);
+  if (hidden.length) parts.push(`hide=${hidden.join(',')}`);
+  if (st.planets && !samePlanets(st.planets, PLANETS_DEF)) parts.push(`planets=${st.planets.length ? st.planets.map((p) => (p[1] ? `${+p[0].toPrecision(4)}:${+p[2].toPrecision(3)}` : '-')).join(',') : 'none'}`);
+  if (st.waves) parts.push('waves=1');
+  if (st.asym) parts.push('asym=1');
+  const mp = parToLink(st.par);
+  if (mp) parts.push(`mp=${mp}`);
+  const op = opToLink(st.op), col = colToLink(st.col);
+  if (op) parts.push(`op=${op}`);
+  if (col) parts.push(`col=${col}`);
+  if (st.wb && st.wb !== 1) parts.push(`wb=${factorToLink(st.wb)}`);
+  if (st.nstars && st.nstars !== 1) parts.push(`stars=${factorToLink(st.nstars)}`);
+  if (st.time && st.time.t > 0) parts.push(`t=${round(st.time.t, 100)}`);
+  if (st.time && st.time.speed !== 1) parts.push(`speed=${st.time.speed}`);
+  parts.push(`lang=${st.lang}`);
+  return '#' + parts.join('&');
+}

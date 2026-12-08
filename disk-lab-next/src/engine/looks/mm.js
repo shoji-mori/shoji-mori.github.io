@@ -1,0 +1,56 @@
+// The millimetre look: the pebbles' own thermal light at the midplane, as the first Disk Lab drew it (its look 3; disk3d.js pebSlab,
+// sheet and planetLight, L3330-3398 and L3876-3902), in tables.
+//
+// At a millimetre the gas and its small grains neither shine nor absorb: what is seen is the settled pebbles' thermal emission,
+// nearly thin, in the old engine's law: a source G_MM T_mid / 100 (Rayleigh-Jeans, the midplane's temperature at the pebbles'
+// radius) in MM_COL, through their own opacity K_MM = 40 per unit of their surface density in the model's units (Sigma(1 au) = 1
+// over an au). Their layer is the one the model look has (fields.js: peb, a Gaussian of H_peb = 0.1 H about the midplane, the old
+// pebble layer as a volume, its uPebH), with the pile-up beyond the snow line and the planets' filtering and rings; the march takes
+// the disk map's pebble factor on it (the old pebLayer's dm.b). The march's formal solution, the light S (1 - e^-tau) of each step,
+// is the old pebSlab's G_MM (T_mid / 100) absorptionFraction(tm) MM_COL.
+//
+// One table: body rgb the light per au (source times opacity), a the opacity per au; the skin and flow tables are empty (the march
+// does not read them in this look, see uLook), and the pebbles' opacity also dims the star and what lies behind (the march's true
+// transmission). The rest of the picture as the old look: the star's glow at LOOK_STAR 0.05 (its disk, resolved close by, as in the
+// model look), no jet (JET.LOOK.mm 0), no stars behind (its
+// round 22u), no wind or envelope; the exposure a fixed gain for the eye's distance (LOOK_GAIN 12, between 8 and 300 au), no
+// automatic exposure (the old aeOn: the model look's alone); no finish (the tone curve, the glow, the depth's haze: the old engine's
+// observed looks keep the plain stretch they are compared by).
+
+import { makeTable } from '../tables.js';
+import { M, state } from '../../model/disk.js';
+
+const AU = 1.496e13, SIG1 = 1700;
+export const MM_LOOK = {
+  kMM: 40 / SIG1,               // cm^2 g^-1 of pebbles (K_MM = 40 in the old engine's units)
+  g: 0.3,                       // G_MM: the light per unit opacity at 100 K
+  col: [1.0, 0.42, 0.12],       // MM_COL (linear)
+  star: 0.05,                   // LOOK_STAR.mm: the star's light
+  gain: 12,                     // LOOK_GAIN.mm: the exposure's gain from afar
+  jet: 0,                       // JET.LOOK.mm
+  draws: []                     // what of the show panel it draws: none of the switches' things
+};
+
+const empty = () => ({ data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 });
+
+export function bakeMmLook(F, look = MM_LOOK) {
+  const { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
+  const body = new Float32Array(4 * N), kStar = new Float32Array(N);
+  for (let j = 0; j < NV; j++) {
+    for (let i = 0; i < NR; i++) {
+      const k = j * NR + i, p = F.peb[k];
+      if (!(p > 0)) continue;
+      // (T_mid at the node's own radius: the layer is thin, its R that of the midplane below it)
+      const kP = look.kMM * p * AU, S = look.g * M.tMidJS(r[i] * Math.cos(LAM[k]), state.lum) / 100;
+      for (let c = 0; c < 3; c++) body[4 * k + c] = S * look.col[c] * kP;
+      body[4 * k + 3] = kP;
+      kStar[k] = kP;
+    }
+  }
+  return {
+    tables: { body: makeTable(grid, body), skin: empty(), flow: empty() },
+    uniforms: { mode: 3, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: [1, 1, 1], occK: 0,
+      star: look.star, gain: look.gain, jet: look.jet, sky: 0, haze: 0, finish: 0 },
+    kStar   // the opacity per au at the nodes: what dims the star's glow seen through the pebbles (the renderer's sceneFor)
+  };
+}

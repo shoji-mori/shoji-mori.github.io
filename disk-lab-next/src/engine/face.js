@@ -1,0 +1,204 @@
+// The cut's face: what it shows, as tables on the grid that the display pass reads where a ray meets the face. The old engine's
+// faces (disk3d.js L3915-4065: sliceQuantities, sliceFace, layersFace, magFace), their quantities, fades and regions, from the
+// model's own functions. The grid holds the upper half: the face below the midplane is its mirror, the model being symmetric,
+// unless the wind is one-sided (the first Disk Lab's opt.asym; fields.js: F.low). Then lay and flux hold both sides, the upper
+// side's rows and then the lower side's (sides: 2), which the display pass's variant for it reads by the side (shaders.js ASYM):
+// the lower side's wind, its share of the place and its field lines are its own (the old sliceQuantities took the wind map's lower
+// hemisphere and uWindLow, L3918-3935, and the plane's lines were drawn per side, L8344-8354), its accretion layer is the raised
+// one (lay's b from zAccLow; low[0]: the radius where it begins, the old uAcc.y) and under it lies the Hall layer (the old
+// layersFace, L4040-4056: below the midplane, between the dead zone's top and that layer; flux's a, z/H - z_acc,low/H, negative
+// under the layer; low[1]: 1 while the asymmetry's share is over a half). data is the same on both sides.
+//
+// data (RGBA):
+//   r  log10 of the temperature over 160 K, the snow line's (half floats are finest near 0, where its contour is drawn: log10 T
+//      itself, near 2.2, steps by 0.002, about its change from one node to the next there, and broke the contour into pieces)
+//   g  log10 of the starlight's optical depth tau* by the local formula (lnTauLocJS: the old face's x, with the gaps' rims, not
+//      the crest's shadow): the temperature's face is drawn up to tau* of about 0.01 (the old ln tau* from -6 to -4.5); the white
+//      line where tau* = 1 takes the crest's shadow in the display pass (crest)
+//   b  log10 of the envelope's gas relative to the midplane's density at 1 au, Ulrich's at the infall rate (not the model look's
+//      picture), before its share of the place
+//   a  the same for the disk's own gas. The density's face shows the old face's sum (sliceQuantities): the disk, the wind with the
+//      disk's inner edge at its lines' bases and its share of the place, the envelope with its own; the display pass sums them per
+//      pixel from these smooth parts (flux, lay's a), and draws the face above 10^-10
+// lay (RGBA): the regions' boundaries as signed distances, so that the display pass draws them sharp between the nodes, by the old
+// face's rules in its order (regionJS, L1264 of the model; layersFace). Above the disk's base (or where tau* < e^-4) the wind, or
+// the envelope where its infall holds the place, its cavity left unpainted; below, the thermally ionized inner disk, the accretion
+// layer, the dead zone, the weakly turbulent outer disk, the wind's base:
+//   r  z/H - z_base/H (positive above the disk's base, the irradiation surface)
+//   g  z/H - z_k/H (negative in the dead zone)
+//   b  |z/H - z_acc/H| - 1.2 ACC_W (negative in the accretion layer, on the side(s) that accrete: radii[1])
+//   a  ln of the wind's pressure over the envelope's ram pressure (negative where the envelope holds the place: the exclusion,
+//      EXCL; its share passes one half where this passes 0), without the disk's inner edge at the line's base (fields.js: ex), which
+//      the display pass adds back per pixel from flux's b: so smooth between the nodes, where the wind's inner lines give out
+// flux (RGBA):
+//   r  ln of the foot's radius (au) of the field line through the point (fields.js: foot): the field lines in the plane (the old
+//      face's, 12 feet from 0.12 to 25 au) are its contours
+//   g  log10 of the wind's gas relative to the midplane's at 1 au, without the disk's inner edge at the line's base and without its
+//      share of the place (fields.js: wind0), which the display pass puts back per pixel; the wind's tint on the regions' face
+//      fades with it (the old face's q.w: the disk's gas and the wind's, with its share), its edge against the envelope drawn from
+//      lay's a. Both smooth between the nodes, so that the wind's edges come out sharp where they turn over within a node
+//   b  ln of the radius (au) where that line leaves the disk's base (fields.js: r0): the disk's inner edge there, ss(0.8 R_IN,
+//      1.3 R_IN), goes with the line's gas and its pressure (the old wind map's; the march's grains, none inside 2.5 R_IN, are
+//      not the face's)
+// mid: on PEB_N points even in ln R from 0.05 to 40 au, the pebbles along the midplane relative to the smooth disk's, with their
+// own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock inside the snow line, ice outside, thick where they pile up,
+// where this is above 0.3 and inside 31 au), and the snow surface's height (au; the old zIce, held at its ends beyond them): the
+// snow line is drawn where it equals |z|, smooth between the points, where the temperature's own contour, steep across the grid's
+// rows along the lit surface, came out in pieces. snow: the snow line's path's corners, its radius at the midplane (r), the snow
+// surface's height there (top), its last point (last), and the path's end at tau* = 0.01 at rIceS (end)
+// radii: where the regions that the radius alone decides begin (the old thresholds): the thermally ionized disk inside 0.95 R_TI
+// (mriAmp > 0.5), the accretion layer where its weight on the upper side times accAmp passes 0.5, the weak turbulence beyond the
+// middle of R_OT (outerAmp > 0.5).
+
+import { M as MODEL_M } from '../model/disk.js';
+
+// what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js)
+const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c, M.ENV.RC], EXCL_W: M.EXCL.W }; })();
+
+export function buildFace(F, D) {
+  const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
+  const { MODEL, ACC, NONIDEAL } = M, H0 = MODEL.H0;
+  const RHO1 = 1700 / (Math.sqrt(2 * Math.PI) * H0 * 1.496e13);   // the midplane's density at 1 au (g cm^-3), the old face's unit
+  const ENV1 = Math.sqrt(2 * Math.PI) * H0;                       // the same for the model's units (Sigma(1 au) = 1 per au)
+  // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
+  const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
+  const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
+  for (let j = 0; j < NV; j++) {
+    for (let i = 0; i < NR; i++) {
+      const k = j * NR + i, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam);
+      const H = M.Hof(R), zh = z / H;
+      // the wind with its grains and its share; the envelope's gas, Ulrich's at the infall rate, where it holds the place
+      const rr = Math.hypot(R, z), env = D.exclOn ? Math.exp(D.envLnRho0 + M.envLnRhoJS(Math.max(rr, 0.5), z / Math.max(rr, 1e-9))) * ENV1 : 0;
+      data[4 * k] = Math.log10(Math.max(F.temp[k], 1) / 160);
+      data[4 * k + 1] = Math.max(R > 1e-4 ? D.lnTauLocJS(R, z) / Math.LN10 : -12, -12);
+      data[4 * k + 2] = Math.log10(Math.max(env, 1e-40));
+      data[4 * k + 3] = Math.log10(Math.max(F.rho[k] / RHO1, 1e-40));
+      flux[4 * k] = F.foot[k];
+      flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
+      flux[4 * k + 2] = F.r0[k];
+      lay[4 * k] = zh - M.zBase(R) / H;
+      lay[4 * k + 1] = zh - M.zKinkHJS(R);
+      lay[4 * k + 2] = Math.abs(zh - M.zAccHJS(R)) - 1.2 * ACC.W;
+      lay[4 * k + 3] = D.exclOn ? Math.min(Math.max(F.ex[k], -30), 30) : 3e4;   // (without the exclusion the wind's everywhere)
+      if (low) {
+        const o = 4 * (N + k), za = M.zAccLowJS(R, fA);
+        flux[o] = low.foot[k];
+        flux[o + 1] = Math.log10(Math.max(low.wind0[k] / RHO1, 1e-40));
+        flux[o + 2] = low.r0[k];
+        flux[o + 3] = zh - za;
+        lay[o] = lay[4 * k];
+        lay[o + 1] = lay[4 * k + 1];
+        lay[o + 2] = Math.abs(zh - za) - 1.2 * ACC.W;
+        lay[o + 3] = D.exclOn ? Math.min(Math.max(low.ex[k], -30), 30) : 3e4;
+      }
+    }
+  }
+  const w = D.accW()[0], RT = NONIDEAL.R_TI;
+  let lo = 0.75 * RT, hi = 1.15 * RT;
+  for (let it = 0; it < 50; it++) { const m = 0.5 * (lo + hi); if (w * M.accAmpJS(m) > 0.5) hi = m; else lo = m; }
+  const radii = [0.95 * RT, w > 0.5 ? hi : 1e9, 0.5 * (NONIDEAL.R_OT[0] + NONIDEAL.R_OT[1])];
+  // (the same for the lower side's layer, by its own weight, and whether the Hall layer is painted)
+  let lowR = null;
+  if (low) {
+    const wl = D.accW()[1];
+    let a = 0.75 * RT, b = 1.15 * RT;
+    for (let it = 0; it < 50; it++) { const m = 0.5 * (a + b); if (wl * M.accAmpJS(m) > 0.5) b = m; else a = m; }
+    lowR = [wl > 0.5 ? b : 1e9, fA > 0.5 ? 1 : 0];
+  }
+  const c = M.crestJS(), crest = c ? [c.R, c.a, c.h] : [1e9, 0, 1];
+  // the snow line, the old face's path (g.ice): from the midplane at the snow line straight up to the snow surface, along it (zIce:
+  // where the temperature, rising toward the lit surface, passes 160 K, by bisection up to tau* = 0.01; none where it does not, the
+  // path then straight across) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
+  // rIceS, where even the lit surface is colder. The display pass draws the straight parts as segments and the surface as the
+  // contour of its height, so that no steep ramp between the table's points stands in for a straight part (its ends overshot)
+  const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = Math.sqrt(M.THERMO.KDS5 * lum / Math.pow(TICE, 5));
+  const zIce = (R) => {
+    const top = D.zOfTau(R, -4.6), H = M.Hof(R), f = (zz) => M.tempJS(R, zz / H, D.lnTauJS(R, zz), lum) - TICE;
+    if (isNaN(top) || f(0) >= 0 || f(top) < 0) return NaN;
+    let lo = 0, hi = top;
+    for (let it = 0; it < 36; it++) { const m = 0.5 * (lo + hi); if (f(m) < 0) lo = m; else hi = m; }
+    return 0.5 * (lo + hi);
+  };
+  const R1 = rSn * 1.0005, z1 = zIce(R1);
+  let last = [R1, z1];
+  for (let i = 1; i < 200; i++) { const R = R1 * Math.pow(rIceS / R1, i / 199), z = zIce(R); if (!isNaN(z)) last = [R, z]; }
+  const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, D.zOfTau(rSn, -4.6)] } : { r: rSn, top: z1, last, end: [rIceS, D.zOfTau(rIceS, -4.6)] };
+  for (let i = 0; i < PEB_N; i++) {
+    const R = Math.exp(PEB_L[0] + PEB_L[1] * i / (PEB_N - 1));
+    mid[2 * i] = D.pebbleAll(R) * M.pebEdge(R);
+    mid[2 * i + 1] = R <= R1 ? snow.top : R >= snow.last[0] ? snow.last[1] : zIce(R);
+  }
+  // (where the surface is not found between, the path's straight line across: linear in ln R between the points either side)
+  for (let i = 0; i < PEB_N; i++) {
+    if (!isNaN(mid[2 * i + 1])) continue;
+    let a = i - 1, b = i + 1;
+    while (b < PEB_N && isNaN(mid[2 * b + 1])) b++;
+    const za = a >= 0 ? mid[2 * a + 1] : snow.top, zb = b < PEB_N ? mid[2 * b + 1] : snow.last[1];
+    for (let k = i; k < b; k++) mid[2 * k + 1] = za + (zb - za) * (k - a) / (b - a);
+    i = b - 1;
+  }
+  return { data, lay, flux, mid, snow, radii, crest, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
+}
+export const PEB_N = 512, PEB_L = [Math.log(0.05), Math.log(40 / 0.05)];
+
+// The face's opacity at a point C on it, as the display pass draws it (face in shaders.js, without the smoothing of its edges and the
+// magnetosphere's regions close up): what hides the field lines behind it (engine.js). q: 1 the temperature, 2 the density, 3 the
+// regions; o: the magnetosphere's share, the face's reach, whether the jet is painted.
+// (With the one-sided wind lay and flux hold the lower side's rows after the upper side's: a point below the midplane reads them.)
+export function faceAlpha(face, grid, q, C, o) {
+  const R = Math.hypot(C[0], C[1]), az = Math.abs(C[2]), r = Math.max(Math.hypot(R, az), 1e-9), lnr = Math.log(r);
+  const fu = Math.min(Math.max((lnr - grid.L0) / (grid.L1 - grid.L0), 0), 1) * (grid.NR - 1), fv = Math.min(Math.max(grid.v(lnr, Math.asin(Math.min(az / r, 1))), 0), 1) * (grid.NV - 1);
+  const i = Math.min(Math.floor(fu), grid.NR - 2), j = Math.min(Math.floor(fv), grid.NV - 2), a = fu - i, b = fv - j;
+  const N4 = 4 * grid.NR * grid.NV;
+  const at = (arr, ch) => { const k = (C[2] < 0 && arr.length > N4 ? grid.NR * grid.NV : 0) + j * grid.NR + i, n = grid.NR; return (arr[4 * k + ch] * (1 - a) + arr[4 * (k + 1) + ch] * a) * (1 - b) + (arr[4 * (k + n) + ch] * (1 - a) + arr[4 * (k + n + 1) + ch] * a) * b; };
+  const sm = (e0, e1, x) => { const t = Math.min(Math.max((x - e0) / (e1 - e0), 0), 1); return t * t * (3 - 2 * t); };
+  const { R_IN } = FACE_K, hole = sm(R_IN * 0.8, R_IN * 1.3, R), reach = 1 - sm(0.85 * o.faceR, o.faceR, r);
+  // (the density, the old face's sum, as the display pass makes it)
+  const lsum = (x, y) => Math.max(x, y) + Math.log10(1 + Math.pow(10, -Math.abs(x - y)));
+  const inner = sm(0.8 * R_IN, 1.3 * R_IN, Math.exp(at(face.flux, 2))), ex = at(face.lay, 3) + Math.log(Math.max(inner, 1e-30));
+  const shW = sm(-FACE_K.EXCL_W, FACE_K.EXCL_W, ex), ldw = lsum(at(face.data, 3), at(face.flux, 1) + Math.log10(Math.max(inner * shW, 1e-30)));
+  const la = lsum(ldw, at(face.data, 2) + Math.log10(Math.max(1 - shW, 1e-30)));
+  if (q === 2) return sm(-10.5, -9.5, la) * reach;
+  const xl = at(face.data, 1) * Math.LN10;
+  if (q !== 3) return sm(-6, -4.5, xl) * Math.max(hole, o.magVis * sm(FACE_K.MAG_RT * 0.95, FACE_K.MAG_RT * 1.08, R)) * reach;
+  let al = 1;
+  if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
+  else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
+    if (ex > 0) al = LAYERS.A.WIND * sm(-11.5, -10.5, ldw);
+    else al = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * FACE_K.CAV[2] / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
+  }
+  return al * hole * reach;
+}
+
+// The colour maps of the face's quantities: the old engine's CUT.T and CUT.RHO (disk3d.js L502-508, the owner's of its round 19e),
+// straight lines between their stops in display values; the temperature's stops even in ln T from 30 to 2000 K, the density's even
+// in log10 of its ratio to the midplane's at 1 au from 1e-10 to 10^2.5. lo, hi and the stops in the face's units (log10 T; log10 of
+// the ratio); the ticks in the quantity's own.
+const evenStops = (cols, a, b) => cols.map((c, i) => [a + (b - a) * i / (cols.length - 1), c]);
+export const FACE_MAPS = {
+  T: { lo: Math.log10(30), hi: Math.log10(2000), ticks: [30, 100, 160, 300, 1000],
+    stops: evenStops(['#273871', '#2d4583', '#345295', '#3c62a4', '#4572b4', '#5685c1', '#6899ce', '#8ab6df', '#e8e6e0', '#dfca9c', '#d9b276', '#d29e61', '#ca8c54', '#c17a49', '#b76a40', '#ad5a39', '#9f4b34', '#913c31', '#802e2c', '#6e2328', '#5c1b25'], Math.log10(30), Math.log10(2000)) },
+  rho: { lo: -10, hi: 2.5, ticks: [1e-9, 1e-6, 1e-3, 1],
+    stops: evenStops(['#0f1321', '#1b243f', '#27355f', '#324b78', '#3c6293', '#417ca4', '#4c97b3', '#64b1bc', '#84c9c4', '#bbdebb', '#f3edc7'], -10, 2.5) }
+};
+// the regions' colours and the opacities of the see-through ones (the old CUT.LAY and CUT.A, display values)
+export const LAYERS = {
+  MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', HALL: '#60a49b', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#ff6a9a',
+  A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9 }
+};
+export const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+
+// a map as 64 colours along its range, for the shader (RGBA8 texture, 64 x 1)
+export function mapTexels(map) {
+  const out = new Uint8Array(64 * 4), hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const lo = map.lo, hi = map.hi, st = map.stops.map(([v, c]) => [v, hex(c)]);
+  for (let i = 0; i < 64; i++) {
+    const x = lo + (hi - lo) * i / 63;
+    let k = 0;
+    while (k < st.length - 2 && x > st[k + 1][0]) k++;
+    const t = Math.min(Math.max((x - st[k][0]) / (st[k + 1][0] - st[k][0]), 0), 1);
+    for (let c = 0; c < 3; c++) out[4 * i + c] = Math.round(st[k][1][c] + (st[k + 1][1][c] - st[k][1][c]) * t);
+    out[4 * i + 3] = 255;
+  }
+  return out;
+}

@@ -1,0 +1,263 @@
+// The model, as the old engine has it: its own functions (disk3d-model.js, taken out word for word by tools/extract-model.mjs)
+// and the state its init builds around them (the planets and their gaps, the gaps' shadows, the starlight's depth), with the
+// page's defaults: Jupiter at 10 au, the wind symmetric, the jet shown, the star at its own luminosity. The pieces of init are
+// copied as they are, each with its line in disk-lab/engine/disk3d.js (engine 1ca58749c9); a change of the physics belongs
+// in the old engine first and comes here by running the tool again.
+
+import * as M from './disk3d-model.js';
+
+const { MODEL, NONIDEAL, MAG, ENV, JET, EXCL, PLANETS, PLANET, MASS, ACC, ASYM_F_JS, WIND_LOW_JS, PROBE } = M;
+const { ss, cutOut, Hof, SigmaJS, zBase, crestJS, xCrestJS, gapK, gapDepth, gapLnJS, trapOf, pebbleJS, qOfM } = M;
+
+// ---- init, L6273-6290: the gas's taper, the parameters, the exclusion's envelope, the wind's extent (no data- attributes) ----
+MODEL.TAIL = true;
+MODEL.RC = MODEL.R_OUT;
+MODEL.PT = MODEL.PT_DEF;
+M.parFold({});
+M.parApply(M.parSw({}));
+export const exclOn = true;
+export const envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
+M.setWindExtent(M.WIND_EXT.NEW);
+
+// ---- the planets, L7591-7604 and planetUniforms L7955-7975 at rest (each planet's fade done: amp 1 when on) ----
+const planetObj = (a, on, i, m = 1) => ({ a, on, m, q: qOfM(m), phi0: PLANETS.PHI0(i), amp: 0, fade: 1.5, d: 0, dSet: -1, wake: 0, rim: null, trap: trapOf(0, a, [], qOfM(m)), light: new Float32Array(128) });
+const planetsFrom = (list) => {
+  const out = [];
+  for (const it of list || []) {
+    if (out.length >= PLANETS.MAX) break;
+    const a = Array.isArray(it) ? Number(it[0]) : Number(it && it.a), on = Array.isArray(it) ? it[1] : it && it.on;
+    const m0 = Number(Array.isArray(it) ? it[2] : it && it.m), m = isFinite(m0) && m0 > 0 ? Math.min(MASS.MAX, Math.max(MASS.MIN, +m0.toPrecision(3))) : 1;
+    if (!isFinite(a)) continue;
+    out.push([Math.min(PLANETS.RANGE[1], Math.max(PLANETS.RANGE[0], +a.toPrecision(3))), on == null ? true : !!Number(on), m]);
+  }
+  return out;
+};
+
+export let planets = [];
+
+// the inner rim of a gap, L7646-7657: where z_s/R, the surface's angle seen from the star, peaks inside the gap; its shadow
+// ends where the outer wall climbs above that angle again (null when the gap is too shallow to cast one)
+function gapRim(d, a = PLANET.A, q = PLANET.Q) {
+  const W = 1.1 * gapK(a, q).dR2, sA = (R) => Hof(R) * Math.sqrt(2 * Math.max(MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnJS(R, d, a, q), 1)) / R;
+  const dR = 0.0005 * a / PLANET.A;
+  let R = Math.max(a - W, 0.5 * MODEL.R_IN), prev = sA(R);
+  for (; R < a; R += dR) { const v = sA(R + dR); if (v < prev) break; prev = v; }
+  if (R >= a) return null;
+  const out = { R, th: prev, h: Hof(R) / R };
+  for (R += dR; R < a + 1.5 * W && sA(R) < out.th; R += dR);
+  out.end = R;
+  return out;
+}
+const rims = () => planets.map((p) => p.rim).filter(Boolean);
+
+// The planets as given ([a (au), on, m (Jupiter masses)]), each at rest: its gap at the profile's depth, its rim, its trap.
+export function setPlanets(list = [[10, 1, 1]]) {
+  planets = planetsFrom(list).map(([a, on, m], i) => planetObj(a, on, i, m));
+  for (const p of planets) {
+    p.amp = p.on ? 1 : 0;
+    const d = gapDepth(p);
+    p.dSet = p.d = d; p.aSet = p.a; p.qSet = p.q; p.rough = false; M.gapLight(p.a, p.q)(d, p.light); p.rim = d > 0 ? gapRim(d, p.a, p.q) : null;
+  }
+  planets.forEach((p) => { p.trap = trapOf(p.d, p.a, planets.filter((o) => o !== p && o.d > 0).map((o) => ({ a: o.a, d: o.d, q: o.q })), p.q); });
+  return planets;
+}
+setPlanets();
+
+// the planets as they are set, [a (au), on (1 or 0), m (M_J)] each: for the link and the worker
+export const planetList = () => planets.map((p) => [p.a, p.on ? 1 : 0, p.m]);
+
+// The model's parameters, as the old box.diskParams took them (L11718-11729, round 14a): { key: value } for PAR_SPEC's keys, each
+// left out at its default and held within its range, so that each call says all of them. Set in the script (parApply: THERMO's
+// laws, R_TI, the mass budget, the gaps' viscosity), the star's luminosity the state's (lumBase, the old uLum: no outburst here),
+// and, as the old paramsTouched (L11702-11716), what is kept and follows them keys on M.parGen, which parApply moves on (the snow
+// line, the planets' disks, the disk map's uMP and gaps' table, the field lines' shapes). Whether anything changed.
+function setParams(par) {
+  const next = Object.fromEntries(Object.keys(M.PAR_SPEC).map((k) => [k, M.parClamp(k, par[k])]));
+  if (!Object.keys(next).some((k) => next[k] !== M.PAR[k])) return false;
+  Object.assign(M.PAR, next);
+  M.parApply(M.parSw({}));
+  state.lum = M.lumBase;
+  return true;
+}
+// the parameters not at their defaults ({ key: value }): for the link and the worker
+export const parChosen = () => Object.fromEntries(Object.keys(M.PAR_SPEC).filter((k) => M.PAR[k] !== M.PAR_DEF[k]).map((k) => [k, M.PAR[k]]));
+// The model as the page sets it, { planets, par, asym } (each left out as it is): the parameters first, then the planets, whose gaps
+// follow the gaps' viscosity (the old dSet = -1), made again when either changes; asym, the one-sided wind (the old opt.asym,
+// box.diskSet's asym, L11822: on or off. The old eased its share to it over about a second, asymAmp, L9840; here it is part of the
+// model, which is made again with it, so the share is 1 or 0)
+export function setModel({ planets: list, par, asym } = {}) {
+  if (asym != null) state.asym = Number(asym) ? 1 : 0;
+  const changed = par ? setParams(par) : false;
+  if (list) setPlanets(list); else if (changed) setPlanets(planetList());
+}
+// the least ratio of two neighbouring planets' orbits: MASS.K_HILL mutual Hill radii, ((m1 + m2) M_J / 3)^1/3 (a1 + a2) / 2, apart
+// (L354; two planets on circular orbits closer than about 3.5 are not stable, Gladman 1993)
+export const minRatio = (m1, m2) => { const x = 0.5 * MASS.K_HILL * Math.cbrt((qOfM(m1) + qOfM(m2)) / 3); return x < 0.9 ? (1 + x) / (1 - x) : 19; };
+// is there room for a planet of mass m at a (au), within PLANETS.RANGE and apart from the others (but the one at `skip`)?
+export const roomFor = (list, a, m = 1, skip = -1) => a >= PLANETS.RANGE[0] && a <= PLANETS.RANGE[1]
+  && list.every((p, i) => i === skip || !p[1] || Math.max(a, p[0]) / Math.min(a, p[0]) >= minRatio(m, p[2] || 1));
+
+// ln of the gaps at R, and the pebbles there relative to the smooth disk, L7617 and L7639
+export const gapLnAll = (R) => planets.reduce((s, p) => s + gapLnJS(R, p.d, p.a, p.q), 0);
+export const pebbleAll = (R) => planets.reduce((f, p) => f * pebbleJS(R, p.d, p.a, p.trap, p.q), 1);
+
+// ln tau* toward the star, L8213-8225: with the planets' gaps, behind each inner rim at least that of the rim; beyond the crest of
+// the irradiated surface at least the crest's at the same angle
+export const lnTauLocJS = (R, z) => {
+  let x = MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnAll(R) - 0.5 * z * z / (Hof(R) * Hof(R));
+  const th = Math.abs(z) / R;
+  for (const rim of rims()) {
+    if (R <= rim.R || R > rim.end + 0.5) continue;
+    const xr = 0.5 * (rim.th * rim.th - th * th) / (rim.h * rim.h);
+    x += (Math.max(x, xr) - x) * (1 - ss(rim.end, rim.end + 0.5, R));
+  }
+  return x;
+};
+export const lnTauJS = (R, z) => Math.max(lnTauLocJS(R, z), xCrestJS(R, Math.abs(z)));
+
+// the height where ln tau* = lt, L8229-8241
+export const zOfTau = (R, lt) => {
+  if (rims().some((rim) => R > rim.R && R < rim.end + 0.5)) {
+    if (lnTauJS(R, 0) < lt) return NaN;
+    let lo = 0, hi = 0.5 * R;
+    for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (lnTauJS(R, m) > lt) lo = m; else hi = m; }
+    return 0.5 * (lo + hi);
+  }
+  const a = MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnAll(R) - lt, z = a > 0 ? Hof(R) * Math.sqrt(2 * a) : NaN;
+  const c = crestJS();
+  if (c && R > c.R && c.a > lt) { const zc = R * c.h * Math.sqrt(2 * (c.a - lt)); return isNaN(z) ? zc : Math.max(z, zc); }
+  return z;
+};
+
+// The page's state that the model's readings depend on: the asymmetry (off: the owner's symmetric wind), the jet (shown in the
+// model look), the star's luminosity (its own; an outburst would raise it).
+export const state = { asym: 0, jet: 1, lum: 1 };
+const asymSm = () => state.asym * state.asym * (3 - 2 * state.asym);   // L8831
+const accW = () => [1 - asymSm(), 1];                                    // L8832
+const accK = () => [ACC.K_SYM, ACC.K_SYM + (ACC.K_ASYM - ACC.K_SYM) * asymSm()];   // L8833: the layers' inflow (upper, lower), c_s
+// the asymmetry's share of the dead zone's field that the wind's lines are drawn for, as the old wind map, field lines and face
+// took it (L9961, L7300, L8896: ASYM_F times the share, to a hundredth), and the lower side's wind relative to the upper's (the old
+// uWindLow, L10055)
+const asymS = () => Math.round(ASYM_F_JS * asymSm() * 100) / 100;
+const windLow = () => 1 - (1 - WIND_LOW_JS) * asymSm();
+
+// the wind at (R, z) as the wind map has it, L12170-12181 (windProbe)
+export function windProbe(R, z) {
+  const f = asymSm(), lower = z < 0, h = Math.abs(z), s = (lower ? -1 : 1) * ASYM_F_JS * f, R5 = Math.max(R, 0.05);
+  let lo = 0.05, hi = R5 + 2 * 2.1 * ASYM_F_JS * MODEL.H0 * Math.pow(R5, 1.25) * 4;
+  for (let i = 0; i < 28; i++) { const m = 0.5 * (lo + hi); if (M.fieldRP(m, h, s)[0] > R) hi = m; else lo = m; }
+  const Rf = 0.5 * (lo + hi), zb = zBase(Rf), L = M.windLine(Rf, s, f), r0 = L.r0;
+  if (!(h > zb)) return null;
+  const chi = (h - zb) / r0, fi = M.tabS(chi), vK0 = PROBE.vK1 / Math.sqrt(r0), lam = M.lamOf(Rf);
+  const lnRho = M.windLnRho(L, chi) + gapLnAll(r0) + (lower ? Math.log(1 - (1 - WIND_LOW_JS) * f) : 0);
+  return { foot: Rf, r0, lam, lamBud: M.lamBud(L.rb), rho: Math.exp(lnRho) * PROBE.SIG1 / PROBE.au, vp: M.tabF(L.T.F, fi) * Math.hypot(1, M.tabF(L.T.XIP, fi)) * vK0,
+    vphi: M.tabF(L.T.G, fi) * vK0, vInf: Math.sqrt(Math.max(0, 2 * lam - 3)) * vK0 };
+}
+
+// The probe, as box.diskProbe (L12194-12205) has it: what the model has at R (au from the axis) and z (au above the midplane):
+// probeJS's numbers (see it in disk3d-model.js for each and its unit), and zS (au), the irradiation surface's height; rTI (au), the
+// thermally ionized disk's edge; snow, the snow line's radius (au) and whether R is inside it; planets, each shown planet's orbit
+// (au) and mass (M_J), its gap's factor on Sigma at R, its pressure maximum (au, null where there is none: trapOf) and whether R
+// is within one ring width (2 w) of it, and its gap as Kanagawa et al. (2016) give it: depth (1 - Sigma_min / Sigma_0 at the
+// orbit), width (au, at half depth: (0.41 + Sigma_min / 4 Sigma_0) K'^1/4 a for this profile), K (q^2 / h^5 alpha) and alpha
+// (GAP_ALPHA); cpd, a planet's own disk where the point lies in one (cpdProbe, below: with phi, the point's azimuth in radians, at
+// the model's time t), else null; mag, the magnetosphere's numbers (au: r_T, the star's radius rS; the curtains' lines from r_T to
+// (1 + dl) r_T; the star's period in days); wind (windProbe) where the point is in the wind, else null; jetV, the jet's speed on
+// that side (km/s); env, the envelope's outer radius (au), its cavity's half angle (rad) and r_c (au).
+// jet: the jet's presence in the picture (the old engine's jetAmp and JET.LOOK, L12196: 0 where it is not shown, and its place is
+// then the cavity's, the wind's or the outflow's; the model's own, state.jet, where the caller does not say).
+const KMS = 1.496e8 / (365.25 * 86400 / 12);   // L7275: km/s per au per unit of the model's time (a month: one orbit a year at 1 au)
+export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
+  R = Math.max(Number(R) || 0, 1e-3); z = Number(z) || 0;
+  const P0 = M.probeJS(R, z, lnTauJS(R, z), gapLnAll(R), state.lum, asymSm(), accW(), jet, exclOn && M.windShareJS(R, z, asymSm(), envLnRho0) < 0.5);
+  return { ...P0, zS: zOfTau(R, 0), rTI: NONIDEAL.R_TI, lum: state.lum, snow: { R: snowLine(), inside: R < snowLine() },
+    planets: planets.filter((p) => p.amp > 0.5 && p.d > 0).map((p) => { const k = gapK(p.a, p.q); return { a: p.a, m: p.m, gap: Math.exp(gapLnJS(R, p.d, p.a, p.q)), trap: p.trap.s > 0 ? p.trap.R : null, atTrap: p.trap.s > 0 && Math.abs(R - p.trap.R) < 2 * p.trap.w,
+      depth: k.depth, width: (0.41 + k.smin / 4) * k.k4 * p.a, K: k.Kp / (k.h * k.h), alpha: M.GAP_ALPHA }; }),
+    cpd: cpdProbe(R, z, Number(phi), t),
+    mag: { rT: MAG.RT, rS: MAG.RS, dl: MAG.DL, pDays: MAG.P_DAYS }, wind: P0.region === 'wind' ? windProbe(R, z) : null,
+    jetV: JET.V * KMS * (z < 0 ? 1 - (1 - 1 / JET.LOW) * asymSm() : 1), env: { R: ENV.R, thCav: ENV.TH_CAV, rc: ENV.RC } };
+}
+
+// (kept for the luminosity and the model's parameters: M.parGen moves on when they change, as the old snowNow's snowG, L7676)
+let snowMemo = null;
+export const snowLine = () => (snowMemo && snowMemo.lum === state.lum && snowMemo.gen === M.parGen ? snowMemo.R : (snowMemo = { lum: state.lum, gen: M.parGen, R: M.snowR(state.lum) }).R);
+
+// ---- the planets' own disks, L7867-7898 (CPD, CK, radiusOf, cpdPhys: pure) and L7591, L7833, L7914-7931 (hillOf, glowOf, cpdState
+// with its memo keyed on the orbit and the mass alone: the page has no accretion-rate control yet; cpdFlare at its default, 1;
+// cpdOf: uCpd as the old engine sends it) ----
+const { mdotAccJS, tMidJS } = M;
+const CPD = { TAU: [2.84, 1.93, 1.23], X: [0.1, 0.3, 0.55], HALF: 1.5, D: [1, 8], R_DISK: 0.4, K_DISK: 0.1, R_ENV: 1 / 3, K_ENV: 0.2, HR: [0.1, 0.8],
+  MDOT_K: 0.1, MDOT: [1e-10, 1e-4], PHI: 0.05, T_MAX: 3000, R_IN: 1.5, ALPHA: 3.1e-3, D2G: 0.1 * 0.01, KAPPA_MM: 3.5, DISP: 0.7,
+  C: { G: 6.674e-8, MSUN: 1.989e33, YR: 3.156e7, AU: 1.496e13, SIG: 5.6704e-5, K: 1.3807e-16, MH: 1.6726e-24, MU: 2.34, RJ: 7.1492e9, LSUN: 3.828e33, ME: 317.83, RJE: 11.209 } };
+// a planet's radius (R_J) from its mass (M_J): Chen & Kipping (2017), Table 1, R ∝ M^0.279 up to 2.04 Earth masses (1.008
+// Earth radii at one), M^0.589 up to 0.414 M_J, M^-0.044 beyond, continuous
+const CK = { S: [0.279, 0.589, -0.044], T: [2.04, 0.414 * 317.83], R1: 1.008 };
+const radiusOf = (m) => {
+  const me = m * CPD.C.ME, r2 = CK.R1 * Math.pow(CK.T[0], CK.S[0]), r3 = r2 * Math.pow(CK.T[1] / CK.T[0], CK.S[1]);
+  return (me < CK.T[0] ? CK.R1 * Math.pow(me, CK.S[0]) : me < CK.T[1] ? r2 * Math.pow(me / CK.T[0], CK.S[1]) : r3 * Math.pow(me / CK.T[1], CK.S[2])) / CPD.C.RJE;
+};
+const cpdPhys = (a, m, mdotSet = 0, drawn = false) => {
+  const C = CPD.C, q = m * MASS.MJ, Mp = q * C.MSUN, rH = a * Math.cbrt(q / 3), T0 = tMidJS(a, 1);
+  const hGas = Math.sqrt(C.K * T0 / (C.MU * C.MH) * a * C.AU / (C.G * C.MSUN)), h = drawn ? MODEL.H0 * Math.pow(a, 0.25) : hGas;
+  const qth = q / (h * h * h), D = ss(CPD.D[0], CPD.D[1], qth), rB = Math.cbrt(3) * Math.pow(qth, 2 / 3);   // (r_B in R_H)
+  const rDisk = Math.min(CPD.R_DISK, CPD.K_DISK * rB), rEnv = Math.min(CPD.R_ENV, CPD.K_ENV * rB), rOut = rH * (rEnv + (rDisk - rEnv) * D);
+  const mdot = mdotSet > 0 ? Math.min(CPD.MDOT[1], Math.max(CPD.MDOT[0], mdotSet)) : CPD.MDOT_K * mdotAccJS(a) / MASS.MJ;   // M_J/yr
+  const Md = mdot * MASS.MJ * C.MSUN / C.YR, Rp = radiusOf(m) * C.RJ, L = C.G * Mp * Md / Rp;   // g/s, cm, erg/s
+  // at r (au) from the planet: T (K), H/r, Sigma (g cm^-2) and the millimetre's vertical optical depth; no closer than R_IN
+  // planetary radii (a steady disk is hottest at 1.36 times its inner edge: inside, the planet; at 0.05-0.1 au a disk of 0.4
+  // R_H is only a few planetary radii across)
+  const at = (r) => {
+    const rc = Math.max(r * C.AU, CPD.R_IN * Rp), acc = 3 * C.G * Mp * Md * Math.max(0, 1 - Math.sqrt(Rp / rc)) / (8 * Math.PI * C.SIG * rc * rc * rc);
+    const T = Math.min(CPD.T_MAX, Math.pow(acc + CPD.PHI * L / (4 * Math.PI * C.SIG * rc * rc) + T0 * T0 * T0 * T0, 0.25));
+    const cs2 = C.K * T / (C.MU * C.MH), vK = Math.sqrt(C.G * Mp / rc), x = rc / C.AU / rH;
+    const hr = Math.min(CPD.HR[1], Math.max(CPD.HR[0], Math.sqrt(cs2) / vK, 0.83 * Math.pow(qth, -1 / 3) * Math.sqrt(x) / Math.sqrt(1 + x * x * x / 3)));
+    const sigma = Md * vK / rc / (3 * Math.PI * CPD.ALPHA * cs2);
+    return { T, Hr: CPD.HR[1] + (hr - CPD.HR[1]) * D, sigma, tauMm: CPD.KAPPA_MM * CPD.D2G * sigma };
+  };
+  const xs = CPD.X.map((w) => CPD.HALF * w * rOut), c = xs.map(at);
+  const s2 = CPD.X.reduce((s, w, i) => s + CPD.TAU[i] * Math.exp(-0.5 * Math.pow(xs[1] / (w * rOut), 2)), 0);
+  return { a, m, q, h, hGas, drawn, qth, D, rH, rB: rB * rH, rDisk: rDisk * rH, rEnv: rEnv * rH, rOut, mdot, auto: !(mdotSet > 0), Rp, L: L / C.LSUN, T0, xs,
+    T: c.map((v) => v.T), Hr: c.map((v) => v.Hr), sigma: c.map((v) => v.sigma), tauMm: c.map((v) => v.tauMm), mmK: c[1].tauMm / s2, at };
+};
+export const hillOf = (p) => p.a * Math.cbrt(p.q / 3);
+export const glowOf = (p) => Math.min(1.8, Math.max(0.25, Math.sqrt(p.m)));
+const cpdMemo = new Map();
+export const cpdState = (p) => {
+  const key = p.a + ':' + p.m + ':' + M.parGen;   // (its accretion follows the disk's, a parameter)
+  let c = cpdMemo.get(key);
+  if (!c) { if (cpdMemo.size > 64) cpdMemo.clear(); c = cpdPhys(p.a, p.m, 0, false); cpdMemo.set(key, c); }
+  return c;
+};
+export const cpdOf = (p) => {
+  const u = new Float32Array(12);
+  if (!p) u.set([0.1, 0.1, 0.1, 1, 0.4 * PLANET.RH, 1200, 530, 330, 1, 1, CPD.DISP, 1]);
+  else { const c = cpdState(p); u.set([...c.Hr, glowOf(p), c.rOut, ...c.T, c.mmK, c.D, CPD.DISP, 0]); }
+  return u;
+};
+// how near the eye is to a planet's orbit, and the wake's strength for it in the model look (L7641-7642: the distances were chosen
+// for the planet at 3 au, in units of a / 3 au)
+const nearOf = (c, a = PLANET.A) => { const k = a / PLANET.A; return 1 - ss(M.DEPTH.D0 * k, M.DEPTH.D1 * k, Math.hypot(Math.hypot(c[0], c[1]) - a, c[2])); };
+export const wakeFor = (c, a) => M.DEPTH.WAKE_FAR + (1 - M.DEPTH.WAKE_FAR) * nearOf(c, a);
+// a planet's place at the model's time t (L7583, L7608-7609: it turns at the Keplerian rate)
+const Omega = (R) => 0.5236 * Math.pow(R, -1.5);
+export const planetPosOf = (p, t = 0) => { const a = p.phi0 + Omega(p.a) * t; return [p.a * Math.cos(a), p.a * Math.sin(a), 0]; };
+// The probe inside a planet's own disk or envelope, L12161-12172 (cpdProbe): for the point at (R, z) and the azimuth phi (rad),
+// with the planets where they are at the model's time t, the first shown planet whose disk as drawn (its outer radius: the old
+// cpdROut, cpdState's rOut) holds the point, else null: the planet's orbit (au) and mass (M_J), the point's distance from it r (au,
+// and rH in its Hill radii), the disk's outer radius rOut (au, rOutH), the planet's thermal mass qth and the blend D (kind: 'disk'
+// from D 0.5, else 'envelope'), its accretion rate mdot (M_J/yr; auto, a tenth of the disk's) and at r: T (K), Hr (H/r), sigma
+// (g cm^-2) and the millimetre's vertical optical depth tauMm (cpdPhys)
+function cpdProbe(R, z, phi, t = 0) {
+  if (!isFinite(phi)) return null;
+  const X = [R * Math.cos(phi), R * Math.sin(phi), z];
+  for (const p of planets) {
+    if (p.amp <= 0.5) continue;
+    const P = planetPosOf(p, t), r = Math.hypot(X[0] - P[0], X[1] - P[1], X[2] - P[2]), c = cpdState(p);
+    if (r >= c.rOut) continue;
+    const v = c.at(Math.max(r, 1.01 * c.Rp / CPD.C.AU));
+    return { a: p.a, m: p.m, r, rH: r / c.rH, rOut: c.rOut, rOutH: c.rOut / c.rH, qth: c.qth, D: c.D, kind: c.D >= 0.5 ? 'disk' : 'envelope', mdot: c.mdot, auto: c.auto, T: v.T, Hr: v.Hr, sigma: v.sigma, tauMm: v.tauMm };
+  }
+  return null;
+}
+
+export { M, MODEL, NONIDEAL, MAG, ENV, JET, EXCL, PLANET, asymSm, accW, accK, asymS, windLow };
