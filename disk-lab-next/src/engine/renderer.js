@@ -2,7 +2,7 @@
 
 import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError } from './gl.js';
 import { marchFS, showFS, METER_FS, CO_METER_FS, BLUR_FS } from './shaders.js';
-import { FACE_MAPS, mapTexels } from './face.js';
+import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
 import { DiskMap } from './diskmap.js';
 import { M, asymSm } from '../model/disk.js';
 import { pebbleEnds } from './fields.js';
@@ -18,6 +18,13 @@ const CO_MODES = { chan: 0, m1: 2, m0: 3 };
 // the scattered light's colour for a gas of the colour c (linear): the gas's hue at full strength in the look's own, lit, which is
 // the white gas's, half way to the star's (the old litCol, disk3d.js L2285, of its MAT_DISK, the colour at 0.6)
 const litOf = (c, lit) => { const d = c.map((x) => 0.6 * x), m = Math.max(d[0], d[1], d[2], 1e-4); return d.map((x, i) => x / m * lit[i]); };
+// The cut (cutPlanes, cutPaint). The quarter's wedge is turned by CUT_TURN (degrees) about the axis from the eye that opens it, so
+// that this eye stands inside the part cut away, not in the left plane (the first Disk Lab's CUT_TURN, its v2 rounds 6 and 7, the
+// owner's "the left face shows a little too much" at 10 degrees). A plane's face is painted by how far the eye stands off the
+// plane, the sine of the angle between the plane and the line from the star to the eye: none below CUT_PAINT[0] (6.9 degrees), all
+// of it from CUT_PAINT[1] (17.5 degrees).
+export const CUT_TURN = -6, CUT_PAINT = [0.12, 0.30];
+export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3 };   // (the face's quantity for the display pass: none, the cut alone)
 
 export class Renderer {
   constructor(canvas, grid, { preserve = false } = {}) {
@@ -47,7 +54,7 @@ export class Renderer {
     this.faceT = null;
     this.maps = {};
     for (const [k, m] of Object.entries(FACE_MAPS)) this.maps[k] = { ...texture(gl, { w: 64, h: 1, internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, data: mapTexels(m) }), m };
-    this.cut = { kind: null, q: 'T', planes: [[0, 0, 0, 0], [0, 0, 0, 0]] };
+    this.cut = { kind: null, q: 'T', az: 0 };   // (az: the azimuth the cut faces, degrees, in the disk's frame: cutPlanes)
     this.meterP = program(gl, FULLSCREEN_VS, METER_FS, 'meter');
     this.coMeterP = program(gl, FULLSCREEN_VS, CO_METER_FS, 'co meter');
     this.meterT = null;
@@ -78,7 +85,8 @@ export class Renderer {
       cols: null,                  // the model look's colours chosen, linear, by the old MAT's keys (disk, rock, ice, wind, jet, env);
                                    // a key left out: the look's own
       windK: 1,                    // the wind's brightness in the model look (its WIND_GAIN)
-      stars: 1                     // the number of the stars behind, times the default's (its opt.stars)
+      stars: 1,                    // the number of the stars behind, times the default's (its opt.stars)
+      faceA: FACE_OPACITY          // the cut's painted face: its opacity (1 opaque; less, what lies behind it shows through)
     };
     gl.disable(gl.DEPTH_TEST);
   }
@@ -113,18 +121,45 @@ export class Renderer {
     this.layT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.lay });
     this.fluxT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.flux });
     this.midT = texture(gl, { w: face.mid.length / 2, h: 1, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mid });
-    this.faceU = { radii: face.radii, crest: face.crest, snow: face.snow, sides: face.sides || 1, low: face.low || [1e9, 0] };
+    this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, snow: face.snow, sides: face.sides || 1, low: face.low || [1e9, 0] };
   }
 
-  // The cut follows the eye: the half nearest the eye (a plane through the axis, square to the eye's horizontal direction), or
-  // the quarter nearest the eye on its right.
-  cutPlanes(cam) {
+  // The cut's planes, through the axis: [nx, ny, 0, 1] each (w 0: not in use); the part removed is where p . n > 0 for every plane
+  // in use. They are fixed in the disk's frame (the owner: "in the cut's mode too, let the disk, the part that is cut, be turned"):
+  // by the azimuth the cut faces, cut.az, the eye's when the cut was opened (engine.js setCut). The half toward that azimuth; or
+  // the quarter on its right, from CUT_TURN to 90 degrees + CUT_TURN of it: its right face is then seen face-on from there and its
+  // left face at a grazing 6 degrees, the eye inside the part cut away. (Before, the planes followed the eye: a drag about the axis
+  // changed nothing in the picture, and the quarter's left plane held the eye, which the rounding of 32 bits put on either side of
+  // it from one frame to the next: the left of the picture was painted with the face's colour at the eye's own place, or not.)
+  cutPlanes() {
     const k = this.cut.kind;
     if (!k) return [[0, 0, 0, 0], [0, 0, 0, 0]];
-    const h = Math.hypot(cam.pos[0], cam.pos[1]) > 1e-9 ? [cam.pos[0], cam.pos[1]] : [-cam.fwd[0], -cam.fwd[1]];
-    const n = Math.hypot(h[0], h[1]) || 1, a = [h[0] / n, h[1] / n, 0, 1];
-    if (k === 'half') return [a, [0, 0, 0, 0]];
-    return [a, [cam.right[0], cam.right[1], 0, 1]];
+    const dir = (deg) => { const a = deg * Math.PI / 180; return [Math.cos(a), Math.sin(a), 0, 1]; };
+    if (k === 'half') return [dir(this.cut.az), [0, 0, 0, 0]];
+    return [dir(this.cut.az + CUT_TURN), dir(this.cut.az + 90 + CUT_TURN)];
+  }
+  // How much of each plane's face is painted for the eye (see CUT_PAINT): a face seen at a grazing angle is left unpainted, the
+  // volume behind it seen as it is. So the quarter's left face is not painted from where the cut was opened (the owner: "the left
+  // need not show the face"; the first Disk Lab's round 8) and comes in as the disk is turned to show it; and a face is never
+  // painted from within its own plane, where the place a ray meets it is the eye's own.
+  cutPaint(cam) {
+    const d = Math.hypot(cam.pos[0], cam.pos[1], cam.pos[2]) || 1;
+    return this.cutPlanes().map((n) => (n[3] > 0 ? ss(CUT_PAINT[0], CUT_PAINT[1], Math.abs(cam.pos[0] * n[0] + cam.pos[1] * n[1]) / d) : 0));
+  }
+  // A ray's span in the part cut away, as the shaders' cutSpan: { lo, hi } of t along rd from ro (hi without end where the ray does
+  // not leave the part), with the plane it leaves through (exit: 0 or 1, as cutPlanes and cutPaint number them) and the point there
+  // (p: the face's); null without a cut, or where the ray misses the part. For the engine's own rays: the probe's, the field lines'.
+  cutSpan(ro, rd) {
+    if (!this.cut.kind) return null;
+    const planes = this.cutPlanes();
+    let lo = -Infinity, hi = Infinity, exit = 0;
+    for (let k = 0; k < 2; k++) {
+      const n = planes[k];
+      if (!(n[3] > 0)) continue;
+      const a = ro[0] * n[0] + ro[1] * n[1] + ro[2] * n[2], b = rd[0] * n[0] + rd[1] * n[1] + rd[2] * n[2];
+      if (Math.abs(b) < 1e-12) { if (a <= 0) return null; } else if (b > 0) lo = Math.max(lo, -a / b); else if (-a / b < hi) { hi = -a / b; exit = k; }
+    }
+    return lo < hi ? { lo, hi, exit, p: [ro[0] + rd[0] * hi, ro[1] + rd[1] * hi, ro[2] + rd[2] * hi] } : null;
   }
 
   // a quantity on the grid's nodes at (ln r, latitude): bilinear in the grid's ln r and stretched latitude
@@ -237,7 +272,7 @@ export class Renderer {
   // One more frame of the view `cam` (camera.js) into the average; or, with `rows`, so many more of its rows from the bottom (a band,
   // a draw of its own: the engine sends a dear frame so, see Engine.bandRows). True when the frame is done: then present() shows it.
   draw(cam, rows = 0) {
-    const gl = this.gl, o = this.opt, acc = this.acc, s = this.show, lk = this.look, m = this.marchNow();
+    const gl = this.gl, o = this.opt, acc = this.acc, lk = this.look, m = this.marchNow();
     const sc = this.sceneFor(cam);
     // (the colours the visitor chose: in the model look alone, as on the old page; none chosen, the look's own as they were)
     const mc = lk.mode ? null : o.cols;
@@ -330,7 +365,7 @@ export class Renderer {
     gl.uniform4fv(m.u['uCpd[0]'] || m.u.uCpd, pu.cpd);
     gl.uniform2f(m.u.uRes, acc.w, acc.h);
     gl.uniform1f(m.u.uPxCss, acc.w / Math.max(this.canvas.width / (o.dpr || 1), 1));   // (the march's pixels a CSS pixel: a video's too)
-    const [pa, pb] = this.cutPlanes(cam);
+    const [pa, pb] = this.cutPlanes();
     gl.uniform4fv(m.u.uCutA, pa);
     gl.uniform4fv(m.u.uCutB, pb);
     // (each frame a 1/k share of the average; while the clock runs, at least EMA: the last few frames, as the moment moves on)
@@ -438,10 +473,14 @@ export class Renderer {
     gl.uniform1f(s.u.uBloomK, glow ? 0.25 * Math.min(o.fx - 1, 1) * fin : 0);
     gl.uniform1f(s.u.uTone, 0.5 * Math.min(o.fx, 1) * fin);
     // the cut's face
-    const [pa, pb] = this.cutPlanes(cam), q = this.cut.kind && this.faceT ? { T: 1, rho: 2, layers: 3 }[this.cut.q] || 1 : 0;
+    // (its quantity, 0 for the cut alone: nothing painted, the model as it is cut; each plane's share painted for this eye; the
+    // painted face's opacity, its see-through: opt.faceA)
+    const [pa, pb] = this.cutPlanes(), q = this.cut.kind && this.faceT ? CUT_QS[this.cut.q] ?? 1 : 0;
     gl.uniform4fv(s.u.uCutA, pa);
     gl.uniform4fv(s.u.uCutB, pb);
     gl.uniform1i(s.u.uCutQ, q);
+    gl.uniform2fv(s.u.uCutK, this.cutPaint(cam));
+    gl.uniform1f(s.u.uFaceA, o.faceA ?? FACE_OPACITY);
     gl.uniform1f(s.u.uFaceR, o.faceR ?? 80);
     if (this.faceT) {
       bindTex(gl, 1, this.faceT.tex, s.u.uFace);
@@ -454,6 +493,7 @@ export class Renderer {
       gl.uniform3fv(s.u.uLayR, this.faceU.radii);
       if (s.u.uLayLow) gl.uniform2fv(s.u.uLayLow, this.faceU.low);   // (the lower side's, in the variant for the one-sided wind)
       gl.uniform3fv(s.u.uCrest, this.faceU.crest);
+      gl.uniform1f(s.u.uEnvRc, this.faceU.rc);   // (the envelope's cavity: Ulrich's r_c, the disk's radius, of the face's model)
     }
     gl.uniform1f(s.u.uJetF, o.show[3] > 0 && o.jet > 0 ? 1 : 0);
     gl.uniform1f(s.u.uLinesF, o.flines ?? 1);
@@ -554,6 +594,12 @@ export class Renderer {
     for (let i = 0; i < out.length; i++) out[i] = px[4 * i + 1] > 0 ? px[4 * i] / 255 * 28 - 22 : NaN;
     out.w = m.w; out.h = m.h;
     return out;
+  }
+
+  dropMeter() {
+    if (!this.meterQ) return;
+    this.gl.deleteSync(this.meterQ.fence);
+    this.meterQ = null;
   }
 
   // the canvas as it is now, top row first (for saving)

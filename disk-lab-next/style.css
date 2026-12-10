@@ -6,8 +6,28 @@
 
 :root{
   --night:#07090e;
-  --glass:rgba(14,17,25,.72);
-  --glass-2:rgba(22,26,37,.86);
+  /* the panels: see-through enough that the picture's colours show under an open panel (the owner's, 2026-12-08), the picture behind
+     dimmed and blurred a little so that the words stay legible over the bright disk. The glass's regular weight (below: "the glass"),
+     its colours lifted a little more (saturate 1.25 to 1.5, 2026-12-09) */
+  --glass-panel:rgba(14,17,25,.6);
+  --panel-filter:blur(10px) brightness(.78) saturate(1.5);
+  /* the glass's clear weight, for the small controls: clearer and less blurred, tinted and dimmed enough that their words read over
+     the bright disk better than the old dock's did, at WCAG's 4.5 : 1 for small words (the dock's words against the star's glow
+     4.58 : 1, the old dock's 4.1; against the disk's bright part 5.8, 5.0: WCAG contrast, sRGB; the picture under it at 0.74, from
+     0.78, the owner's choice of 2026-12-10) */
+  --glass-clear:rgba(14,17,25,.48);
+  --clear-filter:blur(6px) brightness(.74) saturate(1.6);
+  /* its rim, a hairline of light bright along the upper left and faint at the lower right (the corners at the top right and the
+     bottom left halfway); its light within, soft at its top; its shadow under it */
+  --lg-rim:linear-gradient(to bottom right,rgba(255,255,255,.56),rgba(255,255,255,.2) 20%,rgba(255,255,255,.06) 48%,rgba(255,255,255,.07) 70%,rgba(255,255,255,.24));
+  --lg-shadow:inset 0 0 12px rgba(255,255,255,.04),inset 0 8px 14px -10px rgba(255,255,255,.14),0 10px 30px -8px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.16);
+  /* a selected control on the glass: a bright pill, a little cool, its light at its top */
+  --sel:linear-gradient(#fdfdfe,#e0e5ed);
+  --sel-shadow:inset 0 1px 0 #fff,inset 0 -1px 1px rgba(10,14,24,.12),0 1px 3px rgba(0,0,0,.3);
+  /* a press's spring (scale) and a softer one (the dock's pill, the panel's entrance): damped springs, as linear() where the browser
+     has it (below), else a curve that overshoots once */
+  --spring:cubic-bezier(.34,1.56,.64,1);
+  --spring-soft:cubic-bezier(.25,1.2,.5,1);
   --line:rgba(255,255,255,.09);
   --line-2:rgba(255,255,255,.18);
   --text:#e9edf3;
@@ -24,6 +44,11 @@
   --safe-b:env(safe-area-inset-bottom,0px);
   --safe-t:env(safe-area-inset-top,0px);
 }
+/* (the springs: x(t) = 1 - e^(-z w t) (cos(wd t) + z w / wd sin(wd t)), sampled evenly over the transition's time; the press's
+   damping z 0.5, its period 2 pi / wd 0.69 of that time, 16 % over; the soft one's 0.7 and 1.0, 5 % over) */
+@supports (transition-timing-function:linear(0,1)){:root{
+  --spring:linear(0,.054,.188,.366,.555,.734,.888,1.007,1.091,1.141,1.161,1.16,1.142,1.115,1.085,1.054,1.027,1.006,.99,.98,.975,.973,.975,.979,.984,.989,.994,.998,1.001,1.003,1);
+  --spring-soft:linear(0,.056,.188,.351,.517,.666,.79,.886,.955,1.001,1.029,1.042,1.046,1.043,1.037,1.03,1.022,1.015,1.01,1.005,1.002,1,.999,.998,1)}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--night);color:var(--text);overflow:hidden}
 body{font:14px/1.6 var(--sans);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11','ss01'}
@@ -37,73 +62,140 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #lines{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 
-/* chips: the one button style */
-.chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:16px;background:var(--glass);
-  border:1px solid var(--line);color:var(--text);font-size:13px;letter-spacing:.01em;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
-  transition:background .2s var(--ease),border-color .2s var(--ease),opacity .3s var(--ease)}
-.chip:hover{background:var(--glass-2);border-color:var(--line-2)}
-.chip.primary{background:var(--on);color:var(--on-text);border-color:transparent;font-weight:500}
+/* chips: the one button style, a capsule; a flat fill of the glass it is on (no glass on glass: "the glass" below). The chips that
+   float on the picture by themselves (the way back to the star, the QR code's close, the opening's Skip) are clear glass themselves */
+.chip{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 13px;border-radius:16px;background:var(--wash);
+  color:var(--text);font-size:13px;letter-spacing:.01em;transition:background .2s var(--ease),color .2s var(--ease),opacity .3s var(--ease),scale .5s var(--spring)}
+.chip:hover{background:var(--wash-2)}
+.chip.primary{background:var(--sel);color:var(--on-text);box-shadow:var(--sel-shadow);font-weight:500;text-shadow:none}
 .chip.primary:hover{background:#fff}
-.chip.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.chip.ghost{background:transparent;color:var(--text-2)}
+.chip.ghost:hover{background:var(--wash);color:var(--text)}
 .chip.round{width:32px;padding:0}
+
+/* The glass (Liquid Glass, the owner's experiment of 2026-12-09: "make the UI Liquid Glass"): one material over the picture, in two
+   weights. Regular (.lg), for what carries words (the panel, the caption, the key, the probe's card, the introduction, the dialogs,
+   the toast): the panels' see-through, the picture under it dimmed and blurred a little so that the words stay legible over the
+   bright disk (the owner's, 2026-12-08), its colours lifted. Clear (.lg.clear), for the small controls that float on the picture
+   (the header's tools in one capsule, the way back to the site, the dock, the way back to the star, the opening's Skip, the QR
+   code's close): clearer and less blurred, as Liquid Glass's controls are, tinted enough for their words. Both: a rim of light, a
+   hairline (::before: the box's ring alone, through a mask); a soft light within, at the top; a soft shadow under; on the clear
+   glass, a light where the pointer is (glass.js light: --lx, --ly). Where the browser can bend the picture under the glass
+   (Chromium, which takes an SVG filter as a backdrop filter: glass.js, html.lg-lens) each surface of the clear glass has a lens of
+   its own at its edge, before the blur (--lg-lens, given once its map is loaded: .lensed); not the regular glass, whose lens cost
+   frames and showed little under its blur (glass.js LENS); elsewhere the same glass without it. What sits on the glass is a flat
+   fill of it (--wash), never glass on glass; a selected control a bright pill (--sel). */
+@property --lit{syntax:'<number>';inherits:false;initial-value:0}
+.lg{border:0;background:var(--glass-panel);backdrop-filter:var(--panel-filter);-webkit-backdrop-filter:var(--panel-filter);box-shadow:var(--lg-shadow);
+  text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.lg::before{content:'';position:absolute;inset:0;z-index:2;padding:1px;border-radius:inherit;background:var(--lg-rim);pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+.lg.clear{--lit:0;background:radial-gradient(96px circle at var(--lx,50%) var(--ly,0px),rgba(255,255,255,calc(.13 * var(--lit))),transparent),var(--glass-clear);
+  backdrop-filter:var(--clear-filter);-webkit-backdrop-filter:var(--clear-filter);text-shadow:0 0 3px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.45);
+  transition:--lit .35s var(--ease),color .2s var(--ease),scale .5s var(--spring)}
+@media (hover:hover){.lg.clear:hover{--lit:1}}
+html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)}
+/* (the visitor's wish for less transparency: no glass, a plain dark ground) */
+@media (prefers-reduced-transparency:reduce){
+  :root{--glass-panel:#12161f;--glass-clear:#12161f}
+  .lg,.lg.clear,html.lg-lens .lg.clear.lensed{backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+/* the press (glass.js press: a class while a pointer is down on it, as iOS gives :active only where there are touch listeners), a quick
+   spring. Liquid Glass's own controls, the clear glass and what is in its bars, swell a little under the finger, the glass lit where
+   it is pressed (.lit, --lx, --ly); what lies flat on the regular glass gives a little. By scale, not transform, which places some of
+   them (#home's origin then at its left: its transform moves it back by half its width, the scale is about its middle) */
+:is(.lg:not(.clear) .chip,#video .chip,.seg button,.moves button,.places button,.swb,.scene button,.planet .x,#caption .close,#probe .x).pressed{scale:.97;transition-duration:.1s}
+:is(.lg.clear:is(a,button),.tools .chip,#dock button).pressed{scale:1.05;transition-duration:.15s}
+.lg.clear.lit{--lit:1;transition-duration:.12s}
 
 /* the header: the name, the place, the language */
 #top{position:absolute;top:calc(var(--safe-t) + 14px);left:var(--pad);right:var(--pad);display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none}
 #top>*{pointer-events:auto}
-.brand{display:flex;align-items:baseline;gap:12px;text-shadow:0 0 2px rgba(0,0,0,.6),0 0 6px rgba(0,0,0,.45),0 1px 12px rgba(0,0,0,.6)}
+.brand{display:flex;align-items:center;gap:12px;min-height:36px;text-shadow:0 0 2px rgba(0,0,0,.6),0 0 6px rgba(0,0,0,.45),0 1px 12px rgba(0,0,0,.6)}
+.brand .crumb{display:flex;align-items:baseline;gap:12px}
 .brand .name{font-weight:600;font-size:15px;letter-spacing:.03em}
+/* (the way back to the site, the first Disk Lab's bar: the site's mark and name, a slash, this page's name; on a phone the mark alone.
+   The way back a capsule of clear glass, as a back button is in Liquid Glass, its chevron before the mark; the rest words on the
+   picture) */
+.brand .site{position:relative;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 13px 0 10px;border-radius:16px;color:var(--text);
+  text-decoration:none;font-size:14px;font-weight:500;letter-spacing:.01em}
+.brand .site .back{flex:none;width:7px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.brand .site img{display:block;width:auto;height:15px;opacity:.85;filter:drop-shadow(0 0 2px rgba(0,0,0,.5));transition:opacity .2s var(--ease)}
+.brand .site:hover img{opacity:1}
+.brand .slash{margin:0 -4px;color:var(--text-3)}
 .brand .place{font-size:13px;color:var(--text-2);transition:opacity .4s var(--ease)}
-.tools{display:flex;gap:8px}
+/* (the tools, language, What's new and About, in one capsule of clear glass, as Liquid Glass groups a bar's buttons: their own fills
+   only while hovered, a hairline between them; the capsule's radius its chips' and its padding) */
+.tools{position:relative;display:flex;padding:2px;border-radius:18px}
+.tools .chip{background:transparent}
+.tools .chip:hover{background:var(--wash-2)}
+.tools .chip + .chip::after{content:'';position:absolute;left:-.5px;top:9px;bottom:9px;width:1px;background:rgba(255,255,255,.14);pointer-events:none}
 
-/* the dock and its panel */
-#dock{position:absolute;left:50%;bottom:calc(var(--safe-b) + 16px);transform:translateX(-50%);display:flex;gap:2px;padding:5px;border-radius:22px;
-  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 32px rgba(0,0,0,.35)}
-#dock button{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:62px;padding:6px 8px 5px;border-radius:16px;color:var(--text-2);
-  transition:background .2s var(--ease),color .2s var(--ease)}
+/* the dock and its panel. The dock a capsule of clear glass, its buttons capsules in it (their radius the dock's less its padding:
+   concentric); the open panel's button marked by a bright pill under it that slides from one button to the next as Liquid Glass's tab
+   bars do (glass.js pill: its place and width in --pill-x and --pill-w; where it is not, the button's own fill). Its words brighter
+   than the panels' second grey: on clear glass over the bright disk */
+#dock{position:absolute;left:50%;bottom:calc(var(--safe-b) + 16px);transform:translateX(-50%);display:flex;gap:2px;padding:5px;border-radius:30px}
+#dock::after{content:'';position:absolute;left:0;top:5px;bottom:5px;width:var(--pill-w,0px);translate:var(--pill-x,0px) 0;border-radius:25px;background:var(--sel);
+  box-shadow:var(--sel-shadow);opacity:0;scale:.86;pointer-events:none;
+  transition:translate .5s var(--spring-soft),width .5s var(--spring-soft),opacity .2s var(--ease),scale .4s var(--spring-soft)}
+#dock.pill::after{opacity:1;scale:1}
+#dock.pill-jump::after{transition:none}
+#dock.pill.press-sel::after{scale:1.05;transition-duration:.15s}   /* (the pill swells with its button pressed: glass.js press) */
+#dock button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:62px;padding:6px 8px 5px;border-radius:25px;
+  color:rgba(233,237,243,.9);transition:background .2s var(--ease),color .2s var(--ease) .1s,scale .5s var(--spring)}
 #dock button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #dock button span{font-size:11px;letter-spacing:.02em}
 #dock button:hover{color:var(--text);background:var(--wash)}
-#dock button[aria-expanded=true]{color:var(--on-text);background:var(--on)}
+#dock button[aria-expanded=true]{color:var(--on-text);background:var(--on);text-shadow:none}
+#dock.pilled button[aria-expanded=true]{background:transparent}
 #dock button.on:not([aria-expanded=true]){color:var(--accent)}
-#dock button{position:relative}
 #dock button.running::after{content:'';position:absolute;top:6px;right:calc(50% - 15px);width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .timeRow{align-items:center;margin-top:4px}
 .timeRow .play{min-width:96px}
 
+/* (the panel regular glass; its words scroll within it, its rim stays: .body. It grows from the dock's button that opened it:
+   glass.js grow, the button's centre in --grow-x and --grow-y) */
 #panel{position:absolute;left:50%;bottom:calc(var(--safe-b) + 86px);transform:translateX(-50%);width:min(560px,calc(100vw - 2 * var(--pad)));max-height:min(62vh,560px);
-  overflow:auto;padding:16px 18px 18px;border-radius:18px;background:var(--glass-2);border:1px solid var(--line);backdrop-filter:blur(18px);
-  -webkit-backdrop-filter:blur(18px);box-shadow:0 12px 40px rgba(0,0,0,.45);animation:rise .22s var(--ease)}
-@keyframes rise{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+  display:flex;flex-direction:column;overflow:hidden;border-radius:26px;transform-origin:var(--grow-x,50%) var(--grow-y,100%);animation:grow .42s var(--spring-soft)}
+#panel .body{flex:1 1 auto;min-height:0;overflow:auto;padding:16px 18px 18px}
+@keyframes grow{from{opacity:0;scale:.9;translate:0 10px}to{opacity:1;scale:1;translate:0 0}}
 @media (min-width:1000px){
-  #panel.side{left:var(--pad);top:calc(var(--safe-t) + 64px);bottom:calc(var(--safe-b) + 86px);transform:none;width:384px;max-height:none;animation:slide .22s var(--ease)}
-  @keyframes slide{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+  #panel.side{left:var(--pad);top:calc(var(--safe-t) + 64px);bottom:calc(var(--safe-b) + 86px);transform:none;width:384px;max-height:none;animation:slide .32s var(--spring-soft)}
+  @keyframes slide{from{opacity:0;translate:-10px 0}to{opacity:1;translate:0 0}}
   #app.sided #key{left:calc(var(--pad) + 400px)}
 }
+.lg :is(.chip.primary,.seg button[aria-pressed=true],.moves button[aria-pressed=true],.actions .chip[aria-pressed=true]){text-shadow:none}   /* (dark words on the light controls) */
 #panel h3{margin:0 0 10px;font-size:12px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
 #panel .note{margin:10px 0 0;font-size:12.5px;line-height:1.6;color:var(--text-2)}
 #panel .soon{margin:4px 0 0;font-size:13px;color:var(--text-2)}
 
 .places{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .places button{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:12px;background:var(--wash);border:1px solid transparent;text-align:left;
-  font-size:13px;line-height:1.3;transition:background .2s var(--ease),border-color .2s var(--ease)}
+  font-size:13px;line-height:1.3;transition:background .2s var(--ease),border-color .2s var(--ease),scale .5s var(--spring)}
 .places button:hover{background:var(--wash-2)}
 .places button[aria-current=true]{border-color:var(--line-2);background:var(--wash-2)}
 .places .n{flex:none;width:20px;height:20px;border-radius:10px;display:grid;place-items:center;font-size:11px;color:var(--text-2);background:rgba(255,255,255,.07)}
 .panelRow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 
 .seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{height:34px;padding:0 14px;border-radius:17px;background:var(--wash);font-size:13px;transition:background .2s var(--ease)}
+.seg button{height:34px;padding:0 14px;border-radius:17px;background:var(--wash);font-size:13px;transition:background .2s var(--ease),scale .5s var(--spring)}
 .seg button:hover{background:var(--wash-2)}
-.seg button[aria-pressed=true]{background:var(--on);color:var(--on-text);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--sel);box-shadow:var(--sel-shadow);color:var(--on-text);font-weight:500}
 .seg button:disabled{opacity:.4;cursor:default}
 
 .toggles{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
 .toggles label{display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:13px;cursor:pointer}
-.toggles input{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.16);position:relative;cursor:pointer;
-  transition:background .2s var(--ease)}
-.toggles input::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:#cfd5de;transition:transform .2s var(--ease),background .2s}
+/* (the switches as Liquid Glass's: the track the accent when on, the knob white, stretched while it is pressed, toward the side it
+   will go) */
+.toggles input{appearance:none;-webkit-appearance:none;margin:0;flex:none;width:30px;height:18px;border-radius:9px;background:rgba(255,255,255,.18);position:relative;cursor:pointer;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.22);transition:background .25s var(--ease)}
+.toggles input::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:7px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);
+  transition:translate .45s var(--spring-soft),width .25s var(--spring-soft)}   /* (the soft spring: the press's would take the knob past the track's end) */
 .toggles input:checked{background:var(--accent)}
-.toggles input:checked::after{transform:translateX(12px);background:#fff}
+.toggles input:checked::after{translate:12px 0}
+.toggles input:active:not(:disabled)::after{width:18px}
+.toggles input:checked:active:not(:disabled)::after{translate:8px 0}
 .toggles .sw{width:10px;height:10px;border-radius:5px;flex:none;margin-left:auto}
 .toggles label.off{opacity:.42;cursor:default}
 .toggles label.off input{cursor:default}
@@ -120,7 +212,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .toggles.opt{display:flex}
 .toggles.opt.end{justify-content:flex-end}
 .toggles + .toggles.opt{margin-top:0}
-.swb{flex:none;display:grid;place-items:center;width:32px;height:30px;border-radius:15px;border:1px solid transparent;color:var(--text-2);font-size:18px;line-height:1}
+.swb{flex:none;display:grid;place-items:center;width:32px;height:30px;border-radius:15px;border:1px solid transparent;color:var(--text-2);font-size:18px;line-height:1;
+  transition:scale .5s var(--spring)}
 .swb:hover{background:var(--wash);border-color:var(--line)}
 .swb[aria-expanded=true]{background:var(--wash-2);border-color:var(--line-2);color:var(--text)}
 .swb i{display:block;width:16px;height:16px;border-radius:8px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
@@ -139,13 +232,33 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tune input{grid-column:1 / -1;width:100%;min-width:0;margin:2px 0 0;accent-color:var(--on);cursor:pointer}
 .tune output{text-align:right;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 #panel .pal .note{margin:4px 0 0}
+/* the sliders (the palettes', the model's, the view's, the gas line's velocity): a thin track, filled up to the value in --on (as
+   the browser's own was, accent-color), and a white capsule along it, in a box 16 px high (its hit area), the capsule stretched while
+   it is held. How far to fill, where the capsule stands: a view timeline of the capsule in the slider, which overflow:hidden makes
+   its scroller, runs from the capsule at the right end (entry 100%) to the left end (exit 0%), the value's share in --fill (no
+   script: the page sets the values in many places). Without scroll-driven animations, no fill; Firefox has its own. The capsule's
+   stretch is along the track alone, as the box clips it above and below */
+@property --fill{syntax:'<percentage>';inherits:true;initial-value:0%}
+input[type=range]{-webkit-appearance:none;appearance:none;height:16px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(to right,var(--on) var(--fill),rgba(255,255,255,.22) 0)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:16px;margin-top:-6px;border:0;border-radius:8px;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.06);transition:scale .45s var(--spring)}
+input[type=range]:active::-webkit-slider-thumb{scale:1.15 1}
+@supports (animation-timeline:view()){
+  input[type=range]{overflow:hidden;timeline-scope:--thumb;animation:fill linear both;animation-timeline:--thumb;animation-range:entry 100% exit 0%}
+  input[type=range]::-webkit-slider-thumb{view-timeline:--thumb inline}
+}
+@keyframes fill{from{--fill:100%}to{--fill:0%}}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--on)}
+input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radius:8px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4),0 0 0 .5px rgba(0,0,0,.06)}
 /* the model panel: a planet a row, its orbit's and mass's sliders with their values */
 #panel h4{margin:2px 0 8px;font-size:13px;font-weight:500;color:var(--text)}
 .planets{display:grid;gap:8px}
 .planet{padding:8px 12px 8px;border-radius:12px;background:var(--wash)}
 .planet .head{display:flex;align-items:center;justify-content:space-between;font-size:13px}
 .planet .head b{font-weight:500}
-.planet .x{width:26px;height:26px;border-radius:13px;color:var(--text-2);font-size:17px;line-height:1}
+.planet .x{width:26px;height:26px;border-radius:13px;color:var(--text-2);font-size:17px;line-height:1;transition:scale .5s var(--spring)}
 .planet .x:hover{background:var(--wash-2);color:var(--text)}
 .planet label{display:grid;grid-template-columns:40px 1fr 72px;align-items:center;gap:10px;font-size:12.5px;color:var(--text-2);padding:3px 0}
 .planet input{width:100%;min-width:0;margin:0;accent-color:var(--on);cursor:pointer}
@@ -163,26 +276,28 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .param .name{font-size:12.5px;color:var(--text-2)}
 .param input{grid-column:1 / -1;width:100%;min-width:0;margin:2px 0 0;accent-color:var(--on);cursor:pointer}
 .param output{text-align:right;font-size:12.5px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
-.pgroup.view{margin-top:10px;border-top:1px solid var(--line)}
+.pgroup.view,.pgroup.quality{margin-top:10px;border-top:1px solid var(--line)}
 .param.aim{grid-template-columns:1fr auto}
 .param.aim .arrows{display:flex;gap:6px}
 .param.aim .arrows .chip{min-width:38px;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none}
+.param.aim .arrows .chip.home{min-width:0;margin-right:4px;font-size:12px}
 .chip.small{height:26px;padding:0 10px;font-size:12px;border-radius:13px}
 .chip.away{visibility:hidden}
 #panel .derived{margin:4px 0 6px;font-size:12px;line-height:1.55;color:var(--text-3)}
 
-/* the caption: a place's words */
-#caption.under{opacity:0;pointer-events:none;transition:opacity .2s var(--ease)}
-#caption{position:absolute;left:var(--pad);bottom:calc(var(--safe-b) + 90px);width:min(400px,calc(100vw - 2 * var(--pad)));padding:15px 18px 14px;border-radius:16px;
-  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);animation:fade .35s var(--ease)}
+/* the caption: a place's words (under a panel it fades out, and once faded lets go of its backdrop, as the toast does below) */
+#caption.under{opacity:0;pointer-events:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  transition:opacity .2s var(--ease),backdrop-filter 0s .2s,-webkit-backdrop-filter 0s .2s;transition-behavior:allow-discrete}
+#caption{position:absolute;left:var(--pad);bottom:calc(var(--safe-b) + 90px);width:min(400px,calc(100vw - 2 * var(--pad)));padding:15px 18px 14px;border-radius:22px;
+  animation:fade .35s var(--ease)}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #caption h2{margin:0 26px 6px 0;font-size:15px;font-weight:600;letter-spacing:.01em}
 #caption p{margin:0;font-size:13px;line-height:1.7;color:var(--text-2)}
-#caption .close{position:absolute;top:8px;right:10px;width:26px;height:26px;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1}
+#caption .close{position:absolute;top:8px;right:10px;width:26px;height:26px;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
 #caption .close:hover{color:var(--text);background:var(--wash)}
 #caption .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #caption .actions[hidden]{display:none}
-#caption .actions .chip[aria-pressed=true]{background:var(--on);color:var(--on-text);border-color:transparent;font-weight:500}
+#caption .actions .chip[aria-pressed=true]{background:var(--sel);box-shadow:var(--sel-shadow);color:var(--on-text);font-weight:500}
 #caption .actions .chip.ghost{padding:0 8px;margin-left:-8px}
 #caption .actions .next span{display:inline-flex}
 #caption .actions .next svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -191,7 +306,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .tourNav .end{margin-left:auto}
 
 /* the scale rail */
-#rail{position:absolute;right:calc(var(--pad) + 2px);top:18%;bottom:24%;width:150px;pointer-events:none}
+#rail{--rail-h:58%;position:absolute;right:calc(var(--pad) + 2px);top:18%;bottom:24%;width:150px;pointer-events:none}
 #rail .track{position:absolute;right:34px;top:0;bottom:0;width:1px;background:linear-gradient(to bottom,transparent,rgba(255,255,255,.22) 8%,rgba(255,255,255,.22) 92%,transparent)}
 #rail .ticks span{position:absolute;right:30px;width:9px;height:1px;background:rgba(255,255,255,.28)}
 #rail .ticks em{position:absolute;left:calc(100% - 26px);transform:translateY(-50%);font-style:normal;font-size:10px;color:var(--text-3);letter-spacing:.02em;font-variant-numeric:tabular-nums}
@@ -207,8 +322,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   box-shadow:0 2px 10px rgba(0,0,0,.4)}
 
 /* the cut's key */
-#key{position:absolute;top:calc(var(--safe-t) + 52px);left:var(--pad);width:250px;padding:10px 12px 9px;border-radius:12px;background:var(--glass);border:1px solid var(--line);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:11.5px;color:var(--text-2);animation:fade .3s var(--ease)}
+#key{position:absolute;top:calc(var(--safe-t) + 56px);left:var(--pad);width:250px;padding:10px 12px 9px;border-radius:16px;font-size:11.5px;color:var(--text-2);
+  animation:fade .3s var(--ease)}
 #key .t{color:var(--text);font-weight:500;margin-bottom:6px}
 #key .bar{height:9px;border-radius:2px}
 #key .ticks{position:relative;height:16px;margin-top:2px}
@@ -235,11 +350,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #app.probing #stage{cursor:crosshair}
 #probe{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
 #probe .dot{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:6px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
-#probe .card{position:absolute;left:0;top:0;display:flex;flex-direction:column;width:min(360px,calc(100vw - 16px));padding:9px 4px 0 13px;border-radius:12px;background:var(--glass-2);
-  border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:15px;line-height:1.4;color:var(--text);pointer-events:auto}
+#probe .card{position:absolute;left:0;top:0;display:flex;flex-direction:column;width:min(360px,calc(100vw - 16px));padding:9px 4px 0 13px;border-radius:16px;
+  font-size:15px;line-height:1.4;color:var(--text);pointer-events:auto}
 #probe .head{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px}
 #probe .head b{font-size:16px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
-#probe .x{flex:none;width:26px;height:26px;margin:-3px 2px 0 0;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1}
+#probe .x{flex:none;width:26px;height:26px;margin:-3px 2px 0 0;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
 #probe .x:hover{color:var(--text);background:var(--wash)}
 #probe .body{min-height:0;overflow:auto;padding:0 9px 10px 0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
 #probe .card.cut .body{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 18px),transparent)}
@@ -252,44 +367,70 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #probe .note{font-size:11.5px;line-height:1.5;color:var(--text-2)}
 #probe sub{font-size:.72em;line-height:0}
 @media (max-width:640px){#probe .card{font-size:14px}#probe .head b{font-size:15px}}
-#rail .marks button span{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9);opacity:0;transition:opacity .25s var(--ease)}
+#rail .marks button span{text-shadow:0 0 6px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9);opacity:0;transition:opacity .25s var(--ease),translate .25s var(--ease)}
+/* (a name level with the scale's pill stands left of it rather than under it: ui.js updateRail's .aside; the pill is centred on the
+   track, the name ends 13.5 px left of it, so it moves by the widest pill's half width (0.005 au, some 32 px) less that, and a little) */
+#rail .marks button.aside span{translate:-24px 0}
 #rail:hover .marks button span,#rail .marks button.near span,#rail .marks button:focus-visible span{opacity:1}
 #rail .ticks em{text-shadow:0 0 2px rgba(0,0,0,.9),0 0 5px rgba(0,0,0,.8)}
-#home{position:absolute;top:calc(var(--safe-t) + 58px);left:50%;transform:translateX(-50%)}
+#home{position:absolute;top:calc(var(--safe-t) + 58px);left:50%;transform:translateX(-50%);transform-origin:0 50%}   /* (its press's scale about its middle: "the press") */
 #hint{position:absolute;left:50%;bottom:calc(var(--safe-b) + 90px);transform:translateX(-50%);font-size:12px;color:var(--text-3);white-space:nowrap;pointer-events:none;
   transition:opacity .8s var(--ease)}
 #hint.gone{opacity:0}
 
 #intro{position:absolute;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);width:min(460px,calc(100vw - 2 * var(--pad)));padding:20px 22px 18px;
-  border-radius:18px;background:var(--glass-2);border:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);text-align:center;animation:fade .6s var(--ease)}
+  border-radius:26px;text-align:center;animation:intro .6s var(--ease)}
+@keyframes intro{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
 #intro h1{margin:0 0 6px;font-size:17px;font-weight:600;letter-spacing:.01em}
 #intro p{margin:0 0 14px;font-size:13px;color:var(--text-2);line-height:1.7}
 #intro .row{display:flex;gap:8px;justify-content:center}
 
-dialog#about{max-width:min(520px,calc(100vw - 32px));padding:22px 24px;border-radius:16px;border:1px solid var(--line);background:#11151e;color:var(--text)}
-dialog#about::backdrop{background:rgba(3,5,9,.55);backdrop-filter:blur(3px)}
-dialog#about h2{margin:0 0 8px;font-size:16px}
-dialog#about p{margin:0 0 16px;font-size:13.5px;line-height:1.75;color:var(--text-2)}
-dialog#about form{text-align:right}
+:is(dialog#about,dialog#news){max-width:min(520px,calc(100vw - 32px));padding:22px 24px;border-radius:24px;color:var(--text)}
+:is(dialog#about,dialog#news)::backdrop{background:rgba(3,5,9,.55);backdrop-filter:blur(3px)}
+:is(dialog#about,dialog#news) h2{margin:0 0 8px;font-size:16px}
+:is(dialog#about,dialog#news) p{margin:0 0 16px;font-size:13.5px;line-height:1.75;color:var(--text-2)}
+:is(dialog#about,dialog#news) p.ver{margin-top:-8px;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+:is(dialog#about,dialog#news) form{text-align:right}
+/* the version beside the title; the record of updates (changelog.js), its versions in a list that scrolls, their dates dim */
+.brand .ver{margin-left:-6px;font-size:11.5px;color:var(--text-3);font-variant-numeric:tabular-nums}
+#newsBtn .short{display:none}
+dialog#news{width:min(600px,calc(100vw - 32px));max-width:none}
+dialog#news p.ver{margin:0 0 6px}
+dialog#news .log{max-height:min(58vh,520px);overflow:auto;margin:0 -10px 14px;padding:0 10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  scrollbar-color:rgba(255,255,255,.16) transparent}
+dialog#news h3{margin:14px 0 6px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+dialog#news h3 small{margin-left:10px;font-size:12px;font-weight:400;color:var(--text-3)}
+dialog#news ul{margin:0 0 12px;padding-left:1.1em}
+dialog#news li{margin:4px 0;font-size:13px;line-height:1.7;color:var(--text-2)}
+dialog#news li b{margin-right:.6em;font-weight:500;color:var(--text)}
+dialog#news p.old{margin:0 0 14px;font-size:12.5px}
+dialog#news p.old a{color:var(--accent)}
 
-#toast{position:absolute;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);padding:6px 14px;border-radius:16px;background:var(--on);color:var(--on-text);
+#toast{position:absolute;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);padding:6px 14px;border-radius:16px;color:var(--text);
   font-size:12.5px;opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
 #toast.on{opacity:1}
+/* (the toast and the HUD glass only while they are shown: their backdrop let go once they have faded out, so that the compositor
+   does not blur and bend what lies behind them while they are not there; not hidden, as they speak (aria-live), and a live region
+   hidden when its words come may not be heard. A url() in the list is not interpolated: allow-discrete keeps it to the fade's end) */
+#toast:not(.on){backdrop-filter:none;-webkit-backdrop-filter:none;transition:opacity .3s var(--ease),backdrop-filter 0s .3s,-webkit-backdrop-filter 0s .3s;
+  transition-behavior:allow-discrete}
 #app.paneled #toast{bottom:auto;top:calc(var(--safe-t, 0px) + 64px)}
 
 /* the talk panel: the moves, the pace, the scenes */
 .moves{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.moves button{height:auto;min-height:34px;padding:6px 10px;border-radius:12px;background:var(--wash);font-size:12.5px;line-height:1.3;text-align:center}
+.moves button{height:auto;min-height:34px;padding:6px 10px;border-radius:12px;background:var(--wash);font-size:12.5px;line-height:1.3;text-align:center;
+  transition:background .2s var(--ease),scale .5s var(--spring)}
 .moves button:hover{background:var(--wash-2)}
-.moves button[aria-pressed=true]{background:var(--on);color:var(--on-text);font-weight:500}
+.moves button[aria-pressed=true]{background:var(--sel);box-shadow:var(--sel-shadow);color:var(--on-text);font-weight:500}
 #panel .row2{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12.5px;color:var(--text-2)}
 .scenes{display:grid;gap:4px;margin-top:4px}
 .scene{display:grid;grid-template-columns:22px 1fr auto auto auto auto;align-items:center;gap:4px;padding:3px 4px 3px 8px;border-radius:10px;background:var(--wash)}
 .scene.now{outline:1px solid var(--line-2)}
 .scene .i{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
 .scene input{min-width:0;height:28px;padding:0 6px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:13px}
-.scene input:focus{background:rgba(255,255,255,.07);outline:none}
-.scene button{width:28px;height:28px;border-radius:14px;color:var(--text-2);font-size:14px;line-height:1}
+.scene input:focus{background:rgba(255,255,255,.07)}
+.scene input:focus-visible{outline-offset:-2px}   /* (the page's ring, inside the name's box: the row's next button is 4 px away) */
+.scene button{width:28px;height:28px;border-radius:14px;color:var(--text-2);font-size:14px;line-height:1;transition:scale .5s var(--spring)}
 .scene button:hover{background:var(--wash-2);color:var(--text)}
 .scene button.go{width:auto;padding:0 10px;font-size:12px}
 .scene button:disabled{opacity:.3;cursor:default}
@@ -301,11 +442,14 @@ dialog#about form{text-align:right}
 
 /* the picture's context lost: a word over the stage until it is drawn again (and a reload where it cannot be) */
 #lost{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:80;display:grid;justify-items:center;gap:12px;max-width:min(440px,86vw);
-  padding:16px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--line);text-align:center;font-size:13.5px;line-height:1.6;color:var(--text)}
+  padding:16px 20px;border-radius:22px;text-align:center;font-size:13.5px;line-height:1.6;color:var(--text)}
 #lost p{margin:0}
 
 /* the site's mark, faint, at the lower right (above the dock where it fills a phone's width); hidden by the visitor's choice */
-#mark{position:absolute;right:16px;bottom:calc(var(--safe-b) + 14px);width:56px;height:auto;opacity:.13;pointer-events:none;user-select:none;z-index:2}
+#mark{position:absolute;right:16px;bottom:calc(var(--safe-b) + 14px);width:56px;height:auto;opacity:.13;pointer-events:none;user-select:none}
+/* (on the picture, under what comes after it in the page: the caption and the panel, which reach its corner on a phone; over the
+   opening, as it was) */
+#app[data-opening] #mark{z-index:2}
 @media (max-width:640px){#mark{width:44px;right:12px;bottom:calc(var(--safe-b) + 82px)}}
 
 /* the QR code over the stage, as large as the stage allows (for a room: the address under it in letters to read from the back) */
@@ -330,6 +474,8 @@ dialog#about form{text-align:right}
 #video progress::-moz-progress-bar{background:var(--on)}
 #video .st{margin:0;font-size:13px;color:var(--text);font-variant-numeric:tabular-nums}
 #video .front{margin:0;max-width:56ch;font-size:12px;line-height:1.5;color:var(--text-3)}
+#video .chip{background:var(--wash-2)}   /* (Cancel, flat on the dark cover, not on the picture: a fill that still reads as a button) */
+#video .chip:hover{background:rgba(255,255,255,.18)}
 #panel .cite{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--wash);font-size:12px;line-height:1.5;color:var(--text);user-select:all;overflow-wrap:anywhere}
 
 /* the presenter: the picture alone (with its names, the key and the scale), the cursor hidden when still; a black screen on B */
@@ -338,15 +484,18 @@ dialog#about form{text-align:right}
 #app[data-present] #top{display:none!important}
 #app[data-present] .lbl{font-size:max(12px,1.9vmin)}
 /* (the key and the scale larger with them, for the room: by the stage's shorter side, as the picture's lettering is for a talk, the
-   old round 22j's 「発表と保存で大きく」; --talk-k, set by the presenter: talk.js talkK. Their boxes keep their places, their insides
-   scaled: the scale's marks are placed in its own px, ui.js railY) */
-#app[data-present] #key,#app[data-present] #rail{zoom:var(--talk-k,1)}
+   old round 22j's 「発表と保存で大きく」; --talk-k, set by the presenter: talk.js talkK. Scaled from their anchors with transform rather
+   than CSS zoom, and the rail's layout height divided by --talk-k so its scaled span stays --rail-h while clientHeight and
+   getBoundingClientRect agree across browsers: ui.js railY) */
+#app[data-present] #key{transform-origin:top left;transform:scale(var(--talk-k,1));animation:none}
+#app[data-present] #rail{bottom:auto;height:calc(var(--rail-h) / var(--talk-k,1));transform-origin:top right;transform:scale(var(--talk-k,1))}
 #app[data-present].still,#app[data-present].still #stage{cursor:none}
 #app[data-black]::after{content:'';position:absolute;inset:0;background:#000;z-index:60}
 #hud{position:absolute;left:50%;bottom:calc(var(--safe-b) + 26px);transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;max-width:80vw;padding:9px 18px;
-  border-radius:20px;background:rgba(10,12,18,.6);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:var(--text);font-size:clamp(14px,1.9vmin,24px);
-  opacity:0;pointer-events:none;transition:opacity .5s var(--ease);z-index:50}
+  border-radius:22px;color:var(--text);font-size:clamp(14px,1.9vmin,24px);opacity:0;pointer-events:none;transition:opacity .5s var(--ease);z-index:50}
 #hud.on{opacity:1}
+#hud:not(.on){backdrop-filter:none;-webkit-backdrop-filter:none;transition:opacity .5s var(--ease),backdrop-filter 0s .5s,-webkit-backdrop-filter 0s .5s;
+  transition-behavior:allow-discrete}   /* (as the toast's) */
 #hud .n{color:var(--text-3);font-variant-numeric:tabular-nums;font-size:.85em}
 #hud .n:empty,#hud .cap:empty{display:none}
 
@@ -367,6 +516,29 @@ dialog#about form{text-align:right}
 #app[data-state=stills] #caption .actions,#app[data-state=stills] .tourNav .end{display:none}
 #app[data-state=stills] #caption{left:max(var(--pad),calc(50% - 300px));width:min(600px,calc(100vw - 2 * var(--pad)));bottom:calc(var(--safe-b) + 18px)}
 @media (max-width:640px){#app[data-state=stills] #mark{bottom:auto;top:calc(var(--safe-t) + 66px)}}   /* (no dock to sit above: off the caption) */
+/* the opening (opening.js): over the stage and the page's own parts, which are hidden while it plays; under the site's mark. Its
+   words at the lower left with a scale under them, the way out at the upper right; its fades are its own (player.js), not the
+   page's transitions */
+#opening{position:absolute;inset:0;z-index:1;background:var(--night);overflow:hidden;touch-action:none}
+#opening canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#opening .wait{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+#opening .wait span{width:6px;height:6px;border-radius:3px;background:#cfd6e0;animation:pulse 1.1s ease-in-out infinite}
+#opening .cap{position:absolute;left:calc(var(--pad) + 6px);bottom:calc(var(--safe-b) + 70px);max-width:min(560px,calc(100vw - 2 * var(--pad) - 70px));
+  pointer-events:none;opacity:0;text-shadow:0 0 2px rgba(0,0,0,.6),0 0 6px rgba(0,0,0,.45),0 1px 12px rgba(0,0,0,.6)}
+#opening .cap h2{margin:0;font-size:clamp(20px,2.4vw,28px);font-weight:500;letter-spacing:.02em;line-height:1.3}
+#opening .cap p{margin:6px 0 0;font-size:clamp(13px,1.15vw,15px);line-height:1.6;color:var(--text-2)}
+#opening .scale{position:absolute;left:calc(var(--pad) + 6px);bottom:calc(var(--safe-b) + 32px);display:flex;align-items:flex-end;gap:10px;pointer-events:none;
+  opacity:0;font-size:12px;line-height:1;color:var(--text-2);font-variant-numeric:tabular-nums;text-shadow:0 0 4px rgba(0,0,0,.7)}
+#opening .scale i{display:block;height:7px;border:1.5px solid rgba(233,237,243,.72);border-top:0;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+#opening .mk{position:absolute;left:0;top:0;pointer-events:none;opacity:0;font-size:12px;color:var(--text);white-space:nowrap;text-shadow:0 0 4px rgba(0,0,0,.85)}
+#opening .mk b{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border:1px solid rgba(233,237,243,.65);border-radius:50%}
+#opening .mk span{position:absolute;left:15px;top:-9px;line-height:18px}
+#opening .skip{position:absolute;right:var(--pad);top:calc(var(--safe-t) + 14px)}
+#opening .skip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#app[data-opening] #top,#app[data-opening] #key,#app[data-opening] #rail,#app[data-opening] #caption,#app[data-opening] #probe,
+#app[data-opening] #home,#app[data-opening] #hint,#app[data-opening] #panel,#app[data-opening] #dock,#app[data-opening] #intro,
+#app[data-opening] #toast,#app[data-opening] #hud,#app[data-opening] #labels{display:none!important}
+@media (max-width:640px){#opening .cap{bottom:calc(var(--safe-b) + 60px)}#opening .scale{bottom:calc(var(--safe-b) + 26px)}}
 
 /* narrow stages: the dock fills the width, the panel is a sheet, the rail keeps its marker and its dots */
 @media (max-width:640px){
@@ -374,12 +546,15 @@ dialog#about form{text-align:right}
   /* (the nine buttons share the width: all of them in sight on a phone) */
   #dock button{min-width:0;flex:1 1 0;padding:6px 1px 5px}
   #dock button span{font-size:10.5px;letter-spacing:0}
-  #panel{left:0;right:0;bottom:0;width:auto;transform:none;max-height:62vh;border-radius:18px 18px 0 0;padding-bottom:calc(var(--safe-b) + 84px);animation:sheet .25s var(--ease)}
-  @keyframes sheet{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+  /* (the sheet floats inset over the dock, as iOS 26's sheets do, its corners about as round as the dock's ends; its top where it
+     was, 62 % of the height up; the dock under it, at hand. What is in it keeps its place and width, 19 px from the screen's edges as
+     in the full-width sheet (its border 1 and padding 18): the inset taken from the padding, or labels wrap, the show panel's) */
+  #panel{left:8px;right:8px;bottom:calc(var(--safe-b) + 75px);width:auto;transform:none;max-height:calc(62vh - 75px);border-radius:28px}
+  #panel .body{padding-left:11px;padding-right:11px}
   .places{grid-template-columns:1fr 1fr}
   #caption{bottom:calc(var(--safe-b) + 76px);left:8px;width:calc(100vw - 16px);padding:12px 14px}
   #caption p{font-size:12.5px;max-height:28vh;overflow:auto}
-  #rail{width:44px;top:16%;bottom:30%;right:4px}
+  #rail{--rail-h:54%;width:44px;top:16%;bottom:30%;right:4px}
   #rail .track{right:20px}
   #rail .ticks span{right:16px}
   #rail .marks button{right:16px}
@@ -388,8 +563,15 @@ dialog#about form{text-align:right}
   #rail .ticks em{display:none}
   #hint{display:none}
   .brand .place{display:none}
+  .brand .site span,.brand .slash{display:none}
+  .brand .site{padding:0 11px 0 9px}
+  .brand .site::after{content:'';position:absolute;inset:-6px -2px}   /* (a finger's height for the mark alone) */
+  #newsBtn .long{display:none}
+  #newsBtn .short{display:inline}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation:none!important;transition:none!important}   /* (the dock's pill, the switches' knobs: pseudo-elements) */
+  /* (but the sliders' fill, which is no motion: it stands where the capsule does) */
+  @supports (animation-timeline:view()){input[type=range]{animation:fill linear both!important;animation-timeline:--thumb!important;animation-range:entry 100% exit 0%!important}}}
 
 /* the gas line's key: its channel's velocity under the colours */
 #key .t .rng{color:var(--text-3);font-weight:400;white-space:nowrap}

@@ -29,7 +29,8 @@ const layGLSL = () => {
     `const float PEB_N = ${G(PEB_N)}, PEB_L0 = ${G(+PEB_L[0].toFixed(6))}, PEB_SPAN = ${G(+PEB_L[1].toFixed(6))};`,
     `const float EXCL_W = ${G(M.EXCL.W)};`,
     `const float FL_L0 = ${G(+Math.log(0.12).toFixed(6))}, FL_DL = ${G(+(Math.log(25 / 0.12) / 11).toFixed(6))};   // the field lines in the plane: 12 feet from 0.12 to 25 au`,
-    `const vec3 ENV_CAV = vec3(${G(+c.toFixed(7))}, ${G(+(1 - c * c).toFixed(7))}, ${G(M.ENV.RC)});`
+    `const vec2 ENV_CAV = vec2(${G(+c.toFixed(7))}, ${G(+(1 - c * c).toFixed(7))});`,
+    'uniform float uEnvRc;   // (and its r_c, the disk\'s radius: the face\'s, renderer.js)'
   ].join('\n');
 };
 
@@ -62,7 +63,8 @@ ${co ? '#define CO_LOOK' : ''}${see ? '\n#define SEE' : ''}${asym ? '\n#define A
 in vec2 vUv;
 layout(location = 0) out vec4 oCol;    // rgb: the light gathered along the ray; a: what is left, at the true opacity, of the light from behind
 layout(location = 1) out vec4 oKept;   // rgb: the light that keeps its own brightness whatever the exposure (the old engine's uStarK):
-                                       // the star and its magnetosphere
+                                       // the star and its magnetosphere; a: what the gas in front of the part cut away lets through
+                                       // (Tcut in main: 1 without a cut)
 
 uniform sampler2D uTA, uTB, uTC;       // the cumulative tables (looks/*.js): body, skin, flow
 uniform sampler2D uDiskMap;            // the disk map (diskmap.js): the factors of the gas, of the skin, of the pebbles; the gaps' light
@@ -674,6 +676,11 @@ void main() {
   vec3 K = vec3(0.0);                  // the light kept out of the exposure (oKept)
   vec3 Ts = vec3(1.0);                 // transmission at the soft (body) opacity, by colour
   float Tt = 1.0;                      // ... and at the true (skin, background) opacity
+  // What the gas in front of the part cut away lets through, at both opacities as a lobe of the jet is dimmed: the cut's face, which
+  // the display pass paints where the ray leaves that part, is seen through it (oKept's a). 1 where the ray starts in the part cut
+  // away, as from the eye the cut was opened for, or does not pass through it: only an eye turned round into the part kept, which
+  // looks into a quarter's opening across the gas on its own side, has gas in front of a face.
+  float Tcut = 1.0;
 #ifdef SEE
   // (the transmissions apart: the gas's own and the pebbles' own, at the soft opacity by colour and at the true one, and the rest's,
   // the wind's, the envelope's and the planet's disk's; with a part seen through, Ts and Tt are their blends, made again at each step)
@@ -702,6 +709,7 @@ void main() {
     if (uJet.x * uShow.w > 0.0) { jU = jetLobe(ro, rd, 1.0, jit); jD = jetLobe(ro, rd, -1.0, jit); jU.x *= uShow.w; jD.x *= uShow.w; }
     bool first = true;
     vec2 cs = cutSpan(ro, rd);
+    bool ahead = cs.x > t && cs.y < 1e29;   // (the ray comes to the part cut away through gas, and leaves it through a face)
     // the planet close up, laid in where the ray passes nearest it (not in the part cut away); the planets' points from afar
     float tPl = uPlV.w > 0.0 ? dot(uPlV.xyz - ro, rd) : 1e9;
     if (tPl <= 0.0 || (tPl >= cs.x && tPl < cs.y)) tPl = 1e9;
@@ -721,7 +729,10 @@ void main() {
       dPG = d; cPG = (PG_A * exp(-d * d / 1.4) + PG_H * exp(-d / 2.6)) * uPlG[k].w * (uLook == 0 ? MAT_PLANET : tcolor(1200.0)); tPG = max(dot(v, rd), 0.0);
     }
     for (int i = 0; i < ${MARCH_STEPS}; i++) {
-      if (t >= cs.x && t < cs.y) { t = cs.y; first = true; }      // the part cut away is passed over
+      if (t >= cs.x && t < cs.y) {                                 // the part cut away is passed over
+        if (ahead) { Tcut = Tt * max(Ts.r, max(Ts.g, Ts.b)); ahead = false; }
+        t = cs.y; first = true;
+      }
 #ifdef SEE
       // (with the gas or the pebbles seen through, the march goes on until the stars behind are hidden too. Where the eye sits in the
       // disk's shadow the body is drawn at uOcc times its soft opacity, the pebbles' then 462 times their true one: a ray stopped in
@@ -734,7 +745,12 @@ void main() {
       float r = max(length(p), 1e-6), lnr = log(r), h = gridH(lnr);
       float lam = asin(min(abs(p.z) / r, 1.0));
       float dt = uStep * r;
-      if (first) { dt *= 0.25 + 0.75 * fract(ign(gl_FragCoord.xy) + uSeed.x); first = false; }
+      // (the first step a share of a whole one, new each frame, so that the frames' steps fall at every place along the ray. With the
+      // envelope drawn it is 1 - f, from 0 to 1: 0.25 + 0.75 f, as elsewhere, never ended a step in the first quarter of a step from
+      // the ray's start, and the envelope's lit wall of the cavity, whose light changes much within a step of 8 % of r, came out from
+      // afar as level lines, where its place along the ray passed from one step to the next, that no number of frames smoothed. The
+      // pictures without the envelope are left as they were.)
+      if (first) { float f = fract(ign(gl_FragCoord.xy) + uSeed.x); dt *= uEnv > 0.0 ? 1.0 - f : 0.25 + 0.75 * f; first = false; }
       float te = min(t + dt, t1);
       if (tMid > t + 1e-5 * r && tMid < te) te = tMid;                   // a step never straddles the midplane
       if (cs.x > t && cs.x < te) te = cs.x;                              // nor the cut
@@ -878,6 +894,7 @@ void main() {
     if (tMg < 1e8) K += magLight(ro, rd, jit, cs, false, Ts, Tt);
     if (jU.y < t1) L += Ts * Tt * uJetCol * jU.x;
     if (jD.y < t1) L += Ts * Tt * uJetCol * jD.x;
+    if (ahead) Tcut = Tt * max(Ts.r, max(Ts.g, Ts.b));   // (the march ended in the gas in front of the part cut away)
     // the star, which keeps its own light (oKept): from afar a limb-darkened disk; close up (uMag) the old engine's surface, with the
     // curtains in front of it
     if (tStar > 0.0 && t >= tStar - 1e-5 * uStarR) {
@@ -889,7 +906,7 @@ void main() {
     }
   }
   oCol = vec4(L, Tt);
-  oKept = vec4(K, 1.0);
+  oKept = vec4(K, Tcut);
 }`;
 
 // The display pass: the march's average, the sky behind it, the star's glow, the tone curve, the finish (as the old engine's, its
@@ -919,7 +936,9 @@ uniform float uDpr;                    // the canvas's pixels per CSS pixel (the
 uniform float uAnnF;                   // 1 while the labels are shown: the face's annotations with them (the old ANN.CUT), its lines
                                        // of the starlight's depth, the snow line and the pebbles
 uniform vec4 uCutA, uCutB;
-uniform int uCutQ;                     // 0: no face; 1: temperature; 2: density; 3: the regions
+uniform int uCutQ;                     // 0: no face (the cut alone: the model as it is cut); 1: temperature; 2: density; 3: the regions
+uniform vec2 uCutK;                    // how much of each plane's face is painted for this eye (renderer.js cutPaint)
+uniform float uFaceA;                  // the opacity of the quantity painted (1: opaque; less, what lies behind shows through it)
 uniform vec2 uMapRange;                // the map's ends, log10
 uniform vec3 uLayR;                    // where the regions that the radius alone decides begin (face.js: radii)
 #ifdef ASYM
@@ -986,7 +1005,7 @@ vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la
   c = mix(c, LAY_ACC, side(-l.b) * side(R - uLayR.y));
 #endif
   c = mix(c, LAY_MRI, side(uLayR.x - R));
-  float r = max(length(vec2(R, az)), 1e-6), cav = side(az / r - ENV_CAV.x * (1.0 - ENV_CAV.y * ENV_CAV.z / r));
+  float r = max(length(vec2(R, az)), 1e-6), cav = side(az / r - ENV_CAV.x * (1.0 - ENV_CAV.y * uEnvRc / r));
   vec4 wind = vec4(LAY_WIND, 1.0) * (LA_WIND * smoothstep(-11.5, -10.5, ldw));
   vec4 env = vec4(LAY_ENV, 1.0) * (LA_ENV * smoothstep(-11.5, -10.5, la) * (1.0 - cav));
   vec4 p = mix(vec4(c, 1.0), mix(env, wind, side(ex)), side(max(l.r, -4.0 - f.g * LN10)));
@@ -1029,12 +1048,15 @@ vec4 faceSide(float R, float az, vec4 f, vec2 gs, float low, float hole, float b
 // The face where the ray leaves the part cut away, premultiplied (the old sliceFace): the temperature's over the disk and its
 // irradiated layer (up to tau* of about 0.01) and the density's over the disk, the wind and the envelope, in their maps; or the
 // regions. The dust-free hole inside the dust's edge stays open (the gas's temperature reaches the magnetosphere's edge close to the
-// star); the magnetosphere's regions close up; the lines over it.
+// star); the magnetosphere's regions close up; the lines over it. Of the plane the ray leaves through, the one the point lies in,
+// as much as is painted for this eye (uCutK: none of a face seen at a grazing angle); the quantity at its opacity (uFaceA: the
+// owner's "a little see-through may look better"), the lines over it as they are.
 vec4 face(vec3 rd) {
   vec2 cs = cutSpan(uCam, rd);
   float t = cs.y;
   bool hit = uCutQ > 0 && t < 1e29 && t > 0.0;
   vec3 p = uCam + rd * (hit ? t : 1.0);
+  float kp = uCutB.w > 0.0 && abs(dot(p, uCutB.xyz)) < abs(dot(p, uCutA.xyz)) ? uCutK.y : uCutK.x;
   float r = max(length(p), 1e-6), lnr = log(r), lam = asin(min(abs(p.z) / r, 1.0)), R = length(p.xy), az = abs(p.z);
   vec2 g = gridUV(lnr, gridV(gridH(lnr), lam));
 #ifdef ASYM
@@ -1066,6 +1088,7 @@ vec4 face(vec3 rd) {
   }
 #endif
   if (uMagF > 0.0) { float cover; vec4 m = magFace(p, R, az, uCutQ == 3, cover); float k = uMagF * side(R_IN * 1.05 - R); pc = pc * (1.0 - cover * k) + m * k; }
+  pc *= uFaceA;
   // The lines over the face, the old face's (its SVG lines, in CSS pixels, uDpr), from the bottom up: the field lines in the plane
   // (#cfe3ff at half its opacity, 0.8 px: contours of the foot's radius, while the field lines are shown); where the starlight's
   // optical depth is 1 (#fff3df, 1.5 px; beyond the crest of the irradiated surface, the edge of its shadow, as the old zOfTau, while
@@ -1088,7 +1111,8 @@ vec4 face(vec3 rd) {
   vec2 mid = texture(uMid, vec2(clamp((log(max(R, 1e-6)) - PEB_L0) / PEB_SPAN, 0.0, 1.0) * (PEB_N - 1.0) / PEB_N + 0.5 / PEB_N, 0.5)).rg;
   // (the path: straight up from the midplane at the snow line, the surface's height's contour, straight to its end)
   vec2 q2 = vec2(R, az), s2 = vec2(max(fwidth(R), 1e-9), max(fwidth(az), 1e-9));
-  float zs = mid.g - az, dS = abs(zs) / max(fwidth(zs), 1e-6), sd = (0.275 - abs(fract(sPar - 0.225) - 0.5)) / max(fwidth(sPar), 1e-6), sOn = hole * uAnnF;
+  // (on the temperature's face alone, whose 160 K it is: the owner, "the snow line on the temperature's cut is enough")
+  float zs = mid.g - az, dS = abs(zs) / max(fwidth(zs), 1e-6), sd = (0.275 - abs(fract(sPar - 0.225) - 0.5)) / max(fwidth(sPar), 1e-6), sOn = uCutQ == 1 ? hole * uAnnF : 0.0;
   float se = min(min(segPx(q2, vec2(uSnow.x, 0.0), uSnow.xy, s2), segPx(q2, uSnow.zw, uSnowE, s2)), R > uSnow.x && R < uSnow.z ? dS : 1e4);
   pc = mix(pc, vec4(0.039, 0.051, 0.094, 1.0), 0.6 * px(se, 4.6) * clamp(sd + uDpr + 0.5, 0.0, 1.0) * sOn);
   pc = mix(pc, vec4(0.435, 0.816, 1.0, 1.0), px(se, 2.6) * clamp(sd + 0.5, 0.0, 1.0) * sOn);
@@ -1099,7 +1123,7 @@ vec4 face(vec3 rd) {
   // the star stays in front of the face; the face ends at uFaceR
   float b = dot(uCam, rd), c = dot(uCam, uCam) - uStarR * uStarR, disc = b * b - c;
   bool star = disc > 0.0 && -b - sqrt(max(disc, 0.0)) < t;
-  return hit && !star && r < uFaceR ? pc * (1.0 - smoothstep(0.85 * uFaceR, uFaceR, r)) : vec4(0.0);
+  return hit && !star && r < uFaceR ? pc * ((1.0 - smoothstep(0.85 * uFaceR, uFaceR, r)) * kp) : vec4(0.0);
 }
 
 // The stars behind, the old engine's plain sky (disk3d.js starsIn and starOne with stars()'s values: its rounds 9, 18a, 22k and 22p,
@@ -1213,6 +1237,8 @@ void main() {
   if (uBloomK > 0.0) col += uBloomK * texture(uBloom, gl_FragCoord.xy / (4.0 * uBloomSize)).rgb;
   if (uTone > 0.0) { vec3 k = clamp(col, 0.0, 1.0); col -= uTone * k * (1.0 - k) * (1.0 - k); }
   vec4 fc = face(normalize(uBasis * vec3((vUv * 2.0 - 1.0) * uTan, 1.0)));
+  // (behind the gas in front of the part cut away, where there is some: the march's oKept.a)
+  if (fc.a > 0.0) fc *= texture(uKept, vUv).a;
   col = col * (1.0 - fc.a) + fc.rgb;
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   o = vec4(col, 1.0);

@@ -5,6 +5,8 @@
 // room above the caption (the old page's stage took the still's proportions, so that its scale bar and keys, near its edges, stay).
 
 import { PLACES } from './places.js';
+import { versionText, openNews } from './changelog.js';
+import { glass } from './glass.js';
 
 // (the old quality.js: a renderer's name that says the drawing is done in software)
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render|mesa offscreen|gdi generic/i;
@@ -55,6 +57,7 @@ export function showStills(app, why, detail = '') {
     $('#langBtn').textContent = lang === 'ja' ? 'English' : '日本語';
     $('#about h2').textContent = w.about.title;
     $('#about p').textContent = w.about.text;
+    versionText(w, lang);
     // (the room above the caption as tall as the caption leaves, then the frame for its shape)
     const room = $('#stillRoom');
     room.style.bottom = `${Math.max(0, innerHeight - cap.getBoundingClientRect().top) + 12}px`;
@@ -72,8 +75,9 @@ export function showStills(app, why, detail = '') {
     show(true);
   });
   $('#aboutBtn').addEventListener('click', () => $('#about').showModal());
+  $('#newsBtn').addEventListener('click', openNews);
   window.addEventListener('keydown', (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey || $('#about').open) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || $('#about').open || $('#news').open) return;
     if (ev.key === 'ArrowRight' || ev.key === 'PageDown') { step(1); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') { step(-1); ev.preventDefault(); }
   });
@@ -82,4 +86,5 @@ export function showStills(app, why, detail = '') {
   nav.hidden = false;
   cap.hidden = false;
   show();
+  glass({ lens: false });   // (the glass's light and press, no lens: the stills are for browsers that draw in software, glass.js)
 }

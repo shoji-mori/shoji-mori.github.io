@@ -8,17 +8,43 @@
 // turbulence's planes in height, which round 18m took for it beyond the thermally ionized disk, are not drawn yet).
 
 import { program, FULLSCREEN_VS, texture, freeTarget, bindTex, GLError } from './gl.js';
-import { M, planets, wakeFor, asymSm, accK } from '../model/disk.js';
+import { M, planets, wakeFor, asymSm, accK, R_OUT_SPEC } from '../model/disk.js';
 
 const { MODEL, PLANET, PLANETS, ACC, G } = M;
 const MAXP = PLANETS.MAX, GT_N = 2048;
 
 // the old engine's header defines that touch this shader (L6341-6348): the crest of the irradiated surface (the tail's), the
-// continuum looks' cylinder (its default, L6313-6317: the shared constants require it) and the flat map
+// continuum looks' cylinder (its default, L6313-6317: the shared constants require it) and the flat map; and, with a disk's radius
+// other than the old engine's 30 au (model/disk.js), the taper's R_c (SIG_RC, as the old page's ?rc= set it) and R_OUT, which the
+// shader's constants have at 30 au (the crest follows R_c: crestJS).
+// And with a disk smaller than 30 au, the skin's turbulent shadows (exp(-dtau)) out to twice R_c alone, fading to the neutral 1 over
+// the last 2 % of the map's span in ln R, as the march fades the map's edge (diskMap in shaders.js): what the map has at 30 au,
+// whose edge is at 60 au. The shadows' law takes the starlit surface's angle from ln tau* at the midplane, a(R) (theta^2 = 2 h^2 a),
+// a law for a > 0; past about 1.5 R_c, where a < 0 (the midplane itself thin to the starlight: no surface for it), its depth along
+// the ray, tau*(t R) / tau*(R) = t^-1.25 e^(-a (t^-1/2 - 1)), grows as e^(|a| ...), and the shadow's factor with it: up to 199 at
+// 60 au with R_c 30 au, past the half float's 65504 beyond some 3 R_c (at 10 au the map reaches 6 R_c, a down to -213), infinite in
+// the map and not a number in the march, the whole picture black. (With R_c from 30 au up, 2 R_c is at the map's edge or past it:
+// nothing changes.)
+const swapOnce = (src, a, b) => {
+  const i = src.indexOf(a);
+  if (i < 0 || src.indexOf(a, i + 1) >= 0) throw new GLError('disk map: the shader text to change is not there once: ' + a);
+  return src.slice(0, i) + b + src.slice(i + a.length);
+};
 function source() {
   const c = M.crestJS(), defs = ['TURB3D_OFF', 'OBS_CT vec2(' + (MODEL.TAIL ? M.OBS_CT_DEF.TAIL : M.OBS_CT_DEF.CUT).map(G).join(', ') + ')'];
   if (c) defs.push('CREST vec4(' + [c.R, c.a, c.h, c.th].map(G).join(', ') + ')');
-  return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), M.DISKMAP_FS);
+  let src = M.DISKMAP_FS;
+  if (MODEL.R_OUT !== R_OUT_SPEC.def) {
+    defs.push('SIG_RC ' + G(MODEL.RC));
+    src = src.replace('const float R_OUT = ' + G(R_OUT_SPEC.def) + ',', 'const float R_OUT = ' + G(MODEL.R_OUT) + ',');
+  }
+  if (MODEL.RC < R_OUT_SPEC.def) {
+    defs.push('SHADE_LN ' + G(Math.log(2 * MODEL.RC)));
+    src = swapOnce(src, 'float dtau = 0.0, rPrev = 1.0;\n  for (int k = 1; k <= 5; k++) {',
+      'float dtau = 0.0, rPrev = 1.0, shade = 1.0 - smoothstep(SHADE_LN - 0.02 * LNR_SPAN, SHADE_LN, lnR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
+    src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
+  }
+  return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
 }
 
 // The turbulence's phase clock (the old engine's uploadPhaseClock, L6461-6488): per band of lifetimes 4^(i-5), the count of
@@ -37,6 +63,7 @@ export class DiskMap {
   constructor(gl) {
     this.gl = gl;
     this.p = program(gl, FULLSCREEN_VS, source(), 'diskmap');
+    this.rc = MODEL.RC;   // (the disk's radius the program was made for: made again when it changes, draw)
     this.t = null;
     this.gen = new Int32Array(16); this.res = new Float32Array(16);
     this.gapTD = new Float32Array(2 * GT_N);
@@ -73,7 +100,10 @@ export class DiskMap {
   // Draw the map for the eye at cam.pos, a render pixel subtending pixA radians, at the model's clock time (the old frame's disk
   // map pass, L9966-9976, and planetUniforms, L7956-8000: the planets acting now first, their gap's depth, phase and wake)
   draw(cam, { pixA, time = 0, seed = 2.0, vao, wakeX = 0 }) {
-    const gl = this.gl, u = this.p.u;
+    const gl = this.gl;
+    // (with another disk's radius the program itself, whose constants have it: made again, a compile at the model's change)
+    if (this.rc !== MODEL.RC) { const p = program(gl, FULLSCREEN_VS, source(), 'diskmap'); gl.deleteProgram(this.p.prog); this.p = p; this.rc = MODEL.RC; }
+    const u = this.p.u;
     // (round 8: the wake's amplitude as the planet's mass in thermal masses, q / h_p^3, up to 1; in the model look weaker from afar)
     const wakes = planets.map((p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.amp * wakeFor(cam.pos, p.a) * Math.min(1, p.q / (hp * hp * hp)); });
     const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);

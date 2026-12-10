@@ -85,7 +85,10 @@ export function target(gl, w, h, specs) {
   gl.drawBuffers(specs.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
   const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  if (status !== gl.FRAMEBUFFER_COMPLETE) throw new GLError('framebuffer incomplete: 0x' + status.toString(16));
+  if (status !== gl.FRAMEBUFFER_COMPLETE) {
+    freeTarget(gl, { fbo, tex });
+    throw new GLError('framebuffer incomplete: 0x' + status.toString(16));
+  }
   return { fbo, tex, w, h };
 }
 

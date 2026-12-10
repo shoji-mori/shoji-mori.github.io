@@ -52,8 +52,9 @@
 
 import { M as MODEL_M } from '../model/disk.js';
 
-// what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js)
-const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c, M.ENV.RC], EXCL_W: M.EXCL.W }; })();
+// what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
+// radius (model/disk.js), is the face's own (rc: the model's it was made of)
+const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
 
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
@@ -137,7 +138,7 @@ export function buildFace(F, D) {
     for (let k = i; k < b; k++) mid[2 * k + 1] = za + (zb - za) * (k - a) / (b - a);
     i = b - 1;
   }
-  return { data, lay, flux, mid, snow, radii, crest, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
+  return { data, lay, flux, mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
 }
 export const PEB_N = 512, PEB_L = [Math.log(0.05), Math.log(40 / 0.05)];
 
@@ -165,7 +166,7 @@ export function faceAlpha(face, grid, q, C, o) {
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
   else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
     if (ex > 0) al = LAYERS.A.WIND * sm(-11.5, -10.5, ldw);
-    else al = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * FACE_K.CAV[2] / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
+    else al = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
   }
   return al * hole * reach;
 }
@@ -187,6 +188,9 @@ export const LAYERS = {
   A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9 }
 };
 export const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+// The opacity of the quantity painted on the face where the visitor has set none (the page's faceop): a little see-through, so that
+// the light of the gas behind the face shows through its colours (the owner: "a little see-through on the cut may look better")
+export const FACE_OPACITY = 0.85;
 
 // a map as 64 colours along its range, for the shader (RGBA8 texture, 64 x 1)
 export function mapTexels(map) {

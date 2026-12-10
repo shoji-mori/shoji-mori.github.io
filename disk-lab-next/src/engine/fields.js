@@ -31,9 +31,10 @@
 //          (WINDMAP_FS fragVel: the line's solution, v_K(r0) (F dxi/dchi, G, F), above its base; below it, and where no line
 //          reaches, Keplerian at R), for the gas line
 //   ex     ln of the wind's pressure over the envelope's ram pressure (the exclusion, EXCL: the envelope holds the place where it is
-//          negative; -30 where no wind line reaches), without the disk's inner edge at the line's base, which takes the wind's
-//          pressure down with its gas (the face adds its ln back per pixel from r0): smooth between the nodes, where the share it
-//          sets turns over within a node
+//          negative; -30 where no wind line reaches; past the wind's cylinder too, out to the old wind map's 240 au and held along
+//          the direction beyond, as the old maps had it: windLines' exOut), without the disk's inner edge at the line's base, which
+//          takes the wind's pressure down with its gas (the face adds its ln back per pixel from r0): smooth between the nodes, where
+//          the share it sets turns over within a node
 //
 // The old engine drew the wind's density into a map on the GPU, finding each texel's line by bisection on its foot. Here the
 // lines are drawn once, a few hundred feet at a few hundred heights, and each node finds its pair of neighbouring lines at
@@ -57,9 +58,14 @@ const M = D.M, AU = 1.496e13, SIG1 = 1700, RHO_U = SIG1 / AU;   // the model's u
 export const MODEL_UNITS = { AU, SIG1, RHO_U };
 const ss = M.ss;
 const PEB_H = 0.1;                                  // the pebbles' layer: H_peb / H (the old PEB_H)
-const ENV_RHO = 3.21e-3 / M.ENV.RC;                 // the old ENV_RHO: the envelope's density as drawn, per e^envLnRho
-export const ENV_RHO_DRAWN = ENV_RHO;
+// the old ENV_RHO: the envelope's density as drawn, per e^envLnRho (the old engine's product with r_c, so that it follows ENV.RC,
+// the disk's radius: model/disk.js)
+export const envRhoDrawn = () => 3.21e-3 / M.ENV.RC;
 const WIND_RISE = 0.15;
+// the rise as stored: a factor of the wind's light kept apart from its gas, which passes the largest float (Infinity) where a disk
+// of small radius tapers a line's gas below about e^-590 of its base (feet beyond 40 au with a 10 au disk); there no gas is left to
+// take it (the gas, a float too, is 0), and it is stored as 1. Elsewhere, at the old engine's radius everywhere, the factor itself.
+const riseOf = (w) => { const x = Math.fround(w.rise); return x < Infinity ? x : 1; };
 
 export function buildFields(grid, { lum = D.state.lum } = {}) {
   const { NR, NV, r, LAM } = grid, N = NR * NV;
@@ -93,7 +99,7 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
       // the wind and the envelope
       const w = W.at(R, Math.abs(z), r[i]);
       F.wind[k] = w.rho * RHO_U;
-      F.windRise[k] = w.rise;
+      F.windRise[k] = riseOf(w);
       F.env[k] = w.env * RHO_U;
       F.ex[k] = w.exN;
       F.wind0[k] = w.rho0 * RHO_U;
@@ -126,7 +132,7 @@ function lowerFields(grid, F, sA, aA, wsUp) {
       const k = j * NR + i, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam);
       const w = W.at(R, Math.abs(z), r[i]);
       L.wind[k] = w.rho * RHO_U;
-      L.windRise[k] = w.rise;
+      L.windRise[k] = riseOf(w);
       L.env[k] = w.env * RHO_U;
       L.ex[k] = w.exN;
       L.wind0[k] = w.rho0 * RHO_U;
@@ -183,7 +189,10 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
   const t0 = performance.now();
   const NF = 640, NHt = 420, RB = M.RB_JS, ZB = M.ZB_JS, F0 = Math.log(0.05), F1 = Math.log(RB), H0l = Math.log(1e-4), H1l = Math.log(ZB);
   const dF = (F1 - F0) / (NF - 1), dH = (H1l - H0l) / (NHt - 1);
-  const Rk = new Float64Array(NF * NHt), lnRho = new Float32Array(NF * NHt), lnP = new Float32Array(NF * NHt);
+  // (the lines' radius and pressure go on above the cylinder's top, at the same spacing of heights, to the old wind map's reach,
+  // REACH: what the envelope's share of the place there takes, exOut below; their gas and velocities stop at the top)
+  const REACH = M.WIND_EXT.NEW[2], NHa = NHt + Math.ceil(Math.log(REACH / ZB) / dH);
+  const Rk = new Float64Array(NF * NHa), lnRho = new Float32Array(NF * NHt), lnP = new Float32Array(NF * NHa);
   const vRa = new Float32Array(NF * NHt), vPa = new Float32Array(NF * NHt), vZa = new Float32Array(NF * NHt);
   const foot = [];
   for (let f = 0; f < NF; f++) {
@@ -192,21 +201,41 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
     // of the disk's inner edge there, which the line's density and pressure have in them (windLine's base)
     const gap = D.gapLnAll(r0), grains = ss(M.MODEL.R_IN, 2.5 * M.MODEL.R_IN, r0), inner = Math.log(Math.max(ss(M.MODEL.R_IN * 0.8, M.MODEL.R_IN * 1.3, r0), 1e-30));
     foot.push({ Rf, zb, r0, gap, grains, inner, lnBase: Math.log(M.RHO_B_JS) - 1.5 * Math.log(r0) });
-    for (let k = 0; k < NHt; k++) {
-      const h = Math.exp(H0l + k * dH), q = f * NHt + k;
-      Rk[q] = M.fieldRP(Rf, h, s)[0];
+    for (let k = 0; k < NHa; k++) {
+      const h = Math.exp(H0l + k * dH), q = f * NHt + k, qa = f * NHa + k;
+      Rk[qa] = M.fieldRP(Rf, h, s)[0];
       const chi = (h - zb) / r0;
+      lnP[qa] = M.windLnP(L, chi);
+      if (k >= NHt) continue;
       lnRho[q] = M.windLnRho(L, chi);
-      lnP[q] = M.windLnP(L, chi);
       // the gas's velocity: the solution's above the base, v_K(r0) (F dxi/dchi, G, F) (WINDMAP_FS: tabVAt at max(chi, 0)); below
       // it Keplerian at the line's radius there
       if (chi > 0) {
         const T = L.T, fs = M.tabS(chi), Fv = M.tabF(T.F, fs), vk0 = 29.78 / Math.sqrt(r0);
         vRa[q] = Fv * M.tabF(T.XIP, fs) * vk0; vPa[q] = M.tabF(T.G, fs) * vk0; vZa[q] = Fv * vk0;
-      } else vPa[q] = 29.78 / Math.sqrt(Math.max(Rk[q], 1e-3));
+      } else vPa[q] = 29.78 / Math.sqrt(Math.max(Rk[qa], 1e-3));
     }
   }
-  const { EXCL } = M, lnRho0 = D.envLnRho0;
+  const { EXCL } = M, lnRho0 = D.envLnRho0, ENV_RHO = envRhoDrawn();
+  // The exclusion past the cylinder. The wind is drawn inside its cylinder alone (its gas fades out toward the top and the side, so
+  // that the edge does not show), but the place it clears in the envelope does not end there: the old wind map took the exclusion
+  // from the lines' own pressure, without those fades, at every texel out to r = REACH (WINDMAP_FS: lnSol, which past the cylinder
+  // has no inner edge of the disk either: the two clamped logs cancel), and the envelope map held the share at REACH beyond it,
+  // along the same direction (ENVX_FS: the wind map read past its end). So the cavity goes on above and beside the cylinder, a bowl
+  // that opens outward. Taken as none outside the cylinder, the envelope filled everything above 102 au and beyond 136 au, and the
+  // cavity showed the cylinder's flat top and straight side: a cup with a rim. ln of the two pressures' ratio, -30 where no line
+  // reaches (beyond the outermost line at that height).
+  const exOut = (R, h, rr, mu) => {
+    if (rr >= REACH) { const c = REACH * (1 - 1e-9) / rr; R *= c; h *= c; rr *= c; }
+    const kh = Math.min(Math.max((Math.log(Math.max(h, 1e-4)) - H0l) / dH, 0), NHa - 1.001), k0 = Math.floor(kh), u = kh - k0;
+    const Rat = (f) => Rk[f * NHa + k0] * (1 - u) + Rk[f * NHa + k0 + 1] * u;
+    if (R >= Rat(NF - 1)) return -30;
+    let f0 = 0;
+    if (R > Rat(0)) { let lo = 0, hi = NF - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Rat(m) > R) hi = m; else lo = m; } f0 = lo; }
+    const f1 = Math.min(f0 + 1, NF - 1), Ra = Rat(f0), Rb = Rat(f1), t = R <= Ra ? 0 : Math.min((R - Ra) / Math.max(Rb - Ra, 1e-12), 1);
+    const v = (f) => lnP[f * NHa + k0] * (1 - u) + lnP[f * NHa + k0 + 1] * u - foot[f].inner;
+    return v(f0) + (v(f1) - v(f0)) * t + lowP - (lnRho0 + M.envLnRhoJS(rr, mu) + Math.log(2 / rr));
+  };
   // a point: its line (the pair of neighbouring feet, at its height), the wind's density there with the old map's fades,
   // and the envelope's share and density
   const at = (R, h, r) => {
@@ -214,20 +243,20 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
     const rr = Math.max(r, 1e-6), mu = h / rr;
     const envLn = M.envLnRhoJS(Math.max(rr, 0.5), mu);
     let wS = 0;
-    if (R < RB && h < ZB && rr < 240) {
+    if (R < RB && h < ZB && rr < REACH) {
       const kh = Math.min(Math.max((Math.log(Math.max(h, 1e-4)) - H0l) / dH, 0), NHt - 1.001), k0 = Math.floor(kh), u = kh - k0;
-      const Rat = (f) => Rk[f * NHt + k0] * (1 - u) + Rk[f * NHt + k0 + 1] * u;
+      const Rat = (f) => Rk[f * NHa + k0] * (1 - u) + Rk[f * NHa + k0 + 1] * u;
       let f0;
       if (R <= Rat(0)) f0 = 0;
       else if (R >= Rat(NF - 1)) f0 = -1;
       else { let lo = 0, hi = NF - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Rat(m) > R) hi = m; else lo = m; } f0 = lo; }
       if (f0 >= 0) {
         const f1 = Math.min(f0 + 1, NF - 1), Ra = Rat(f0), Rb = Rat(f1), t = R <= Ra ? 0 : Math.min((R - Ra) / Math.max(Rb - Ra, 1e-12), 1);
-        const v = (arr, f) => arr[f * NHt + k0] * (1 - u) + arr[f * NHt + k0 + 1] * u;
+        const v = (arr, f) => arr[f * NHt + k0] * (1 - u) + arr[f * NHt + k0 + 1] * u, vP = (f) => lnP[f * NHa + k0] * (1 - u) + lnP[f * NHa + k0 + 1] * u;
         const A = foot[f0], B = foot[f1], mix = (x, y) => x + (y - x) * t;
-        const lr = mix(v(lnRho, f0), v(lnRho, f1)), lp = mix(v(lnP, f0), v(lnP, f1));
+        const lr = mix(v(lnRho, f0), v(lnRho, f1)), lp = mix(vP(f0), vP(f1));
         // (the same without the disk's inner edge at the lines' bases, for the face)
-        const lrN = mix(v(lnRho, f0) - A.inner, v(lnRho, f1) - B.inner), lpN = mix(v(lnP, f0) - A.inner, v(lnP, f1) - B.inner);
+        const lrN = mix(v(lnRho, f0) - A.inner, v(lnRho, f1) - B.inner), lpN = mix(vP(f0) - A.inner, vP(f1) - B.inner);
         // the fades toward the cylinder's top and side (WINDMAP_FS)
         const hard = Math.log(Math.max((1 - ss(0.85 * ZB, ZB, h)) * (1 - ss(0.85 * RB, RB, R)), 1e-30)), fade = -9 * ss(0.55 * ZB, ZB, h) - 9 * ss(0.55 * RB, RB, R) + hard;
         // the exclusion: the wind's pressure against the envelope's infall (the lower side's lower by lowP)
@@ -244,6 +273,10 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
         out.rise = Math.exp(-WIND_RISE * Math.min(lnMap - mix(A.lnBase, B.lnBase), 0));
         out.vR = mix(v(vRa, f0), v(vRa, f1)); out.vP = mix(v(vPa, f0), v(vPa, f1)); out.vZ = mix(v(vZa, f0), v(vZa, f1));
       }
+    } else {
+      // (past the cylinder: no wind drawn, but its share of the place, and ex for the face, which has no inner edge to add here)
+      out.ex = out.exN = exOut(R, h, rr, mu);
+      wS = ss(-EXCL.W, EXCL.W, out.ex);
     }
     // the envelope: its own density as drawn, times its share of the place (and without it, env0; wS, the wind's share)
     out.env0 = rr >= 0.5 ? ENV_RHO * Math.exp(envLn) : 0;
@@ -286,7 +319,7 @@ function starRays(grid, F) {
 // The envelope's column from 0.5 au toward the star with its share of the place (the old map's N times its share, cf), and without
 // it (envN0), along rays of constant latitude (crowded toward the midplane), read back at the nodes.
 function envColumn(grid, F, W) {
-  const { NR, NV, r, LAM } = grid, NA = 192, HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1);
+  const { NR, NV, r, LAM } = grid, NA = 192, HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1), ENV_RHO = envRhoDrawn();
   const col = new Float32Array(NA * NR), col0 = new Float32Array(NA * NR);
   for (let a = 0; a < NA; a++) {
     const s = a / (NA - 1), lam = HALF_PI * s * s, c = Math.cos(lam), sn = Math.sin(lam);

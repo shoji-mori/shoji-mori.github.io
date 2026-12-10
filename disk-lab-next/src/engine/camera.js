@@ -18,6 +18,13 @@ export function turned(v, d) {
   return o;
 }
 
+// The azimuth of a view's eye about the disk's axis, degrees: the view's own az while the point looked at is on the axis. The
+// azimuth a cut faces as it is opened (engine.js setCut), and the one a link's cut has where it gives none (state.js).
+export function eyeAzOf(view) {
+  const { pos } = cameraOf(view, 1);
+  return Math.hypot(pos[0], pos[1]) > 1e-9 ? Math.atan2(pos[1], pos[0]) / RAD : view.az || 0;
+}
+
 export function cameraOf(view, aspect) {
   const { az = 0, el = 30, d = 50, roll = 0, tx = 0, ty = 0, tz = 0, fov = FOV } = view;
   const a = az * RAD, e = el * RAD, ce = Math.cos(e), se = Math.sin(e), ca = Math.cos(a), sa = Math.sin(a);

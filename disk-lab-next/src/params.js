@@ -1,17 +1,19 @@
 // The model's parameters as the visitor sets them (the first Disk Lab's round 14a: its app.js MP-LINK and the Model section's
 // rows): { key: value } of those not at their defaults, for PAR_SPEC's keys (model/disk3d-model.js: each one's default, range and
-// scale). In a link as mp=, each by a name of two letters and its value to three figures (mp=md3e-7_ls10), the old page's form, so
-// that its links read the same here; a pair not known, or not a number, is passed over. Pure: the page's state goes through these,
-// the model follows it (engine.js setModel).
+// scale; and the disk's radius, rOut, model/disk.js). In a link as mp=, each by a name of two letters and its value to three figures
+// (mp=md3e-7_ls10), the old page's form, so that its links read the same here; a pair not known, or not a number, is passed over.
+// Pure: the page's state goes through these, the model follows it (engine.js setModel).
 
-import { M } from './model/disk.js';
+import { PAR_SPEC, PAR_DEF } from './model/disk.js';
 
-const MP_KEYS = { md: 'mdot', ls: 'lum', ai: 'alphaIn', ti: 'tTI', lt: 'lamTI', lo: 'lamOut', cc: 'chic', ga: 'alphaGap' };
+// (ro, the disk's radius, this page's own parameter: a name the old page never used, which its links therefore never carry)
+const MP_KEYS = { md: 'mdot', ls: 'lum', ai: 'alphaIn', ti: 'tTI', lt: 'lamTI', lo: 'lamOut', cc: 'chic', ga: 'alphaGap', ro: 'rOut' };
 const MP_NAME = Object.fromEntries(Object.entries(MP_KEYS).map(([n, k]) => [k, n]));
-// the panel's groups (the old MP_GROUPS; round 15a, the owner: no T*, and lambda at R_TI and at the disk's edge)
-export const PAR_GROUPS = [['star', ['lum']], ['heat', ['mdot', 'alphaIn', 'tTI']], ['wind', ['lamTI', 'lamOut', 'chic']], ['planets', ['alphaGap']]];
-export const parDef = (k) => M.PAR_DEF[k];
-const spec = (k) => M.PAR_SPEC[k];
+// the panel's groups (the old MP_GROUPS; round 15a, the owner: no T*, and lambda at R_TI and at the disk's edge; the disk's radius
+// a group of its own, after the star)
+export const PAR_GROUPS = [['star', ['lum']], ['disk', ['rOut']], ['heat', ['mdot', 'alphaIn', 'tTI']], ['wind', ['lamTI', 'lamOut', 'chic']], ['planets', ['alphaGap']]];
+export const parDef = (k) => PAR_DEF[k];
+const spec = (k) => PAR_SPEC[k];
 const num3 = (v) => Number(Number(v).toPrecision(3));
 
 // the parameters chosen: only the model's keys and finite numbers, held within their ranges, none at its default
@@ -56,5 +58,5 @@ export const sci = (v) => {
 };
 export function parText(k, v, lang) {
   const t = k === 'mdot' || k === 'alphaIn' || k === 'alphaGap' ? sci(v) : k === 'tTI' ? String(Math.round(v)) : String(num3(v));
-  return t + ({ mdot: lang === 'ja' ? ' M☉/年' : ' M☉/yr', lum: ' L☉', tTI: ' K' }[k] || '');
+  return t + ({ mdot: lang === 'ja' ? ' M☉/年' : ' M☉/yr', lum: ' L☉', tTI: ' K', rOut: ' au' }[k] || '');
 }

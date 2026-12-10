@@ -4,11 +4,12 @@
 // phones; and the citation, one line in English for both languages.
 
 import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js';
+import { VERSION } from './changelog.js';
 
 // The page's public address, its year and version, for the citation and for the QR code given from a copy on a laptop (or from
 // localhost), whose own address the audience could not open. (Published there, beside the first Disk Lab: the owner's choice of
-// 2026-12-08.)
-export const SITE = { url: 'https://shoji-mori.github.io/disk-lab-next/', year: 2026, version: '2.0-dev' };
+// 2026-12-08. The version is the record of updates' latest: changelog.js.)
+export const SITE = { url: 'https://shoji-mori.github.io/disk-lab-next/', year: 2026, version: VERSION };
 export const citeLine = () => `Mori, S. ${SITE.year}, Disk Lab: an interactive model of a protoplanetary disk (v${SITE.version}), ${SITE.url}`;
 
 // ---- the mark ----

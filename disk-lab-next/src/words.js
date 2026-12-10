@@ -1,5 +1,7 @@
-// The page's words, in Japanese and English. The places' texts are the first Disk Lab's (its words.js), which the owner approved;
-// a text may be a function of the model's numbers (n: { snow, rTI }).
+// The page's words, in Japanese and English. The places' texts (the tour's captions) are the first Disk Lab's (its words.js), which
+// the owner approved, rewritten by Gemini 4 Neon at the owner's request of 2026-12-08 with their facts, numbers, colours and terms
+// kept (checked against the first ones; the Japanese with the page's half-width parentheses); a text may be a function of the
+// model's numbers (n: { snow, rTI, rOut }), and so may a physical value's name (physics.names).
 
 export const WORDS = {
   ja: {
@@ -23,30 +25,46 @@ export const WORDS = {
       title: '若い星を回る、ガスと塵の円盤',
       text: '惑星が生まれる場所を、星の表面から 500 au のエンベロープまで、一つの模型として歩き回れます。'
     },
+    // (the opening: opening.js; its stages' words and the scale's numbers, with the units the stage reads in)
+    opening: {
+      label: 'オープニング: 地球から、生まれたばかりの星まで',
+      skip: 'スキップ',
+      replay: 'オープニングを見る',
+      sun: '太陽', earth: '地球',
+      stages: {
+        earth: { title: '地球', text: '直径 約 1万 3千 km' },
+        solar: { title: '太陽系', text: '1 au は太陽と地球の距離。海王星までは 30 au' },
+        near: { title: '太陽の近くの星々', text: 'いちばん近い星まで 4 光年あまり' },
+        galaxy: { title: '天の川銀河', text: '差し渡し 約 10万 光年。太陽は中心から 約 2万 7千 光年' },
+        cloud: { title: '星が生まれる雲', text: 'おうし座の分子雲、約 450 光年先' },
+        star: { title: '生まれたばかりの星', text: 'ガスと塵の円盤を、落ちこむガスが包みます。ここからが Disk Lab の模型です' }
+      },
+      scale: (v, unit) => `${v >= 1e8 ? `${v / 1e8}億` : v >= 1e4 ? `${v / 1e4}万` : v} ${unit === 'ly' ? '光年' : unit}`
+    },
     places: {
       whole: { short: '全体', title: '円盤の全体',
-        text: '若い星を回るガスと塵の円盤(半径およそ 30 au)。惑星はこうした円盤で生まれます。星の光が反り返った表層を温め、赤道面は冷たいまま。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。最初は 10 au に木星質量の惑星を置き、時計を止めています(「時間」の再生ボタンで動き出します)。' },
+        text: (n) => `若い星を回る、半径およそ ${n.rOut} au のガスと塵の円盤です。惑星はこうした円盤で生まれます。星の光が反り返った表層を温めますが、赤道面は冷たいままです。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。最初は 10 au に木星質量の惑星を置き、時計を止めています(「時間」の再生ボタンで動き出します)。` },
       wind: { short: '磁場と風', title: '磁場と円盤風',
-        text: '円盤を貫く磁力線は、回転にねじられながら外へ開きます。ガスはこの線に沿って加速し、風となって上下に吹き出します。磁場が回転と同じ向きなら、風は片側で強くなります。真横に近い向きから見ているので、星も内側の円盤も、手前の円盤の厚い層に隠れています。' },
+        text: '円盤を貫く磁力線は、回転にねじられながら外へ開きます。ガスはそれに沿って加速し、円盤風となって上下へ吹き出します。磁場が回転と同じ向きなら、風は片側で強くなります。真横に近い角度から見ているため、星も内側の円盤も、手前の厚い層に隠れています。' },
       snow: { short: 'スノーライン', title: 'スノーライン',
-        text: (n) => `スノーラインは約 ${n.snow} au にあります。その外では、赤道面の小石が氷をまといます。すぐ外に小石が少したまり、内側では氷が昇華して岩の粒になります。` },
+        text: (n) => `スノーラインは約 ${n.snow} au にあります。外側では赤道面の小石が氷をまとい、境界のすぐ外に少したまります。内側では氷が気体に昇華し、むき出しの岩の粒になります。` },
       planet: { short: '惑星', title: '惑星',
-        text: '木星質量の惑星。ガスを押しのけてギャップを開け、自分の小さな円盤を持ちます。奥で明るいのは、星に照らされたギャップの外壁です。' },
+        text: '木星質量の惑星がガスを押しのけてギャップを開け、周囲に小さな円盤を持っています。奥で明るく見えるのは、星に照らされたギャップの外壁です。' },
       mm: { short: 'ミリ波', title: 'ミリ波で見る',
-        text: 'ミリ波(ALMA の波長)では、赤道面の小石が光ります。惑星のギャップは暗い溝に、そのすぐ外にたまった小石は明るい環になります。' },
+        text: 'ALMA が観測するミリ波では、赤道面の小石が光ります。惑星のギャップは暗い溝になり、そのすぐ外にたまった小石が明るい環を作ります。' },
       heat: { short: '温度', title: '円盤の中の温度',
-        text: (n) => `手前の半分を切り取り、切り口を温度で塗りました。白い線(τ* = 1)より上では星の光で塵が熱く、その下の内部は温度が低いまま。約 ${n.rTI} au より内側だけは降着の熱で赤道面が最も熱くなります。` },
+        text: (n) => `星を通る面で円盤の手前半分を切り取り、断面を温度で色分けしました。白い線(τ* = 1)より上は星の光で塵が熱く、その下の内部は低温のままです。約 ${n.rTI} au より内側だけは、降着の熱で赤道面が最も熱くなります。` },
       deadzone: { short: 'デッドゾーン', title: 'デッドゾーン',
-        text: '右手前の 4 分の 1 を切り取り、何が起きている所かで塗り分けました。紺のデッドゾーンでは磁場がガスをつかめず、乱流も起きません。降着はそのすぐ上の薄い層(琥珀色)を流れ、そこで磁力線が折れ曲がります。その上は風の根元です。' },
+        text: '右手前の 4 分の 1 を切り取り、何が起きているかで断面を塗り分けました。紺のデッドゾーンでは磁場がガスをつかめず、乱流も起きません。ガスはすぐ上の薄い層(琥珀色)を通って降着し、そこで磁力線が折れ曲がります。さらにその上から円盤風が吹き出します。' },
       star: { short: '星のそば', title: '星のすぐそば',
-        text: '星のすぐそばから。星の磁場が円盤を 0.05 au で切り取り、ガスは磁力線に沿う弧状のカーテン(桃色)となって星へ落ちます(秒速約 400 km)。' },
+        text: '星の磁場が円盤を 0.05 au の位置で押しとどめています。そこからガスは磁力線に沿う弧状のカーテン(桃色)となり、秒速約 400 km で星へ落ちます。' },
       afar: { short: '遠くから', title: '遠くから',
-        text: '340 au から。母体の雲の名残(エンベロープ)が回転しながら円盤へ落ち、軸に沿って開いた空洞の壁が、星の光で明るく見えます。' }
+        text: '340 au 離れて見ると、母体の雲の名残(エンベロープ)が回転しながら円盤へ落ち、軸に沿って開いた空洞の壁を星の光が明るく照らします。' }
     },
     // (the view's roll about the line of sight and the point looked at: the first page's rail's View, its rounds 18a and 18e)
     view: {
       title: '眺め', roll: '回転', rollOf: '視線を軸にした眺めの回転', rollReset: '回転を 0° に戻す', rollVal: (d) => `${d}°`,
-      aim: '注視点', aimLeft: '注視点を左へ', aimUp: '注視点を上へ', aimDown: '注視点を下へ', aimRight: '注視点を右へ'
+      aim: '注視点', aimLeft: '注視点を左へ', aimUp: '注視点を上へ', aimDown: '注視点を下へ', aimRight: '注視点を右へ', aimReset: '注視点を星に戻す'
     },
     looks: {
       model: { label: 'モデル', note: '星の光に照らされた円盤。明るさは散乱された星の光と、ガスのかすかな光です。' },
@@ -93,6 +111,12 @@ export const WORDS = {
         co: 'ガス輝線では、表層・ジェット・磁力線・背景の星は描かれません。これらのスイッチはモデルの見え方で効きます。ガス・風・エンベロープのスイッチは、輝線を出すガスを選びます。'
       }
     },
+    // (the finished picture's quality: engine.js QUALITY, kept on this device)
+    quality: {
+      title: '画質',
+      levels: { low: '低', mid: '中', high: '高', max: '最高' },
+      note: '止まった絵の解像度と重ねる枚数です(動いている間は自動で軽くなります)。保存する画像と「発表」の動画にも効き、この端末に記憶されます。'
+    },
     // the model's panel: the planets (the old page's words for them, round 8 and its planetsNote)
     model: {
       title: 'モデル', planets: '惑星', planet: (i) => `惑星 ${i}`, orbit: '軌道', mass: '質量',
@@ -107,12 +131,12 @@ export const WORDS = {
     physics: {
       tab: '物理の値',
       note: '物理の値を変えると、温度、電離、円盤風が式に従って変わります。既定は文献に合わせた値です。変えた値はリンクに入ります。',
-      groups: { star: '星', heat: '降着と温度', wind: '円盤風', planets: '惑星' },
-      names: { lum: '光度 L*', mdot: '降着率 Ṁ', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
-        lamTI: 'レバーアーム λ(熱電離の縁)', lamOut: 'レバーアーム λ(外側、30 au)', chic: '風の根元 χ_c(r₀ を単位に)', alphaGap: 'ギャップの粘性 α' },
+      groups: { star: '星', disk: '円盤', heat: '降着と温度', wind: '円盤風', planets: '惑星' },
+      names: { lum: '光度 L*', rOut: '円盤の半径 R_out', mdot: '降着率 Ṁ', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
+        lamTI: 'レバーアーム λ(熱電離の縁)', lamOut: (n) => `レバーアーム λ(外側、${n.rOut} au)`, chic: '風の根元 χ_c(r₀ を単位に)', alphaGap: 'ギャップの粘性 α' },
       def: '既定', reset: (name) => `${name}を既定に戻す`, resetAll: 'すべて既定に戻す',
       heat: (d) => `熱電離の縁 ${d.rTI} au、スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は内側との比のまま動きます。`,
-      wind: (d) => `星へ届く降着 ${d.star} M☉/年(Ṁ の ${d.fStar} %)。30 au を内へ通る流れのうち、${d.share} % を風が運び去ります。`,
+      wind: (d) => `星へ届く降着 ${d.star} M☉/年(Ṁ の ${d.fStar} %)。${d.rOut} au を内へ通る流れのうち、${d.share} % を風が運び去ります。`,
       planets: '惑星の数、軌道、質量は「惑星」のタブで変えられます。'
     },
     // the moves, the scenes and the presenter (the old page's round 11a, its words; talk.js)
@@ -194,12 +218,15 @@ export const WORDS = {
       big: (gb, max) => `メモリーに収まりません:約 ${gb} GB(${max} GB まで)`,
       stuck: '最初のコマが 30 秒たっても整いませんでした', worker: 'モデルの計算が戻ってきませんでした', noPicture: '絵を読み出せませんでした'
     },
-    cut: { title: '切り口', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域',
+    // (plain: the cut alone, no quantity on its face; shows: the quantities' row; face: the cut turned to face the eye again; seeOf,
+    // seeReset: the see-through of the face's colours, its slider and its chip back to the default)
+    cut: { title: '切り口', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', plain: '切るだけ',
+      shows: '切り口に描く量', face: '切り口をこちらへ向ける', seeOf: '切り口の色の透過(透けて奥が見える割合)', seeReset: '切り口の透過を既定に戻す',
       keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域(何が起きている所か)',
       tau1: '星の光が届く深さ(τ* = 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', HALL: 'ホール効果の層', JET: 'ジェット',
         ENV: 'エンベロープ(落下が占める所)', MAG: '磁気圏', STREAM: '星へ落ちるガス' },
-      note: '手前を切り取り、切り口を色で塗ります。切り口は視点とともに回ります。' },
+      note: '手前を切り取り、切り口を選んだ量の色で塗ります(「切るだけ」は塗りません)。切り口は円盤に固定されていて、ドラッグすると円盤ごと回ります。斜めから見る切り口は塗りません。' },
     // The probe. The panel's words (title, hint, off) and the toast's (none) are this page's. The card's are the first Disk Lab's
     // (its words.js, the probe block: rounds 12a, 13e, 14a and 15a), which the owner approved, but for these, where this page differs:
     // head, the old title, for a point on the midplane, and headAt for a point off it (this page reads the cut's face and the gas the
@@ -250,11 +277,12 @@ export const WORDS = {
     time: { title: '時間', play: '再生', pause: '一時停止', speed: '速さ',
       note: '寄るほど、見ている半径の公転周期に合わせて時計が遅くなります。', rate: (n) => `今は ×1/${n}。`,
       reduced: '動きを減らす設定のため、時計を止めています。' },
-    soon: 'この機能は作り直しの途中です。',
     about: {
       title: 'Disk Lab について',
       text: '原始惑星系円盤の物理モデル(森 昇志 ほか)を、ブラウザの中で光線を追って描いています。円盤の構造、温度、磁場と風、エンベロープは論文に基づく解析的なモデルで、見やすさのための誇張(厚み、明るさの圧縮)を含みます。'
     },
+    // (the record of updates, changelog.js: the header's button, long and on a phone short; the version line; the first Disk Lab's)
+    news: { btn: '更新履歴', short: '履歴', title: '更新履歴', ver: (v, d) => `Disk Lab v${v}(${d})`, old: '1.14.3 までの履歴(前の版の Disk Lab)' },
     units: { au: 'au' }
   },
   en: {
@@ -276,30 +304,45 @@ export const WORDS = {
       title: 'A disk of gas and dust around a young star',
       text: 'Walk through the place where planets form, as one model, from the star’s surface out to the envelope at 500 au.'
     },
+    opening: {
+      label: 'Opening: from the Earth to a newborn star',
+      skip: 'Skip',
+      replay: 'Watch the opening',
+      sun: 'The Sun', earth: 'The Earth',
+      stages: {
+        earth: { title: 'The Earth', text: 'About 12,700 km across' },
+        solar: { title: 'The Solar System', text: '1 au is the Earth’s distance from the Sun; Neptune orbits at 30 au' },
+        near: { title: 'The Sun’s neighbours', text: 'The nearest star is a little over 4 light-years away' },
+        galaxy: { title: 'The Milky Way', text: 'About 100,000 light-years across; the Sun lies some 27,000 light-years from its centre' },
+        cloud: { title: 'A cloud where stars are born', text: 'The Taurus molecular cloud, about 450 light-years away' },
+        star: { title: 'A newborn star', text: 'Its disk of gas and dust, wrapped in infalling gas. From here on, Disk Lab’s model' }
+      },
+      scale: (v, unit) => `${v.toLocaleString('en-US')} ${unit === 'ly' ? (v === 1 ? 'light-year' : 'light-years') : unit}`
+    },
     places: {
       whole: { short: 'Whole disk', title: 'The whole disk',
-        text: 'A disk of gas and dust around a young star, some 30 au in radius: the kind of disk in which planets form. Starlight warms its flared surface; the midplane stays cold. The lines threading it are magnetic field lines, and the faint glow above is a wind. It starts with a Jupiter-mass planet at 10 au and the clock stopped (the play button under Time starts it).' },
+        text: (n) => `A disk of gas and dust, about ${n.rOut} au in radius, orbits a young star. Planets form in disks like this. Starlight warms the flared surface, while the midplane stays cold. The lines threading the disk are magnetic field lines, and the faint glow above is a disk wind. At first, a Jupiter-mass planet sits at 10 au with the clock stopped (the play button under Time starts it).` },
       wind: { short: 'Field & wind', title: 'Field and wind',
-        text: 'Field lines threading the disk are wound up by its rotation and open outward. Gas speeds up along them and leaves both faces as a wind; with the field aligned with the rotation, one side blows harder. Seen nearly edge-on, the star and the inner disk are hidden behind the disk’s dense layers.' },
+        text: 'Magnetic field lines threading the disk are wound up by its rotation and open outward. Gas accelerates along them and streams off both faces as a wind. When the field aligns with the rotation, the wind blows stronger on one side. From this nearly edge-on view, the dense layers in front hide the star and inner disk.' },
       snow: { short: 'Snow line', title: 'The snow line',
-        text: (n) => `The snow line lies near ${n.snow} au: beyond it, the pebbles at the midplane are coated in ice. They pile up a little just outside it; inside, the ice sublimates and the grains are bare rock.` },
+        text: (n) => `The snow line lies near ${n.snow} au. Beyond it, pebbles at the midplane are coated in ice, with a slight pile-up just outside the boundary. Closer in, the ice sublimates into vapour, leaving bare grains of rock.` },
       planet: { short: 'Planet', title: 'The planet',
-        text: 'A Jupiter-mass planet pushes the gas aside into a gap and keeps a small disk of its own. Behind it, starlight catches the outer wall of the gap.' },
+        text: 'This Jupiter-mass planet pushes gas aside to open a gap and keeps a small disk of its own. Behind it, the gap’s outer wall is brightly lit by starlight.' },
       mm: { short: 'Millimetre', title: 'In millimetre light',
-        text: 'At millimetre wavelengths (ALMA’s) the pebbles at the midplane glow. The planet’s gap shows as a dark lane; the pebbles trapped just outside it form a bright ring.' },
+        text: 'At the millimetre wavelengths ALMA observes, pebbles at the midplane glow. The planet’s gap appears as a dark lane, while pebbles trapped just outside it form a bright ring.' },
       heat: { short: 'Heat', title: 'Heat inside the disk',
-        text: (n) => `The near half is cut away through the star and the cut face coloured by temperature. Above the white line (τ* = 1) starlight makes the dust hot; the interior below stays cool. Only inside about ${n.rTI} au does accretion make the midplane the hottest.` },
+        text: (n) => `The disk’s near half is sliced away through the star, its cross-section coloured by temperature. Above the white line (τ* = 1), starlight heats the dust, while the interior below stays cool. Only inside about ${n.rTI} au does heat from accretion make the midplane the hottest part.` },
       deadzone: { short: 'Dead zone', title: 'The dead zone',
-        text: 'The near right quarter is cut away and coloured by what happens there. In the navy dead zone the field cannot grip the gas, and nothing stirs; accretion runs in a thin layer just above it (amber), where the field lines bend, and above that the wind is launched.' },
+        text: 'Cutting away the near right quarter reveals the disk’s interior, coloured by what happens in each region. In the navy dead zone, the magnetic field cannot grip the gas, and no turbulence develops. Accretion flows through a thin amber layer just above, where the field lines bend. Above that, the wind is launched.' },
       star: { short: 'The star', title: 'Next to the star',
-        text: 'Close to the star: its magnetic field holds the disk off at 0.05 au, and gas falls onto the star along the field lines in arc-shaped curtains (pink), at about 400 km/s.' },
+        text: 'The star’s magnetic field holds the disk back at 0.05 au. From there, gas follows the field lines onto the star in arching pink curtains, falling at about 400 km/s.' },
       afar: { short: 'Afar', title: 'From afar',
-        text: 'From 340 au: the remains of the parent cloud (the envelope) fall onto the disk as they rotate, and starlight lights the walls of a cavity along the axis.' }
+        text: 'Viewed from 340 au, the remains of the parent cloud (the envelope) rotate as they fall onto the disk. Starlight illuminates the walls of a cavity along the axis.' }
     },
     view: {
       title: 'View', roll: 'Roll', rollOf: 'Roll of the view about the line of sight', rollReset: 'Roll back to 0°', rollVal: (d) => `${d}°`,
       aim: 'Point looked at', aimLeft: 'Move the point looked at left', aimUp: 'Move the point looked at up', aimDown: 'Move the point looked at down',
-      aimRight: 'Move the point looked at right'
+      aimRight: 'Move the point looked at right', aimReset: 'Point looked at back to the star'
     },
     looks: {
       model: { label: 'Model', note: 'The disk lit by its star: scattered starlight and the gas’s own faint glow.' },
@@ -339,6 +382,11 @@ export const WORDS = {
         co: 'In the gas line the lit surface, the jet, the field lines and the background stars are not drawn; these switches act in the model look. The gas, wind and envelope switches choose the gas that shines in the line.'
       }
     },
+    quality: {
+      title: 'Quality',
+      levels: { low: 'Low', mid: 'Medium', high: 'High', max: 'Max' },
+      note: 'Resolution and frames averaged once the view rests (while it moves, resolution adapts on its own). Holds for saved images and videos under Talk too, and is kept on this device.'
+    },
     model: {
       title: 'Model', planets: 'Planets', planet: (i) => `Planet ${i}`, orbit: 'Orbit', mass: 'Mass',
       orbitOf: (i) => `Planet ${i}: orbital radius`, massOf: (i) => `Planet ${i}: mass`, remove: (i) => `Remove planet ${i}`,
@@ -350,12 +398,12 @@ export const WORDS = {
     physics: {
       tab: 'Physics',
       note: 'Change a physical value and the temperature, the ionization and the wind follow by the model\u2019s equations. The defaults are the values from the papers it follows. What you change goes into links.',
-      groups: { star: 'The star', heat: 'Accretion and heat', wind: 'The wind', planets: 'Planets' },
-      names: { lum: 'Luminosity L*', mdot: 'Accretion rate Ṁ', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
-        lamTI: 'Lever arm λ (the thermal ionization edge)', lamOut: 'Lever arm λ (the outer disk, 30 au)', chic: 'Wind base χ_c (in units of r₀)', alphaGap: 'Gap viscosity α' },
+      groups: { star: 'The star', disk: 'The disk', heat: 'Accretion and heat', wind: 'The wind', planets: 'Planets' },
+      names: { lum: 'Luminosity L*', rOut: 'Disk radius R_out', mdot: 'Accretion rate Ṁ', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
+        lamTI: 'Lever arm λ (the thermal ionization edge)', lamOut: (n) => `Lever arm λ (the outer disk, ${n.rOut} au)`, chic: 'Wind base χ_c (in units of r₀)', alphaGap: 'Gap viscosity α' },
       def: 'Default', reset: (name) => `${name}: back to the default`, resetAll: 'All back to the defaults',
       heat: (d) => `Thermal ionization edge ${d.rTI} au; snow line ${d.snow} au; the midplane at 1 au ${d.t1} K. The dead zone\u2019s and the outer disk\u2019s α keep their ratios to the inner disk\u2019s.`,
-      wind: (d) => `Reaching the star: ${d.star} M☉/yr (${d.fStar} % of Ṁ). Of the flow passing 30 au on its way in, the wind carries away ${d.share} %.`,
+      wind: (d) => `Reaching the star: ${d.star} M☉/yr (${d.fStar} % of Ṁ). Of the flow passing ${d.rOut} au on its way in, the wind carries away ${d.share} %.`,
       planets: 'The planets\u2019 number, orbits and masses are under the Planets tab.'
     },
     talk: {
@@ -431,12 +479,13 @@ export const WORDS = {
       big: (gb, max) => `too large to keep in memory: about ${gb} GB, at most ${max} GB`,
       stuck: 'the first frame did not settle in 30 s', worker: 'the model\u2019s computation did not come back', noPicture: 'the picture could not be read'
     },
-    cut: { title: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions',
+    cut: { title: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', plain: 'Cut only',
+      shows: 'Quantity on the cut face', face: 'Turn the cut to face me', seeOf: 'See-through of the cut face’s colours (how much of what lies behind shows)', seeReset: 'Cut face: back to the default see-through',
       keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Regions (what happens there)',
       tau1: 'Starlight’s depth (τ* = 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence', HALL: 'Hall layer',
         JET: 'jet', ENV: 'envelope (where the infall holds)', MAG: 'magnetosphere', STREAM: 'infall onto the star' },
-      note: 'The near part is cut away and the cut face coloured. The cut turns with the view.' },
+      note: 'The near part is cut away and the cut face coloured by the quantity chosen (“Cut only” leaves it as it is). The cut is fixed in the disk: drag to turn the disk with it. A face seen at a slant is left unpainted.' },
     // (the probe: see the Japanese block above for what is this page's and what the first Disk Lab's)
     probe: { title: 'Probe', hint: 'Touch the disk in the picture to read the model there (on the cut face, if a cut is shown); touch a planet for the planet, or above or below the disk for what lies where the line of sight passes nearest the star.', off: 'Put the probe away',
       none: 'Nothing here', close: 'Close',
@@ -477,11 +526,11 @@ export const WORDS = {
     time: { title: 'Time', play: 'Play', pause: 'Pause', speed: 'Speed',
       note: 'The clock slows as you zoom in, in step with the orbital period at the radius in view.', rate: (n) => ` Now ×1/${n}.`,
       reduced: 'Reduced motion is on, so the clock is stopped.' },
-    soon: 'This part is still being rebuilt.',
     about: {
       title: 'About Disk Lab',
       text: 'A physical model of a protoplanetary disk (Mori et al.), drawn in your browser by following rays of light through it. The disk’s structure, temperature, field and wind, and the envelope are analytic models from published work, with exaggerations for the eye (the thickness, a compressed brightness).'
     },
+    news: { btn: 'What’s new', short: 'New', title: 'What’s new', ver: (v, d) => `Disk Lab v${v} (${d})`, old: 'Earlier versions, up to 1.14.3 (the first Disk Lab)' },
     units: { au: 'au' }
   }
 };

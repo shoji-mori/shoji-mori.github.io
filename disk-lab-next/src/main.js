@@ -1,14 +1,14 @@
 // Disk Lab next: the start. The state from the link and the device, the engine, the eye's control, the page around them.
 
-import { Engine, LOOKS } from './engine/engine.js';
+import { Engine, LOOKS, QUALITY } from './engine/engine.js';
 import { ViewControl } from './view.js';
 import { WORDS } from './words.js';
 import { placeById, placeView } from './places.js';
-import { defaults, fromHash, toHash, PLANETS_DEF } from './state.js';
+import { defaults, fromHash, toHash, PLANETS_DEF, samePlanets, storeSet } from './state.js';
 import { UI } from './ui.js';
 import { FACE_MAPS } from './engine/face.js';
 import { moved, weighed, placed, removed, placePlanets } from './planets.js';
-import { parClean } from './params.js';
+import { parClean, parToLink } from './params.js';
 import { colClean } from './palette.js';
 import { Talk } from './talk.js';
 import { glWhy, showStills } from './stills.js';
@@ -17,6 +17,7 @@ import { markShown, markPicture } from './share.js';
 import { letter, bigLettering } from './lettering.js';
 import { videoBusy } from './video.js';
 import { takeOldLink } from './oldscenes.js';
+import { openingWanted, startOpening } from './opening.js';
 
 const app = {
   // (a link of the first Disk Lab's, in the address's query, made this page's first: oldscenes.js)
@@ -28,8 +29,10 @@ const app = {
   // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTI are the numbers themselves)
   numbers() {
     const m = Model, approx = (v) => (v >= 10 ? String(Math.round(v)) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2));
-    return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI };
+    return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), rOut: approx(m.MODEL.R_OUT), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI, rOutR: m.MODEL.R_OUT };
   },
+  // the disk's radius over the old engine's 30 au: the places and the rail's mark framed for the disk follow it (places.js)
+  diskK() { return Model.MODEL.R_OUT / Model.R_OUT_SPEC.def; },
 
   // a planet where it is now (at the model's clock): the one in slot i, or the first that is on (the place and the rail's mark: at
   // 10 au where there is none); of the state's planets, or of a list about to be set (talk.js, the move to the planet): the model
@@ -110,7 +113,7 @@ const app = {
     this.ui.showCaption(id);
     this.placeShows(p);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const there = this.control.fly(placeView(p, this.engine.aspect, this.planetAt(), this.state.waves), reduce ? { duration: 1 } : { pace });
+    const there = this.control.fly(placeView(p, this.engine.aspect, this.planetAt(), this.state.waves, this.diskK()), reduce ? { duration: 1 } : { pace });
     this.writeHash();
     return there;
   },
@@ -125,7 +128,8 @@ const app = {
     this.engine.follow = p.view && p.view.p ? this.state.planets.findIndex((q) => q[1]) : -1;
     // (the place says whether its text speaks of the field lines: they are turned on or off on arriving, as the old page did)
     if (this.state.show.field !== !!p.field) { this.state.show.field = !!p.field; this.applyShow(); }
-    this.setCut(p.cut ? p.cut.kind : null, p.cut ? p.cut.q : 'T');
+    // (its cut faces the place's own view from the start of the flight there: the eye arrives in front of it)
+    this.setCut(p.cut ? p.cut.kind : null, p.cut ? p.cut.q : 'T', p.cut ? this.engine.eyeAz(placeView(p, this.engine.aspect, this.planetAt(), this.state.waves, this.diskK())) : null);
   },
 
   clearPlace() {
@@ -136,9 +140,19 @@ const app = {
 
   setLang(lang) {
     this.state.lang = lang;
-    localStorage.setItem('dl-next-lang', lang);
+    storeSet('dl-next-lang', lang);
     this.ui.text();
     this.writeHash();
+  },
+
+  // The finished picture's quality ('low', 'mid', 'high', 'max': engine.js QUALITY): a choice for this device (not in the link),
+  // kept in storage, applied to the engine at once, and shown in the panel (and in the video's plan, which draws at it).
+  setQuality(q) {
+    if (!QUALITY[q] || this.state.quality === q) return;
+    this.state.quality = q;
+    storeSet('dl-next-quality', q);
+    if (this.engine) this.engine.setQuality(q);
+    if (this.ui) this.ui.qualityShown();
   },
 
   setLook(k) {
@@ -164,23 +178,36 @@ const app = {
     this.writeHash();
   },
 
-  setCut(kind, q = 'T') {
+  // the cut: its kind (null: none), what its face shows ('none': the cut alone) and the azimuth it faces, degrees (none given: as
+  // it faces while it stays open, or toward the eye as it is opened: engine.js setCut)
+  setCut(kind, q = 'T', az = null) {
     // (the cut's face shows the model: a cut chosen in an observed look brings the model look back, as the old page did)
     if (kind && this.state.look !== 'model') this.setLook('model');
-    this.state.cut = { kind: kind || null, q };
-    this.engine.setCut(kind, q);
+    this.engine.setCut(kind, q, az);
+    this.state.cut = { kind: kind || null, q, az: this.engine.r.cut.az };
     this.ui.updateKey(FACE_MAPS);
     if (this.ui.open === 'cut') this.ui.fill('cut');
     this.writeHash();
   },
+  // the opacity of the colours on the cut's face (1: opaque; the default a little less, face.js FACE_OPACITY); drag: a slider on
+  // its way, the picture drawn fast meanwhile
+  setFaceOp(f, drag = false) {
+    this.state.faceOp = f;
+    this.engine.r.opt.faceA = f;
+    this.engine.changed(drag);
+    this.ui.faceShown();
+    this.writeHash();
+  },
 
   // the clock: run or stop it, its speed (the reading kept in the state for the link when it stops)
-  setClock(o) {
+  setClock(o, { rest = false } = {}) {
     const e = this.engine;
     if (o.run && this.reduce) return;   // (with reduced motion the clock stays stopped)
+    if (o.run != null && !rest) this.restClock = false;
     e.setClock(o);
     this.state.time = { t: e.clock.t, speed: e.clock.speed };
     this.ui.clockShown();
+    if (this.armRest) this.armRest();
     this.writeHash();
   },
 
@@ -229,9 +256,82 @@ const app = {
   // the link follows the view a moment after it stops moving
   writeHash(now = false) {
     clearTimeout(this.hashT);
-    if (this.engine) { this.state.time = { t: this.engine.clock.t, speed: this.engine.clock.speed }; this.state.follow = this.engine.follow >= 0; }
+    // (and the azimuth the cut faces, which turns with the eye as the clock runs: engine.js turnStep)
+    if (this.engine) { this.state.time = { t: this.engine.clock.t, speed: this.engine.clock.speed }; this.state.follow = this.engine.follow >= 0; this.state.cut.az = this.engine.r.cut.az; }
     const write = () => history.replaceState(null, '', toHash(this.state, this.engine.view));
     if (now) write(); else this.hashT = setTimeout(write, 400);
+  },
+
+  // A link entered or stepped back to after the start: every part of the state read from defaults (those the link omits go back to
+  // their defaults, the language and the quality kept unless the link names them) and applied to the engine and the page at once.
+  applyHash(hash = location.hash) {
+    const e = this.engine, q = new URLSearchParams(hash.replace(/^#/, '')), seq = q.get('seq');
+    clearTimeout(this.hashT);
+    // (a list of the first Disk Lab's is inflated as it is read: the answer may be a promise, talk.js fromLink)
+    if (seq) { Promise.resolve(this.talk.fromLink(seq)).then((ok) => { if (ok) this.ui.toggle('talk'); }); this.writeHash(true); return; }
+    if (this.opening) this.opening.stop();
+    this.talk.stop();
+    const st = fromHash({ ...defaults(), lang: this.state.lang, quality: this.state.quality }, hash);
+    const p = placeById(st.place);
+    st.place = p ? p.id : null;
+    if (p && p.look && !q.has('look')) st.look = p.look;
+    if (!LOOKS[st.look]) st.look = 'model';
+    if (p && !st.view && !q.has('planets')) st.planets = placePlanets(p, st.planets) || st.planets;
+    if (p && !st.view) st.show.field = !!p.field && st.show.field;
+    if (st.look !== 'model') st.cut = { kind: null, q: st.cut ? st.cut.q : 'T', az: null };
+    else if (p && p.cut && !st.view && !q.has('cut')) st.cut = { kind: p.cut.kind, q: p.cut.q, az: null };
+    if (this.ui.tour) this.ui.endTour(false);
+    this.planetsWere = null;
+    const langChanged = st.lang !== this.state.lang;
+    if (langChanged) { this.state.lang = st.lang; storeSet('dl-next-lang', st.lang); }
+    const modelChanged = !samePlanets(st.planets, this.state.planets)
+      || parToLink(st.par) !== parToLink(this.state.par)
+      || !!st.asym !== !!this.state.asym;
+    this.state.planets = st.planets;
+    this.state.par = st.par;
+    this.state.asym = !!st.asym;
+    if (modelChanged) e.setModel({ planets: st.planets, par: st.par, asym: st.asym ? 1 : 0 });
+    this.restClock = false;
+    e.setClock({ t: st.time.t, speed: st.time.speed, run: false });
+    this.state.time = { t: e.clock.t, speed: e.clock.speed };
+    if (this.armRest) this.armRest();
+    if (!!st.waves !== !!this.state.waves) e.setWaves(st.waves, true);
+    this.state.waves = !!st.waves;
+    this.state.place = st.place;
+    this.state.look = st.look;
+    this.state.co = st.co;
+    this.state.faceOp = st.faceOp;
+    this.state.op = st.op;
+    this.state.col = st.col;
+    this.state.wb = st.wb;
+    this.state.nstars = st.nstars;
+    this.state.show = st.show;
+    e.r.opt.faceA = st.faceOp;
+    e.setCo(st.co);
+    this.applyTune();
+    this.applyShow();
+    e.setLook(st.look, { instant: this.reduce });
+    const diskK = (st.par.rOut ?? Model.R_OUT_SPEC.def) / Model.R_OUT_SPEC.def;
+    const view = st.view || placeView(p || placeById('whole'), e.aspect, this.planetAt(-1, st.planets), st.waves, diskK);
+    this.state.follow = st.view ? st.follow : !!(p && p.view.p);
+    e.follow = this.state.follow ? st.planets.findIndex((x) => x[1]) : -1;
+    e.setView(view);
+    const cutAz = st.cut.kind ? (st.cut.az ?? e.eyeAz(view)) : null;
+    e.setCut(st.cut.kind, st.cut.q, cutAz);
+    this.state.cut = { kind: st.cut.kind || null, q: st.cut.q, az: e.r.cut.az };
+    if (p) this.ui.showCaption(p.id, false);
+    else this.ui.hideCaption();
+    if (langChanged) this.ui.text();
+    else {
+      this.ui.placeTitle();
+      this.ui.updateKey(FACE_MAPS);
+      if (this.ui.open) this.ui.fill(this.ui.open);
+    }
+    this.ui.modelShown();
+    this.ui.faceShown();
+    this.ui.clockShown();
+    this.ui.updateLabels(true);
+    this.ui.updateRail();
   },
 
   // the picture at its finished quality, as a PNG, with its own lettering (the names, the key, a scale bar: lettering.js; larger, for
@@ -261,10 +361,23 @@ const app = {
   }
 };
 
+// The way back to the site (the header's mark and name), as the first Disk Lab's (its app.js, "the way home"): when the page before
+// this one in the tab is the site's home page, the link goes back to it rather than loading it anew, so that the home page comes back
+// as it was left; elsewhere, or with a key held (a new tab), an ordinary link. (This page only replaces its address, main.js writeHash.)
+function siteLink() {
+  document.getElementById('siteLink').addEventListener('click', (ev) => {
+    const nav = window.navigation;
+    if (!nav || !nav.currentEntry || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const prev = nav.entries()[nav.currentEntry.index - 1], u = prev && prev.url ? new URL(prev.url) : null;
+    if (u && u.origin === location.origin && u.pathname === '/') { ev.preventDefault(); nav.back(); }
+  });
+}
+
 async function start() {
   const root = document.getElementById('app');
   const canvas = document.getElementById('stage');
   document.getElementById('mark').hidden = !markShown();
+  siteLink();
   // the link's look, or its place's when it names none (one not drawn yet: the model), the first the engine bakes (with the gas
   // line's components as the link shows them); an observed look has no cut
   const p = placeById(app.state.place);
@@ -276,12 +389,15 @@ async function start() {
   // (where the browser cannot draw the live model, or with ?still=1, the stills: stills.js)
   const why = new URLSearchParams(location.search).get('still') === '1' ? 'forced' : glWhy();
   if (why) { showStills(app, why); window.__app = app; return; }
+  // (on a plain first visit, the opening, which plays while the engine starts under it: opening.js)
+  if (openingWanted()) app.opening = startOpening(app);
   try {
     app.engine = new Engine(canvas, { quality: app.state.quality, lines: document.getElementById('lines') });
     // (and the link's display settings, so that the first picture is drawn with them: engine.js init)
     await app.engine.init({ look: app.state.look, comp: { gas: !!s.gas, wind: !!s.wind, env: !!s.env }, model: { planets: app.state.planets, par: app.state.par, asym: app.state.asym ? 1 : 0 }, tune: app.tuneNow() });
   } catch (err) {
     console.error(err);
+    if (app.opening) app.opening.stop();
     showStills(app, 'failed', String(err && err.message || err).slice(0, 160));
     window.__app = app;
     return;
@@ -289,7 +405,8 @@ async function start() {
   const e = app.engine;
   app.reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   e.setCo(app.state.co);
-  if (app.state.look !== 'model') app.state.cut = { kind: null, q: app.state.cut ? app.state.cut.q : 'T' };
+  if (app.state.look !== 'model') app.state.cut = { kind: null, q: app.state.cut ? app.state.cut.q : 'T', az: null };
+  e.r.opt.faceA = app.state.faceOp;
   e.setClock({ t: app.state.time.t, speed: app.state.time.speed, run: false });
   if (app.state.waves) e.setWaves(true, true);
   app.control = new ViewControl(canvas, e, {
@@ -304,19 +421,79 @@ async function start() {
   if (p && !app.state.view) app.state.show.field = !!p.field && app.state.show.field;
   app.applyShow();
   if (app.state.view) e.setView(app.state.view);
-  else e.setView(placeView(p || placeById('whole'), e.aspect, app.planetAt(), app.state.waves));
+  else e.setView(placeView(p || placeById('whole'), e.aspect, app.planetAt(), app.state.waves, app.diskK()));
   e.follow = (app.state.view ? app.state.follow : !!(p && p.view.p)) ? app.state.planets.findIndex((q) => q[1]) : -1;
   if (p) app.ui.showCaption(p.id);
-  if (app.state.cut && app.state.cut.kind) app.setCut(app.state.cut.kind, app.state.cut.q);
+  // (the cut faces as the link says, or the eye of the first view: the link's, or the place's)
+  if (app.state.cut && app.state.cut.kind) app.setCut(app.state.cut.kind, app.state.cut.q, app.state.cut.az);
   else if (p && p.cut && !app.state.view) app.setCut(p.cut.kind, p.cut.q);
   app.ui.placeTitle();
-  app.ui.maybeIntro();
+  // (the first visit's introduction; or, while the opening plays, the engine given to it, which flies here at its end and then shows
+  // the introduction)
+  if (app.opening) app.opening.engineIn(); else app.ui.maybeIntro();
   e.on((kind) => {
     if (kind === 'model') app.ui.modelShown(true);
     else if (kind === 'lost' || kind === 'restored' || kind === 'failed') app.ui.lostShown(kind);
     else app.ui.onFrame(kind === 'still');
   });
   window.addEventListener('resize', () => { e.fit(); app.ui.layoutRail(); });
+  // (a window moved to a screen of another pixel density: resize may not fire when the CSS box stays the same)
+  let dprMql = null;
+  const onDpr = () => {
+    watchDpr();
+    e.fit();
+    app.ui.layoutRail();
+    if (app.opening && app.opening.player) app.opening.player.size();
+  };
+  const watchDpr = () => {
+    if (dprMql) dprMql.removeEventListener('change', onDpr);
+    dprMql = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprMql.addEventListener('change', onDpr);
+  };
+  watchDpr();
+  // Hidden tab and idle rest (notes/gpu-lessons.md): no drawing or timing while hidden; after 60 s without input (30 s on a phone,
+  // 15 s while unfocused) a running clock stops so the still picture finishes and the GPU rests at 0 fps, resuming on real input
+  // (never sensor events; suspended during a tour, talk, opening or video export).
+  let lastInput = performance.now(), restT = 0, lastX = -1, lastY = -1;
+  const restWait = () => (document.hidden || !document.hasFocus() ? 15000 : (e.coarse || window.innerWidth <= 640 ? 30000 : 60000));
+  const restExempt = () => !!(app.talk.playing || app.talk.presenting || app.ui.tour || videoBusy() || app.opening);
+  const armRest = app.armRest = () => {
+    clearTimeout(restT);
+    restT = 0;
+    if (!e.clock.run) return;
+    if (restExempt()) { restT = setTimeout(armRest, 5000); return; }
+    const left = restWait() - (performance.now() - lastInput);
+    if (left <= 0) {
+      app.restClock = true;
+      app.setClock({ run: false }, { rest: true });
+      return;
+    }
+    restT = setTimeout(armRest, left + 20);
+  };
+  const onInput = (ev) => {
+    if (ev.type === 'pointermove') {
+      if (ev.clientX === lastX && ev.clientY === lastY) return;
+      lastX = ev.clientX; lastY = ev.clientY;
+    }
+    lastInput = performance.now();
+    if (app.restClock) {
+      const space = ev.type === 'keydown' && ev.key === ' ' && !(ev.target && ev.target.closest && ev.target.closest('input, textarea, select, dialog, button, a, summary'));
+      const playBtn = ev.target && ev.target.closest && ev.target.closest('.timeRow .play');
+      app.restClock = false;
+      if (!space && !playBtn && !videoBusy() && !app.opening && !e.clock.run) app.setClock({ run: true });
+    } else if (e.clock.run) armRest();
+  };
+  for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) {
+    window.addEventListener(ev, onInput, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => {
+    e.setHidden(document.hidden);
+    if (!document.hidden) lastInput = performance.now();
+    armRest();
+  });
+  window.addEventListener('blur', armRest);
+  window.addEventListener('focus', () => { lastInput = performance.now(); armRest(); });
+  e.setHidden(document.hidden);
   // (the presenter's keys first, before the page's own: its arrows step the scenes, not the view)
   // (while a video is made the page's keys do nothing: its cover's Cancel alone is at hand, video.js)
   window.addEventListener('keydown', (ev) => { if (videoBusy() || app.talk.key(ev)) ev.stopImmediatePropagation(); }, { capture: true });
@@ -341,11 +518,7 @@ async function start() {
   });
   window.addEventListener('hashchange', () => {
     if (videoBusy()) return;   // (a video holds the page; it puts the address back as it was when it ends)
-    const seq = new URLSearchParams(location.hash.replace(/^#/, '')).get('seq');
-    // (a list of the first Disk Lab's is inflated as it is read: the answer may be a promise, talk.js fromLink)
-    if (seq) { Promise.resolve(app.talk.fromLink(seq)).then((ok) => { if (ok) app.ui.toggle('talk'); }); app.writeHash(true); return; }
-    const st = fromHash({ ...app.state, show: { ...app.state.show } });
-    if (st.view) { e.follow = st.follow ? app.state.planets.findIndex((q) => q[1]) : -1; e.setView(st.view); }
+    app.applyHash(location.hash);
   });
   // (a link with scenes: they are opened, the list there before kept to be brought back, and the talk's panel shown)
   const seq = new URLSearchParams(location.hash.replace(/^#/, '')).get('seq');

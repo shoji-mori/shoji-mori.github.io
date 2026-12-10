@@ -7,6 +7,7 @@
 //   { type: 'bake', id, comp }    the look's tables from the last fields: { tables, uniforms, ... } (looks/); with apart, the parts
 //                                 kept apart in them (looks/model.js, continuum.js: for the parts seen through and their colours)
 //   { type: 'face' }              the cut's face of the last fields (face.js)
+//   { type: 'proto' }             the opening's 128 x 128 envelope-and-wind table from the last fields (looks/model.js bakeProtoEnv)
 // Each answer carries ms, the time it took. Where no worker can be made, or it does not start (a browser without module workers:
 // its first import fails), Work handles the requests in the page, still in turn and each in a task of its own.
 
@@ -14,6 +15,7 @@ import { makeGrid } from './grid.js';
 import { buildFields } from './fields.js';
 import { buildFace } from './face.js';
 import { LOOKS } from './looks/index.js';
+import { bakeProtoEnv } from './looks/model.js';
 import * as Model from '../model/disk.js';
 
 let grid = null, F = null;
@@ -34,6 +36,7 @@ export function handle(m) {
   let reply;
   if (m.type === 'fields') reply = { rho: F.rho.slice(), tauR: F.tauR.slice() };
   else if (m.type === 'face') reply = buildFace(F, Model);
+  else if (m.type === 'proto') reply = bakeProtoEnv(F);
   else if (m.type === 'bake') { const L = LOOKS[m.id]; reply = L.bake(F, L.params, m.comp, !!m.apart); }
   else throw new Error('unknown request ' + m.type);
   return { reply: { ...reply, ms: performance.now() - t0 }, transfer: buffersOf(reply) };

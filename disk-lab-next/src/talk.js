@@ -37,7 +37,7 @@ const unb64 = (t) => new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/
 const samePlanets = (a, b) => a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1] && p[2] === b[i][2]);
 // a scene's link: the link's form without the language, the place and the display settings (the old page's scenes left the
 // settings as the presenter has them)
-const linkOf = (st, view) => toHash(st, view).replace(/^#/, '').split('&').filter((x) => !/^(lang|place|op|col|wb|stars)=/.test(x)).join('&');
+const linkOf = (st, view) => toHash(st, view).replace(/^#/, '').split('&').filter((x) => !/^(lang|place|op|col|wb|stars|faceop)=/.test(x)).join('&');
 // the first Disk Lab's list (its file, its link or its list on this device, parsed: oldscenes.js) as a list of ours and its pace,
 // or null
 const fromOld = (o) => { const L = oldList(o); return L ? { list: L.scenes.map((x) => ({ name: x.name, h: linkOf(x.st, x.view) })), o: { pace: L.pace } } : null; };
@@ -176,6 +176,7 @@ export class Talk {
   // not a palette", and a scene played leaves them as the presenter has them: before() below does not set them)
   hashNow() {
     this.app.state.follow = this.app.engine.follow >= 0;
+    this.app.state.cut.az = this.app.engine.r.cut.az;   // (the azimuth the cut faces now: main.js writeHash)
     return linkOf(this.app.state, this.app.engine.view);
   }
   add() {
@@ -295,7 +296,9 @@ export class Talk {
     const looks = () => {
       if (st.look !== app.state.look) app.setLook(st.look);
       if (st.look === 'co') app.setCo(st.co);
-      if ((st.cut.kind || null) !== (app.state.cut.kind || null) || st.cut.q !== app.state.cut.q) app.setCut(st.cut.kind, st.cut.q);
+      // (the cut faces as the scene has it: its own azimuth, or its view's eye's)
+      const az = st.cut.kind ? st.cut.az ?? (st.view ? app.engine.eyeAz(st.view) : null) : null;
+      if ((st.cut.kind || null) !== (app.state.cut.kind || null) || st.cut.q !== app.state.cut.q || (az != null && az !== app.engine.r.cut.az)) app.setCut(st.cut.kind, st.cut.q, az);
     };
     if (!late) looks();
     app.setClock({ t: st.time.t, speed: st.time.speed, run: false });
@@ -358,12 +361,13 @@ export class Talk {
     }
     this.changed();
   }
-  // the key's and the scale's size for the room while presenting (style.css: their zoom), by the stage's shorter side as the picture's
+  // the key's and the scale's size for the room while presenting (style.css: their scale), by the stage's shorter side as the picture's
   // lettering for a talk (lettering.js bigLettering: 1 up to 520 px, 2.1 on a 1080p screen); none otherwise
   talkK() {
     const root = document.getElementById('app');
     if (this.presenting) root.style.setProperty('--talk-k', String(+bigLettering(innerWidth, innerHeight).toFixed(3)));
     else root.style.removeProperty('--talk-k');
+    if (this.app.ui) { this.app.ui.layoutRail(); this.app.ui.updateRail(); }
   }
   fullscreen(on) {
     const de = document.documentElement, full = document.fullscreenElement || document.webkitFullscreenElement;

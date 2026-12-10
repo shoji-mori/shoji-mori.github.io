@@ -52,7 +52,10 @@ export const MODEL_LOOK = {
   kPeb: 1200 / SIG1,    // cm^2 g^-1 of pebbles (K_D: opaque out to the edge of the disk)
   wind: 450,        // G_WIND: the wind's light per unit of its soft extinction and of the starlight reaching it
   windSoft: 1.5,    // ... falling with distance as 1 / (1 + (r / 15 au)^windSoft) (WIND_SOFT)
-  env: [120, 8 / 30, 1, 110],   // ENV_M: the envelope's lit light, its dimming by its own column (per r_c), its own glow, its fall (au)
+  env: [120, 8, 1, 110],        // ENV_M: the envelope's lit light, its dimming by its own column (8 / r_c per au of it, r_c the
+                                // disk's radius: model/disk.js), its own glow, its fall (au)
+  envGain: 0.5,                 // the envelope's light, lit and its own, as drawn over ENV_M's: the owner, "too bright" (from afar the
+                                // envelope, uniformly lit, filled the picture; at a half its cavity's lit walls still read, a visual review)
   ext: [0.90, 0.97, 1.08],      // EXT: the small grains' extinction by colour (the march's)
   colors: { gas: '#ffffff', wind: '#a8c6fe', env: '#ad89d6', jet: '#ffe4a8' },
   lit: [1.0, 0.935, 0.86],      // the scattered light's colour (the gas's, half way to the 4300 K star's)
@@ -98,7 +101,7 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
   };
   const esCol = new Float64Array(NR);
   for (let i = 0; i < NR; i++) esCol[i] = Es(r[i]);
-  const [eLit, eDim, eSelf, eFall] = look.env;
+  const [eLit0, eDimC, eSelf0, eFall] = look.env, eK = look.envGain ?? 1, eLit = eLit0 * eK, eSelf = eSelf0 * eK, eDim = eDimC / M.ENV.RC;
   // (apart: the pebbles' two lights are held at the levels of their own colours' ends, pebK, which the march takes back out of the
   // colours it draws them in. Held per unit colour they were some 300 times the plain table's, and the three channels share one law
   // (tables.js): the gas's glow beside them fell to the half floats' last steps inside 1 au, 2 of them for a column at 0.1 au
@@ -147,4 +150,37 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
     apart,
     ...(low ? { sides: 2 } : {})
   };
+}
+
+const gridAt = (g, T, lnr, lam) => {
+  const x = (lnr - g.L0) / (g.L1 - g.L0) * (g.NR - 1), i = Math.min(Math.max(Math.floor(x), 0), g.NR - 2), fx = x - i;
+  const y = g.v(lnr, lam) * (g.NV - 1), j = Math.min(Math.floor(y), g.NV - 2), fy = y - j;
+  const NR = g.NR, k = j * NR + i;
+  return (T[k] * (1 - fx) + T[k + 1] * fx) * (1 - fy) + (T[k + NR] * (1 - fx) + T[k + NR + 1] * fx) * fy;
+};
+
+// The opening's newborn-star pass (opening/shaders.js PROTO_FS): the live model's envelope and wind on a 128 x 128 table over
+// (ln r, signed sqrt|mu|), r from 1.5 to 560 au, in 1000x per-au units so half floats hold every level cleanly.
+export function bakeProtoEnv(F, look = MODEL_LOOK) {
+  const g = F.grid, W = 128, H = 128, L0 = Math.log(1.5), LS = Math.log(560 / 1.5), data = new Float32Array(W * H * 4);
+  const eLit = look.env[0] * (look.envGain ?? 1), eFall = look.env[3], eDim = look.env[1] / M.ENV.RC;
+  const kSoft = look.kSoft * AU, wGain = look.wind, wSoft = look.windSoft;
+  for (let j = 0; j < H; j++) {
+    const s = (j / (H - 1)) * 2 - 1, mu = s * Math.abs(s), amu = Math.abs(mu), lam = Math.asin(Math.min(amu, 1));
+    const S = mu < 0 && F.low ? F.low : F;
+    const zr = amu / Math.sqrt(Math.max(1 - amu * amu, 1e-6)), cone = ss(0.13, 0.2, zr);
+    for (let i = 0; i < W; i++) {
+      const lnr = L0 + (i / (W - 1)) * LS, r = Math.exp(lnr), k4 = (j * W + i) * 4;
+      const env = gridAt(g, S.env, lnr, lam), envN = gridAt(g, S.envN, lnr, lam);
+      const wind = gridAt(g, S.wind, lnr, lam), rise = gridAt(g, S.windRise, lnr, lam), tau = gridAt(g, S.tau, lnr, lam);
+      const kE = kSoft * env, kW = kSoft * wind;
+      const cEnv = kE > 0 ? eLit * cone * Math.exp(-eDim * envN) / (1 + (r / eFall) * (r / eFall)) * kE : 0;
+      const cWind = kW > 0 ? wGain * kW / (1 + Math.pow(r / 15, wSoft)) * Math.exp(-tau) * rise : 0;
+      data[k4] = Math.min(60000, Math.max(0, 1000 * cEnv));
+      data[k4 + 1] = Math.min(60000, Math.max(0, 1000 * kE));
+      data[k4 + 2] = Math.min(60000, Math.max(0, 1000 * cWind));
+      data[k4 + 3] = Math.min(60000, Math.max(0, 1000 * kW));
+    }
+  }
+  return { data, w: W, h: H };
 }

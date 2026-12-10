@@ -1,5 +1,9 @@
 // The page's state, and its form in a link: #v=az,el,d[,tx,ty,tz]&look=model&hide=wind,jet&place=whole&t=120&speed=3&lang=ja
 // (co=chan:2, the gas line's map and the channel's velocity, km/s, in its look: co=m1, co=m0)
+// (cut=half:T, the cut, half or quarter, and what its face shows: T, rho, layers, or none for the cut alone, the model as it is cut;
+// cut=quarter:layers:-65, with the azimuth the cut faces, degrees, where the disk has been turned with its cut: left out while
+// the cut faces the view's eye, as it does when it is opened; faceop=0.6, the opacity of the face's colours, where it is not the
+// default's, FACE_OPACITY)
 // (t: the model's clock, s; it starts stopped, whatever the link: the owner's choice)
 // (planets=3:1,10:0.3: each planet's orbit, au, and mass, Jupiter masses, '-' a slot left free (planets.js); planets=none; left
 // out for the first one, Jupiter at 10 au)
@@ -13,25 +17,32 @@
 
 export const SHOW_KEYS = ['gas', 'skin', 'wind', 'jet', 'env', 'field', 'labels', 'stars', 'rail'];
 export const SPEEDS = [0.3, 1, 3, 10];   // the clock's speeds (the old page's)
+export const QUALITIES = ['low', 'mid', 'high', 'max'];   // the finished picture's quality levels (engine.js QUALITY)
 
 import { parFromLink, parToLink } from './params.js';
 import { opDef, opFromLink, opToLink, colFromLink, colToLink, wbFrom, stFrom, factorToLink } from './palette.js';
+import { eyeAzOf } from './engine/camera.js';
+import { FACE_OPACITY } from './engine/face.js';
 
 const round = (x, k) => Math.round(x * k) / k;
 export const PLANETS_DEF = [[10, 1, 1]];   // [a (au), on, m (M_J)]: the owner's choice, a Jupiter at 10 au
 // the orbits and the masses the panel sets (planets.js) and the model takes (model/disk.js planetsFrom: its PLANETS.RANGE and MASS)
 export const PL_A = [0.05, 20], PL_M = [10 / 317.83, 3];
 export const samePlanets = (a, b) => a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1] && p[2] === b[i][2]);
+export const storeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+export const storeSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch { return false; } };
 
 export function defaults() {
-  const ja = (navigator.language || '').toLowerCase().startsWith('ja');
+  const ja = (typeof navigator !== 'undefined' && navigator.language || '').toLowerCase().startsWith('ja');
+  const lg = storeGet('dl-next-lang'), q = storeGet('dl-next-quality');
   return {
-    lang: localStorage.getItem('dl-next-lang') || (ja ? 'ja' : 'en'),
+    lang: ['ja', 'en'].includes(lg) ? lg : (ja ? 'ja' : 'en'),
     place: 'whole',
     view: null,
     look: 'model',
     co: { mode: 'chan', v: 2 },   // the gas line's map and channel (the old page's coMode, coV: 2 km/s)
-    cut: { kind: null, q: 'T' },
+    cut: { kind: null, q: 'T', az: null },   // (az: the azimuth the cut faces, degrees; null: the view's eye's, as it is opened)
+    faceOp: FACE_OPACITY,   // the opacity of the colours on the cut's face (1: opaque)
     show: Object.fromEntries(SHOW_KEYS.map((k) => [k, true])),
     time: { t: 0, speed: 1 },
     planets: PLANETS_DEF.map((p) => [...p]),
@@ -42,7 +53,7 @@ export function defaults() {
     // the display settings (palette.js): the share seen of each part, the model look's colours chosen (none: every default), the
     // wind's brightness and the number of the stars behind, times the defaults'
     op: opDef(), col: {}, wb: 1, nstars: 1,
-    quality: localStorage.getItem('dl-next-quality') || 'high'
+    quality: QUALITIES.includes(q) ? q : 'high'
   };
 }
 
@@ -62,7 +73,11 @@ export function fromHash(st, hash = location.hash) {
     const [m, v] = q.get('co').split(':'), vn = Number(v);
     st.co = { mode: ['chan', 'm1', 'm0'].includes(m) ? m : 'chan', v: v != null && Number.isFinite(vn) ? Math.max(-12, Math.min(12, round(vn, 100))) : st.co.v };
   }
-  if (q.has('cut')) { const [kind, qq] = q.get('cut').split(':'); if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers'].includes(qq) ? qq : 'T' }; }
+  if (q.has('cut')) {
+    const [kind, qq, az] = q.get('cut').split(':'), a = Number(az);
+    if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers', 'none'].includes(qq) ? qq : 'T', az: az != null && az.trim() !== '' && Number.isFinite(a) ? a : null };
+  }
+  if (q.has('faceop')) { const f = Number(q.get('faceop')); if (q.get('faceop').trim() !== '' && Number.isFinite(f)) st.faceOp = Math.min(1, Math.max(0, f)); }
   if (q.has('lang') && ['ja', 'en'].includes(q.get('lang'))) st.lang = q.get('lang');
   if (q.has('hide')) for (const k of q.get('hide').split(',')) if (k in st.show) st.show[k] = false;
   if (q.has('planets')) {
@@ -98,7 +113,12 @@ export function toHash(st, view) {
   if (st.place) parts.push(`place=${st.place}`);
   if (st.look !== 'model') parts.push(`look=${st.look}`);
   if (st.look === 'co') parts.push(`co=${st.co.mode}${st.co.mode === 'chan' ? ':' + round(st.co.v, 100) : ''}`);
-  if (st.cut && st.cut.kind) parts.push(`cut=${st.cut.kind}:${st.cut.q}`);
+  if (st.cut && st.cut.kind) {
+    // (the azimuth the cut faces, where it is not the eye's by more than the link's own rounding)
+    const da = st.cut.az == null ? 0 : st.cut.az - eyeAzOf(view), turnedOff = Math.abs(da - 360 * Math.round(da / 360)) > 0.005;
+    parts.push(`cut=${st.cut.kind}:${st.cut.q}${turnedOff ? ':' + round(st.cut.az - 360 * Math.round(st.cut.az / 360), 100) : ''}`);
+  }
+  if (st.faceOp != null && st.faceOp !== FACE_OPACITY) parts.push(`faceop=${round(st.faceOp, 100)}`);
   const hidden = Object.entries(st.show).filter(([, on]) => !on).map(([k]) => k);
   if (hidden.length) parts.push(`hide=${hidden.join(',')}`);
   if (st.planets && !samePlanets(st.planets, PLANETS_DEF)) parts.push(`planets=${st.planets.length ? st.planets.map((p) => (p[1] ? `${+p[0].toPrecision(4)}:${+p[2].toPrecision(3)}` : '-')).join(',') : 'none'}`);

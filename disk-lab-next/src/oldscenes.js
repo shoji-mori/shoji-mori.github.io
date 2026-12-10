@@ -22,7 +22,7 @@
 import { defaults, toHash, SPEEDS } from './state.js';
 import { placeById } from './places.js';
 
-const LOOKS = ['model', 'optical', 'mir', 'mm', 'co'], CO_MODES = ['chan', 'm1', 'm0'], SQS = ['T', 'rho', 'layers'];
+const LOOKS = ['model', 'optical', 'mir', 'mm', 'co'], CO_MODES = ['chan', 'm1', 'm0'], SQS = ['T', 'rho', 'layers', 'none'];
 const PACES = ['slow', 'normal', 'fast'];
 const MAX = 60;   // (the old SEQ_MAX)
 const num = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
@@ -64,7 +64,9 @@ function setOld(st, k) {
   if (bit(s.waves) !== undefined) st.waves = bit(s.waves) === 1;
   if (bit(s.asym) !== undefined && 'asym' in st) st.asym = bit(s.asym) === 1;   // (where this page has the one-sided wind)
   const slice = num(s.slice);
-  if (st.look === 'model' && (slice === 1 || slice === 2)) st.cut = { kind: slice === 2 ? 'quarter' : 'half', q: SQS.includes(s.sq) ? s.sq : 'T' };
+  // (its cut faced the eye wherever the eye stood: no azimuth of its own, so this page's faces the scene's view. Its quantity 'none',
+  // the cut as it is, which its round 6 took away and read as the density from then on, is this page's cut alone again)
+  if (st.look === 'model' && (slice === 1 || slice === 2)) st.cut = { kind: slice === 2 ? 'quarter' : 'half', q: SQS.includes(s.sq) ? s.sq : 'T', az: null };
   if (Array.isArray(s.planets)) {
     // ([orbit au, shown 0 or 1, mass M_J], as here; slots left free at the end dropped, as the link drops them, state.js fromHash)
     st.planets = s.planets.filter(Array.isArray).slice(0, 4).map((x) => {

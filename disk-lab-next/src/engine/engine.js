@@ -6,9 +6,9 @@
 import { makeGrid } from './grid.js';
 import { MODEL_LOOK } from './looks/model.js';
 import { LOOKS } from './looks/index.js';
-import { Renderer } from './renderer.js';
-import { faceAlpha } from './face.js';
-import { cameraOf, FOV, turned } from './camera.js';
+import { Renderer, CUT_QS } from './renderer.js';
+import { faceAlpha, FACE_OPACITY } from './face.js';
+import { cameraOf, FOV, turned, eyeAzOf } from './camera.js';
 import * as Model from '../model/disk.js';
 import { FieldLines } from './lines.js';
 import { Work } from './work.js';
@@ -33,6 +33,10 @@ const apartFor = (id, see, cols) => {
 
 export const DIP_MS = 600;
 const SPIN = 0.004;   // the eye's slow turn with the clock, rad a second of it (the old engine's opt.spin: turnStep)
+// The clock's seconds a second of the wall clock at the speed x1 where the view frames the whole disk (clockK 1): 1.2, the owner's
+// choice of 2026-12-08 ("time could run about 1.2 times faster"), so that a year at 1 au, 12 s of the clock, passes in 10 s. The
+// clock's reading keeps its meaning (the model's time; links' t=); the slow spin, by the clock, turns as much faster.
+const CLOCK_RATE = 1.2;
 const WAVES_MS = 900;   // the planets' waves' emphasis eased in or out over this time (setWaves)   // a change of look: the picture dips to 8 % and back over this time, the new look taking over at the darkest
 
 // A still frame is sent to the GPU in bands of rows, each about this dear at most by the cost of its rows measured before (the GPU
@@ -59,7 +63,7 @@ export class Engine {
   constructor(canvas, { quality = 'high', preserve = false, lines = null } = {}) {
     this.canvas = canvas;
     this.linesCanvas = lines;   // (the field lines' canvas over the picture; none: they are not drawn)
-    this.quality = quality;
+    this.quality = QUALITY[quality] ? quality : 'high';
     this.preserve = preserve;
     this.view = { az: 0.61, el: 38.63, d: 53.8, tx: 0, ty: 0, tz: 0, roll: 0 };
     this.listeners = new Set();
@@ -67,6 +71,10 @@ export class Engine {
     this.lastChange = 0;
     this.moveScale = 0.5;       // the share of the canvas's pixels (per side) marched while moving; adapts
     this.raf = 0;
+    this.hidden = false;
+    this.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.clockTimer = 0;
+    this.lastClock = 0;
     this.size = { w: 0, h: 0, css: { w: 0, h: 0 }, dpr: 1 };
     this.stats = { frames: 0, ms: 0 };
     // the automatic exposure: ln of the exposure now and of its goal; bias multiplies the goal (a look's or the visitor's)
@@ -138,7 +146,9 @@ export class Engine {
       ev.preventDefault();   // (so that the browser gives it back)
       this.lost = true;
       if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
-      this.fences = []; this.pending = [];   // (the GPU's syncs and queries were of the lost context)
+      if (this.clockTimer) { clearTimeout(this.clockTimer); this.clockTimer = 0; }
+      this.fences = []; this.pending = []; this.q = null;   // (the GPU's syncs and queries were of the lost context)
+      if (this.r) this.r.meterQ = null;
       this.stats.lost = (this.stats.lost || 0) + 1;
       this.emit('lost');
     });
@@ -152,10 +162,11 @@ export class Engine {
   remake() {
     const old = this.r, r = new Renderer(this.canvas, this.grid, { preserve: this.preserve });
     r.opt = old.opt;
-    r.cut.kind = old.cut.kind; r.cut.q = old.cut.q;
+    Object.assign(r.cut, old.cut);
     r.setLook(this.baked[this.lookId]);
     r.setStarlight(this.F);
     if (this.face) r.setFace(this.face);
+    if (this.size.w > 0 && this.size.h > 0) r.resize(this.size.w, this.size.h, this.stillScale());
     this.r = r;
     this.timer = r.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.linesKey = '';
@@ -265,12 +276,20 @@ export class Engine {
   get aspect() { return this.size.w / Math.max(this.size.h, 1); }
   camera(view = this.view) { return cameraOf(view, this.aspect); }
 
-  // the cut: kind null, 'half' or 'quarter'; q 'T' or 'rho'
-  setCut(kind, q = this.r.cut.q) {
-    this.r.cut.kind = kind || null;
-    this.r.cut.q = q;
+  // The cut: kind null, 'half' or 'quarter'; q, what its face shows: 'T', 'rho', 'layers', or 'none' for the cut alone; az, the
+  // azimuth it faces in the disk's frame (degrees; renderer.js cutPlanes): the one given (a place's, a link's, a scene's), else the
+  // one it has while a cut stays open (another kind or quantity of the same cut), else the eye's, as a cut is opened. From then on a
+  // drag about the axis turns the disk with its cut (the owner: "in the cut's mode too, let the disk, the part cut, be turned").
+  setCut(kind, q = this.r.cut.q, az = null) {
+    const c = this.r.cut;
+    if (az != null && Number.isFinite(az)) c.az = az;
+    else if (kind && !c.kind) c.az = this.eyeAz();
+    c.kind = kind || null;
+    c.q = q;
     this.changed();
   }
+  // the azimuth of the eye about the disk's axis, degrees: now, or of a view (camera.js)
+  eyeAz(view = this.view) { return eyeAzOf(view); }
 
   setView(v) {
     Object.assign(this.view, v);
@@ -443,6 +462,9 @@ export class Engine {
     this.turn += d;
     this.r.opt.turn = this.turn;   // (the sky behind turned back by it: the stars hold still)
     Object.assign(this.view, turned(this.view, d));
+    // (the cut turns with the eye here, so that its face stays where it is in the picture while the gas turns through it, as it did
+    // when the cut followed the eye: only the visitor's own turn of the view shows the cut from another side)
+    this.r.cut.az = turned({ az: this.r.cut.az }, d).az;
   }
 
   // the clock: its reading t (s), whether it runs, its speed
@@ -459,14 +481,68 @@ export class Engine {
   // whatever the time it takes), on which the model's clock, the look's dip, the field lines' fade and the exposure move
   tnow() { return this.vt ?? now(); }
 
+  // Whether the clock alone is moving the picture (notes/gpu-lessons.md): capped at 30 fps (20 fps on a phone) so a running clock
+  // does not spin the GPU at 60-120 Hz; drags, flights, look dips and wave eases run at the screen's full rate.
+  clockOnly() { return !this.manual && this.clock.run && !this.moving && !this.lookGo && !this.wavesGo; }
+
+  // A hidden tab (notes/gpu-lessons.md): stop the loop and drop any timing baselines or solo measurements spanning the pause, so
+  // background durations never reach adapt() or bandCost(); resume only when unfinished work remains.
+  setHidden(hidden) {
+    const h = !!hidden;
+    if (h === this.hidden) return;
+    this.hidden = h;
+    this.clock.at = 0; this.ae.t = 0; this.linesT = 0; this.lastFrame = 0; this.lastClock = 0;
+    if (h) {
+      if (!this.manual) {
+        if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+        if (this.clockTimer) { clearTimeout(this.clockTimer); this.clockTimer = 0; }
+      }
+      for (const f of this.fences) f.solo = false;
+      if (this.pending) for (const p of this.pending) { p.solo = false; p.fast = false; }
+      return;
+    }
+    if (this.manual || !this.r || this.lost) return;
+    const q = QUALITY[this.quality] || QUALITY.high;
+    const linesGoal = this.lines && this.lines.on && this.lookId === 'model' ? 1 : 0;
+    const aeMore = this.ae.on && Math.abs(this.ae.goal - this.ae.ln) >= 0.004;
+    if (this.clock.run || this.moving || this.lookGo || this.wavesGo || this.r.n < q.spp || this.r.meterQ || aeMore || (this.lines && this.lines.amp !== linesGoal)) {
+      this.request();
+    }
+  }
+
   // something in the picture changed; `move` when it is the view (the picture is then drawn fast until it holds still)
   changed(move = false) {
     if (move) { this.moving = true; this.lastChange = this.tnow(); }
     if (this.r) this.r.reset();
+    if (this.clockTimer && (move || !this.clockOnly())) { clearTimeout(this.clockTimer); this.clockTimer = 0; }
     this.request();
   }
 
-  request() { if (!this.raf && !this.lost && !this.manual) this.raf = requestAnimationFrame((t) => this.frame(t)); }
+  request() {
+    if (this.raf || this.lost || this.manual || this.hidden) return;
+    if (this.clockOnly() && this.lastClock) {
+      if (this.clockTimer) return;
+      const wait = (this.coarse ? 45 : 28) - (now() - this.lastClock);
+      if (wait > 1) {
+        this.clockTimer = setTimeout(() => { this.clockTimer = 0; this.request(); }, wait);
+        return;
+      }
+    } else if (this.clockTimer) {
+      clearTimeout(this.clockTimer);
+      this.clockTimer = 0;
+    }
+    this.raf = requestAnimationFrame((t) => this.frame(t));
+  }
+
+  // The finished picture's quality ('low', 'mid', 'high', 'max': QUALITY): the pixels marched at rest, the frames averaged into it
+  // and, at 'max', the gas line's finer march. Moving frames still adapt on their own; at rest the picture is drawn again at once.
+  setQuality(q) {
+    if (!QUALITY[q] || q === this.quality) return false;
+    this.quality = q;
+    if (this.r && !this.lost) this.bandsDropped();
+    this.changed();
+    return true;
+  }
 
   stillScale() {
     const q = QUALITY[this.quality] || QUALITY.high, px = this.size.w * this.size.h;
@@ -475,7 +551,7 @@ export class Engine {
 
   frame() {
     this.raf = 0;
-    if (!this.r || this.lost) return;
+    if (!this.r || this.lost || (!this.manual && this.hidden)) return;
     this.stats.raf = (this.stats.raf || 0) + 1;   // (for the record: animation frames)
     this.fit();
     // (a video's frame, man: drawn at the video's time, always as a still, at its own scale and frames averaged: shot)
@@ -485,7 +561,7 @@ export class Engine {
     // fixed weight (the renderer's ema), so that the march's noise still averages over a few frames without smearing the motion
     const c = this.clock;
     if (c.run) {
-      const dt = (c.at ? Math.min((t - c.at) / 1000, 0.1) : 0) * c.speed * this.clockK();
+      const dt = (c.at ? Math.min((t - c.at) / 1000, 0.1) : 0) * CLOCK_RATE * c.speed * this.clockK();
       c.t += dt;
       c.at = t;
       this.r.opt.clock = c.t;
@@ -496,6 +572,7 @@ export class Engine {
     // not over a still being sent in bands; the still starts at its end, lookStep)
     const dipping = this.lookStep(t);
     if (this.wavesGo) this.wavesStep(t);
+    this.lastClock = this.clockOnly() ? now() : 0;
     this.fast = !man && (this.moving || c.run || !!(this.lookGo && this.lookGo.done));
     this.r.ema = !man && c.run;
     const q = man || QUALITY[this.quality] || QUALITY.high;
@@ -540,7 +617,9 @@ export class Engine {
   // finer march; null: the page's loop again, on the wall clock
   manualOn(o) {
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
+    if (this.clockTimer) { clearTimeout(this.clockTimer); this.clockTimer = 0; }
     this.bandsDropped();
+    this.r.dropMeter();
     this.manual = { ...o };
     this.r.reset();
   }
@@ -555,6 +634,7 @@ export class Engine {
     if (this.lookGo && this.lookGo.t0 != null) this.lookGo.t0 += shift;
     if (this.wavesGo) this.wavesGo.t0 += shift;
     this.bandsDropped();
+    this.r.dropMeter();
     this.changed();
   }
   // A video's frame: the state as it is set, at the video's time vt (ms), drawn to its end (its frames averaged, sent in bands as a
@@ -590,7 +670,7 @@ export class Engine {
   planetsNow(cam) {
     const D = this.model, t = this.r.opt.clock || 0, eye = cam.pos;
     const ss = (a, b, x) => { const u = Math.min(Math.max((x - a) / (b - a), 0), 1); return u * u * (3 - 2 * u); };
-    const planes = this.r.cutPlanes(cam).filter((n) => n[3] > 0);
+    const planes = this.r.cutPlanes().filter((n) => n[3] > 0);
     const kept = (P) => !planes.length || !planes.every((n) => P[0] * n[0] + P[1] * n[1] + P[2] * n[2] > 0);
     let pV = null, pVis = 0, pPos = [0, 0, 0];
     for (const p of D.planets) {
@@ -618,28 +698,27 @@ export class Engine {
 
   // The field lines over the picture, drawn again when the view, the size, the cut, the clock or their fade changes. They are
   // hidden where the cut takes the gas away, and behind the cut's face as much as it is opaque there (faceAlpha: the display
-  // pass's opacity of the quantity shown).
+  // pass's opacity of the quantity shown; of the plane's face as much as is painted for this eye, at the paint's own opacity;
+  // none with the cut alone, which paints no face).
   drawLines(cam) {
     const L = this.lines;
     if (!L) return;
-    const k = this.r.cut.kind, fq = { T: 1, rho: 2, layers: 3 }[this.r.cut.q] || 1, fo = { magVis: this.r.magVis || 0, faceR: this.r.opt.faceR ?? 80, jet: this.r.opt.show[3] > 0 && this.r.opt.jet > 0 };
-    const key = [...cam.pos, ...cam.fwd, ...cam.up, this.size.w, this.size.h, k, fq, fo.magVis > 0, fo.jet, this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
+    const k = this.r.cut.kind, fq = this.faceQ(), fo = this.faceOpt(), paint = this.r.cutPaint(cam), fa = this.r.opt.faceA ?? FACE_OPACITY;
+    const key = [...cam.pos, ...cam.fwd, ...cam.up, this.size.w, this.size.h, k, fq, this.r.cut.az, fa, fo.magVis > 0, fo.jet, this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
     if (key === this.linesKey) return;
     this.linesKey = key;
-    const planes = this.r.cutPlanes(cam).filter((n) => n[3] > 0), eye = cam.pos;
+    const planes = this.r.cutPlanes().filter((n) => n[3] > 0), eye = cam.pos;
     const cut = planes.length ? (P) => !planes.every((n) => P[0] * n[0] + P[1] * n[1] + P[2] * n[2] > 0) : null;
-    const face = planes.length && this.face ? (P) => {
-      const dx = P[0] - eye[0], dy = P[1] - eye[1], dz = P[2] - eye[2], tP = Math.hypot(dx, dy, dz), rd = [dx / tP, dy / tP, dz / tP];
-      let lo = -1e30, hi = 1e30;
-      for (const n of planes) {
-        const a = eye[0] * n[0] + eye[1] * n[1] + eye[2] * n[2], b = rd[0] * n[0] + rd[1] * n[1] + rd[2] * n[2];
-        if (Math.abs(b) < 1e-12) { if (a <= 0) return 0; } else if (b > 0) lo = Math.max(lo, -a / b); else hi = Math.min(hi, -a / b);
-      }
-      if (!(lo < hi && hi > 0 && hi < tP)) return 0;
-      return faceAlpha(this.face, this.grid, fq, [eye[0] + rd[0] * hi, eye[1] + rd[1] * hi, eye[2] + rd[2] * hi], fo);
+    const face = planes.length && this.face && fq ? (P) => {
+      const dx = P[0] - eye[0], dy = P[1] - eye[1], dz = P[2] - eye[2], tP = Math.hypot(dx, dy, dz), s = this.r.cutSpan(eye, [dx / tP, dy / tP, dz / tP]);
+      if (!s || !(s.hi > 0 && s.hi < tP) || !(paint[s.exit] > 0)) return 0;
+      return fa * paint[s.exit] * faceAlpha(this.face, this.grid, fq, s.p, fo);
     } : null;
     L.draw(cam, this.size.w, this.size.h, this.size.dpr, { time: this.r.opt.clock || 0, cut, face, slice: !!k });
   }
+  // the face's quantity as the display pass numbers it (0: the cut alone) and what else its opacity takes (faceAlpha's o)
+  faceQ() { return CUT_QS[this.r.cut.q] ?? 1; }
+  faceOpt() { const o = this.r.opt; return { magVis: this.r.magVis || 0, faceR: o.faceR ?? 80, jet: o.show[3] > 0 && o.jet > 0 }; }
 
   // The automatic exposure, the old engine's rule (its AE: TARGET 0.46, BLOWN 0.02, PEAK 0.6, UP 8, MIN 0.01): the look is made
   // for an exposure of 1, which a view keeps unless the picture is too bright, its mean display level over 0.46 or more than 2%
@@ -724,7 +803,7 @@ export class Engine {
       if (p.fast) this.adapt(ns / 1e6, p.scale);
       else if (p.solo) this.bandCost(p.key, p.band, p.h, p.w, ns / 1e6);
     }
-    if (!T && this.fast) {
+    if (!T && this.fast && !this.clockOnly()) {
       const dt = now() - (this.lastFrame || now());
       if (dt > 0 && dt < 200) this.adapt(dt * 0.6, this.r.scale);
     }
@@ -826,16 +905,9 @@ export class Engine {
     const nx = (px / w) * 2 - 1, ny = 1 - (py / h) * 2;
     const dir = [0, 1, 2].map((i) => cam.right[i] * nx * cam.tanX + cam.up[i] * ny * cam.tanY + cam.fwd[i]);
     const n = Math.hypot(...dir), rd = dir.map((x) => x / n), ro = cam.pos;
-    const g = this.grid, kT = this.look.kTrue * AU;
-    let lo = -Infinity, hi = -Infinity;   // (the span of t the cut removes: none, unless a cut is shown)
-    if (this.r.cut.kind) {
-      hi = Infinity;
-      for (const P of this.r.cutPlanes(cam)) {
-        if (!(P[3] > 0)) continue;
-        const a = ro[0] * P[0] + ro[1] * P[1] + ro[2] * P[2], b = rd[0] * P[0] + rd[1] * P[1] + rd[2] * P[2];
-        if (Math.abs(b) < 1e-12) { if (a <= 0) hi = -Infinity; } else if (b > 0) lo = Math.max(lo, -a / b); else hi = Math.min(hi, -a / b);
-      }
-    }
+    const kT = this.look.kTrue * AU;
+    // (the span of t the cut removes: none, unless a cut is shown and the ray passes through the part it takes away)
+    const s = this.r.cutSpan(ro, rd), lo = s ? s.lo : -Infinity, hi = s ? s.hi : -Infinity;
     let t = 0, tau = 0;
     const tEnd = Math.min(700, 30 * cam.d);
     for (let i = 0; i < 2000 && t < tEnd; i++) {
@@ -860,21 +932,18 @@ export class Engine {
   }
 
   // Where the ray meets the cut's face, if it does where the face is drawn (faceAlpha: above 0.1, so that the regions' see-through
-  // wind and envelope read as theirs); else null.
+  // wind and envelope read as theirs; of the plane's face as much as is painted for this eye, but not by the paint's own
+  // see-through, which leaves the face the first thing seen there); else null. None with the cut alone, which paints no face; and
+  // none where gas in front of the part cut away hides what is behind it (pick's point, nearer than that part: only for an eye in
+  // the part kept).
   faceAt(px, py) {
-    if (!this.r.cut.kind || !this.face) return null;
-    const { ro, rd, cam } = this.ray(px, py), planes = this.r.cutPlanes(cam);
-    let lo = -Infinity, hi = Infinity;
-    for (const P of planes) {
-      if (!(P[3] > 0)) continue;
-      const a = ro[0] * P[0] + ro[1] * P[1] + ro[2] * P[2], b = rd[0] * P[0] + rd[1] * P[1] + rd[2] * P[2];
-      if (Math.abs(b) < 1e-12) { if (a <= 0) return null; continue; }
-      if (b > 0) lo = Math.max(lo, -a / b); else hi = Math.min(hi, -a / b);
-    }
-    if (!(lo < hi) || !(hi > 0) || !Number.isFinite(hi)) return null;
-    const p = ro.map((x, k) => x + rd[k] * hi), o = this.r.opt;
-    if (faceAlpha(this.face, this.grid, { T: 1, rho: 2, layers: 3 }[this.r.cut.q] || 1, p, { magVis: this.r.magVis || 0, faceR: o.faceR ?? 80, jet: o.show[3] > 0 && o.jet > 0 }) < 0.1) return null;
-    return { p, hit: 'face' };
+    const fq = this.faceQ();
+    if (!this.r.cut.kind || !this.face || !fq) return null;
+    const { ro, rd, cam } = this.ray(px, py), s = this.r.cutSpan(ro, rd);
+    if (!s || !(s.hi > 0) || !Number.isFinite(s.hi)) return null;
+    if (this.r.cutPaint(cam)[s.exit] * faceAlpha(this.face, this.grid, fq, s.p, this.faceOpt()) < 0.1) return null;
+    if (s.lo > 0) { const g = this.pick(px, py); if (g.hit && Math.hypot(g.p[0] - ro[0], g.p[1] - ro[1], g.p[2] - ro[2]) < s.lo) return null; }
+    return { p: s.p, hit: 'face' };
   }
 
   // The planet whose point of light is under a point of the screen (CSS pixels; within tol of it: the old engine's 12 for the probe,
@@ -887,7 +956,7 @@ export class Engine {
   // midplane's point under the tap (hit: 'cpd'), where the old page's probe read the gap's gas and the planet's disk about it.
   planetNear(px, py, tol = 12) {
     const D = this.model, cam = this.camera(), eye = cam.pos, t = this.r.opt.clock || 0;
-    const planes = this.r.cutPlanes(cam).filter((n) => n[3] > 0);
+    const planes = this.r.cutPlanes().filter((n) => n[3] > 0);
     const kept = (P) => !planes.length || !planes.every((n) => P[0] * n[0] + P[1] * n[1] + P[2] * n[2] > 0);
     const face = this.faceAt(px, py), dFace = face ? Math.hypot(face.p[0] - eye[0], face.p[1] - eye[1], face.p[2] - eye[2]) : Infinity;
     const { rd } = this.ray(px, py, cam), tm = Math.abs(rd[2]) > 1e-6 ? -eye[2] / rd[2] : -1, X = tm > 0 ? [eye[0] + rd[0] * tm, eye[1] + rd[1] * tm, 0] : null;

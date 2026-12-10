@@ -16,8 +16,26 @@ MODEL.PT = MODEL.PT_DEF;
 M.parFold({});
 M.parApply(M.parSw({}));
 export const exclOn = true;
-export const envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
+export let envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
 M.setWindExtent(M.WIND_EXT.NEW);
+
+// ---- the disk's radius (Disk Lab v2: a parameter of this page's, rOut, which the old engine had as a constant) ----
+// R_OUT (au) is the gas disk's radius, and by the old engine's own definitions the radius of everything that is said to be the
+// disk's edge: the Gaussian-like taper's R_c (MODEL.RC, cutOut: init's MODEL.RC = MODEL.R_OUT above), Ulrich's r_c of the
+// envelope (ENV.RC = MODEL.R_OUT, round 6, the owner: "Ulrich の rc は円盤外縁にセットして"; with it the envelope's rho0 at the
+// infall rate, envLnRho0, and its cavity), the pebbles' edge R_PEB = R_OUT / 1.5 (round 8, the owner: "the pebbles' disk 1/1.5 of
+// the gas's radius") and the lever arm's outer point (lamRise: lambda from LAM_LO at R_TI to lamOut at R_OUT). What does not
+// follow it: the wind's cylinder (WIND_EXT), the envelope's outer radius ENV.R and the planets' range, which are not the disk's.
+// On a log scale from 10 to 100 au (beyond 100 au the taper would reach past the wind's lines, whose feet end at 136 au).
+export const R_OUT_SPEC = { def: MODEL.R_OUT, min: 10, max: 100, log: true };
+const rOutClamp = (v) => { const x = v == null || v === '' || typeof v === 'boolean' ? NaN : Number(v); return Number.isFinite(x) ? Math.min(R_OUT_SPEC.max, Math.max(R_OUT_SPEC.min, x)) : R_OUT_SPEC.def; };
+function setRadius(R) {
+  MODEL.R_OUT = R;
+  MODEL.RC = R;
+  MODEL.R_PEB = R / 1.5;
+  ENV.RC = R;
+  envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
+}
 
 // ---- the planets, L7591-7604 and planetUniforms L7955-7975 at rest (each planet's fade done: amp 1 when on) ----
 const planetObj = (a, on, i, m = 1) => ({ a, on, m, q: qOfM(m), phi0: PLANETS.PHI0(i), amp: 0, fade: 1.5, d: 0, dSet: -1, wake: 0, rim: null, trap: trapOf(0, a, [], qOfM(m)), light: new Float32Array(128) });
@@ -71,16 +89,25 @@ export const planetList = () => planets.map((p) => [p.a, p.on ? 1 : 0, p.m]);
 // laws, R_TI, the mass budget, the gaps' viscosity), the star's luminosity the state's (lumBase, the old uLum: no outburst here),
 // and, as the old paramsTouched (L11702-11716), what is kept and follows them keys on M.parGen, which parApply moves on (the snow
 // line, the planets' disks, the disk map's uMP and gaps' table, the field lines' shapes). Whether anything changed.
+// (and the disk's radius, rOut, this page's own: set first, so that parApply's mass budget and lambda's profile are of it)
 function setParams(par) {
-  const next = Object.fromEntries(Object.keys(M.PAR_SPEC).map((k) => [k, M.parClamp(k, par[k])]));
-  if (!Object.keys(next).some((k) => next[k] !== M.PAR[k])) return false;
+  const next = Object.fromEntries(Object.keys(M.PAR_SPEC).map((k) => [k, M.parClamp(k, par[k])])), R = rOutClamp(par.rOut);
+  if (R === MODEL.R_OUT && !Object.keys(next).some((k) => next[k] !== M.PAR[k])) return false;
   Object.assign(M.PAR, next);
+  if (R !== MODEL.R_OUT) setRadius(R);
   M.parApply(M.parSw({}));
   state.lum = M.lumBase;
   return true;
 }
+// the parameters' specs (default, range, scale), the model's and the disk's radius, and their defaults
+export const PAR_SPEC = { ...M.PAR_SPEC, rOut: R_OUT_SPEC };
+export const PAR_DEF = Object.fromEntries(Object.entries(PAR_SPEC).map(([k, s]) => [k, s.def]));
 // the parameters not at their defaults ({ key: value }): for the link and the worker
-export const parChosen = () => Object.fromEntries(Object.keys(M.PAR_SPEC).filter((k) => M.PAR[k] !== M.PAR_DEF[k]).map((k) => [k, M.PAR[k]]));
+export const parChosen = () => {
+  const out = Object.fromEntries(Object.keys(M.PAR_SPEC).filter((k) => M.PAR[k] !== M.PAR_DEF[k]).map((k) => [k, M.PAR[k]]));
+  if (MODEL.R_OUT !== R_OUT_SPEC.def) out.rOut = MODEL.R_OUT;
+  return out;
+};
 // The model as the page sets it, { planets, par, asym } (each left out as it is): the parameters first, then the planets, whose gaps
 // follow the gaps' viscosity (the old dSet = -1), made again when either changes; asym, the one-sided wind (the old opt.asym,
 // box.diskSet's asym, L11822: on or off. The old eased its share to it over about a second, asymAmp, L9840; here it is part of the

@@ -9,8 +9,8 @@
 // R^-0.2 beyond 6 au: fields.js eabs) at the node's R, instead of the model look's Es. The gas absorbs at its small grains' own
 // opacity: in visible light K_OCC (the old OPT_K K_G), in the mid-infrared 17 times less (MIR_K: MIR_V, tau_V / tau_9.7 of the
 // interstellar grains); its extinction and the skin fade out over the last 20 % toward the walls of the old cylinder, 64 au by 40 au
-// (OBS_CT, fitted to the lit tail). The pebbles at the midplane absorb (K_D, opaque), as the old sheet in these looks; neither the
-// gas nor the pebbles shine.
+// (OBS_CT, fitted to the lit tail; with another disk's radius in proportion to it, obsCt). The pebbles at the midplane absorb (K_D,
+// opaque), as the old sheet in these looks; neither the gas nor the pebbles shine.
 //
 // In visible light the wind and the envelope scatter starlight as the old observed looks drew them: the wind at G_WIND_OBS, faded
 // toward the top and side of their own cylinder (40 by 30 au), falling as 1 / (1 + r^2 / 225), in WIND_COL; the envelope at G_ENV
@@ -37,7 +37,7 @@
 import { makeTable } from '../tables.js';
 import { skinColumns } from './model.js';
 import { eabs } from '../fields.js';
-import { M, state } from '../../model/disk.js';
+import { M, state, R_OUT_SPEC } from '../../model/disk.js';
 
 const AU = 1.496e13, SIG1 = 1700;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -57,7 +57,7 @@ export const OPTICAL_LOOK = {
   g: 0.55,                   // G_OPT_HG
   wind: 200,                 // G_WIND_OBS
   windCol: [0.30, 0.56, 1.0],
-  env: 70, envK: 3.99 / 30, envCol: [0.55, 0.66, 0.95],   // G_ENV, ENV_KSTAR (3.99 / r_c), ENV_COL
+  env: 70, envK: 3.99, envCol: [0.55, 0.66, 0.95],   // G_ENV, ENV_KSTAR (envK / r_c, r_c the disk's radius: model/disk.js), ENV_COL
   jetCol: [1.0, 0.22, 0.28],
   star: 1, gain: 4, jet: 0.3,
   draws: ['skin', 'wind', 'jet', 'env', 'stars']   // what of the show panel it draws (the gas's own light and the field lines not)
@@ -76,7 +76,11 @@ export const MIR_LOOK = {
 const tSurf = (R) => M.subCapJS(Math.pow(M.THERMO.KDS5 * state.lum / (R * R), 0.2));
 const mirPlanck = (T) => { const b = (Math.exp(1439 / 300) - 1) / (Math.exp(1439 / Math.max(T, 20)) - 1); return b / (1 + b / 6); };
 const mirColor = (T) => { const u = ss(150, 700, T); return [0.85 + 0.15 * u, 0.16 + 0.70 * u, 0.06 + 0.49 * u]; };
-const fade = (R, z) => (1 - ss(OBS_FADE * OBS_CT[0], OBS_CT[0], R)) * (1 - ss(OBS_FADE * OBS_CT[1], OBS_CT[1], Math.abs(z)));
+// the cylinder for the disk's radius: the lit tail it was fitted to is the taper's, whose shape goes with R_c = R_OUT (model/disk.js),
+// so in proportion to R_OUT over the old engine's 30 au, within the old page's own range for it (its ?obscyl=, OBS_CT_DEF: from 30
+// by 20 au to the wind's cylinder); at 30 au the old's
+const obsCt = () => OBS_CT.map((x, i) => Math.min(Math.max(x * M.MODEL.R_OUT / R_OUT_SPEC.def, M.OBS_CT_DEF.MIN[i]), M.OBS_CT_DEF.MAX[i]));
+const fade = (R, z, ct) => (1 - ss(OBS_FADE * ct[0], ct[0], R)) * (1 - ss(OBS_FADE * ct[1], ct[1], Math.abs(z)));
 const empty = () => ({ data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 });
 
 export function bakeContinuumLook(F, look, comp = null, apart = false) {
@@ -89,13 +93,13 @@ export function bakeContinuumLook(F, look, comp = null, apart = false) {
   // the star, the old uLstar, lumBase; in the mid-infrared through the grains' temperature, tSurf, as the old uLum)
   const Ls = vis ? M.lumBase : 1;
   // (the skin is laid where the gas takes the starlight, at the visible opacity in both looks: the light is the star's)
-  const kV = OPTICAL_LOOK.kGas, { bt, bd } = skinColumns(F, kV, MS_C);
+  const kV = OPTICAL_LOOK.kGas, { bt, bd } = skinColumns(F, kV, MS_C), ct = obsCt();
   // (a side's nodes into its arrays, its opacities at the nodes from o on: the grid's, or the upper side's and then the lower side's)
   const nodes = (F, body, skin, flow, o) => {
     for (let j = 0; j < NV; j++) {
       for (let i = 0; i < NR; i++) {
         const k = j * NR + i, k4 = 4 * k, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam), rr = r[i];
-        const rho = F.rho[k], fo = fade(R, z), E = look.skin * eabs(R) * fo * Ls;
+        const rho = F.rho[k], fo = fade(R, z, ct), E = look.skin * eabs(R) * fo * Ls;
         const kT = kV * rho * AU, single = bt[i] > 0 ? E * kT * Math.exp(-F.tauR[k]) / bt[i] : 0;
         const ext = look.kGas * rho * AU * fo + (vis ? look.kGas * F.wind[k] * AU : 0) + look.kPeb * F.peb[k] * AU;
         body[k4 + 3] = ext;
@@ -118,7 +122,7 @@ export function bakeContinuumLook(F, look, comp = null, apart = false) {
           // the envelope: G_ENV K_G rho outside the disk's shadow cone, dimmed by its whole column toward the star, falling with the
           // distance (the march: its phase function, colour and its share with the eye's distance, uEnv)
           const kE = look.kSoft * F.env[k] * AU;
-          flow[k4 + 1] = kE > 0 ? look.env * Ls * kE * ss(0.13, 0.2, Math.abs(z) / R) * Math.exp(-look.envK * F.envN0[k]) / (1 + rr * rr / 3164) : 0;
+          flow[k4 + 1] = kE > 0 ? look.env * Ls * kE * ss(0.13, 0.2, Math.abs(z) / R) * Math.exp(-look.envK / M.ENV.RC * F.envN0[k]) / (1 + rr * rr / 3164) : 0;
           flow[k4 + 2] = look.kGas * F.env[k] * AU;
         } else if (single > 0) {
           const T = tSurf(R), b = mirPlanck(T), c = mirColor(T);

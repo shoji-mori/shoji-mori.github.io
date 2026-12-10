@@ -45,7 +45,7 @@
 // which the march reads by the sign of the point's height (shaders.js ASYM).
 
 import { M, state, gapLnAll, envLnRho0, asymSm, accW, accK } from '../../model/disk.js';
-import { MODEL_UNITS, ENV_RHO_DRAWN } from '../fields.js';
+import { MODEL_UNITS, envRhoDrawn } from '../fields.js';
 
 const { AU, SIG1, RHO_U } = MODEL_UNITS;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -83,7 +83,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   const fA = asymSm(), wA = accW(), kA = accK(), wu = wA[0] * kA[0], wl = wA[1] * kA[1], ks = wu + wl;
   const { MAG, ACC, MF, MFLUX, ENV, THERMO, NONIDEAL } = M, RT = MAG.RT;
   const aA = THERMO.ALPHA, aD = aA * NONIDEAL.DZ * NONIDEAL.DZ, aO = aA * NONIDEAL.OUTER * NONIDEAL.OUTER;
-  const envK = Math.exp(envLnRho0) / ENV_RHO_DRAWN / RHO_U;   // F.env (g cm^-3, as drawn) to the infall rate's density (the model's units)
+  const envK = Math.exp(envLnRho0) / envRhoDrawn() / RHO_U;   // F.env (g cm^-3, as drawn) to the infall rate's density (the model's units)
   const lnEnvTop = envLnRho0 + Math.log(20) + 6.9;              // the disk's gas under 1e3 x 20 rho0 (r / r_c)^-3/2: the envelope's gas counts
   // What depends on the cylinder's radius alone, in a table over ln R (4096 nodes 0.3 % apart, read linearly): the gaps' ln factor,
   // the outer taper's, the pressure gradient's share of v_phi (the old coGas: 1 + h^2 (d ln Sigma / d ln R - 7/4) / 2), the

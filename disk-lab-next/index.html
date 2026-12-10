@@ -30,20 +30,30 @@
   <canvas id="lines" aria-hidden="true"></canvas>
   <div id="stillRoom"><img id="still" alt=""></div>
   <div id="labels" aria-hidden="true"></div>
+  <!-- the opening, on a first plain visit (opening.js): over the stage while the live model starts under it -->
+  <section id="opening" hidden></section>
   <img id="mark" src="logo-white.svg" alt="" aria-hidden="true" width="88" height="32">
 
   <header id="top">
+    <!-- (the way back to the site, as the first Disk Lab's bar has it: the site's mark and name, then this page's; main.js siteLink. The
+         glass (style.css "the glass"): .lg regular, .lg.clear clear) -->
     <div class="brand">
-      <span class="name">Disk Lab</span>
-      <span class="place" id="placeTitle"></span>
+      <a class="site lg clear" id="siteLink" href="/" aria-label="Shoji Mori — Home"><svg class="back" viewBox="0 0 7 12" aria-hidden="true"><path d="M5.6 1 1.2 6l4.4 5"/></svg><img src="logo-white.svg" alt="" width="42" height="15"><span>Shoji Mori</span></a>
+      <span class="crumb">
+        <span class="slash" aria-hidden="true">/</span>
+        <span class="name">Disk Lab</span>
+        <span class="ver" id="ver"></span>
+        <span class="place" id="placeTitle"></span>
+      </span>
     </div>
-    <div class="tools">
+    <div class="tools lg clear">
       <button id="langBtn" class="chip" type="button"></button>
+      <button id="newsBtn" class="chip" type="button" aria-haspopup="dialog"><span class="long"></span><span class="short"></span></button>
       <button id="aboutBtn" class="chip round" type="button" aria-label="About">?</button>
     </div>
   </header>
 
-  <aside id="key" hidden><div class="t"></div><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></aside>
+  <aside id="key" class="lg" hidden><div class="t"></div><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></aside>
   <aside id="rail" aria-label="Scale">
     <div class="track"></div>
     <div class="ticks"></div>
@@ -51,7 +61,7 @@
     <div class="now" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
   </aside>
 
-  <section id="caption" hidden>
+  <section id="caption" class="lg" hidden>
     <h2></h2>
     <p></p>
     <div class="actions" hidden></div>
@@ -65,14 +75,14 @@
     <button type="button" class="close" aria-label="Close">×</button>
   </section>
 
-  <div id="probe" hidden><i class="dot"></i><div class="card" role="status" aria-live="polite"></div></div>
-  <button id="home" class="chip floating" type="button" hidden></button>
+  <div id="probe" hidden><i class="dot"></i><div class="card lg" role="status" aria-live="polite"></div></div>
+  <button id="home" class="chip floating lg clear" type="button" hidden></button>
   <div id="hint"></div>
 
-  <section id="panel" hidden><div class="body"></div></section>
-  <nav id="dock" aria-label="Controls"></nav>
+  <section id="panel" class="lg" hidden><div class="body"></div></section>
+  <nav id="dock" class="lg clear" aria-label="Controls"></nav>
 
-  <section id="intro" hidden>
+  <section id="intro" class="lg" hidden>
     <h1></h1>
     <p></p>
     <div class="row">
@@ -81,14 +91,18 @@
     </div>
   </section>
 
-  <dialog id="about"><h2></h2><p></p><form method="dialog"><button class="chip">OK</button></form></dialog>
-  <div id="toast" role="status" aria-live="polite"></div>
-  <div id="hud" aria-live="polite"><span class="cap"></span><span class="n"></span></div>
+  <dialog id="about" class="lg"><h2></h2><p></p><p class="ver"></p><form method="dialog"><button class="chip">OK</button></form></dialog>
+  <!-- the record of updates (changelog.js), from the header's What's new; the first Disk Lab's own record at its page -->
+  <dialog id="news" class="lg" aria-labelledby="newsT"><h2 id="newsT" tabindex="-1" autofocus></h2><p class="ver"></p><div class="log"></div>
+    <p class="old"><a href="/disk-lab/changelog.html" target="_blank" rel="noopener"></a></p>
+    <form method="dialog"><button class="chip">OK</button></form></dialog>
+  <div id="toast" class="lg" role="status" aria-live="polite"></div>
+  <div id="hud" class="lg" aria-live="polite"><span class="cap"></span><span class="n"></span></div>
   <div id="qr" role="dialog" hidden>
     <div class="card"><div class="code"></div><p class="url"></p><p class="note"></p></div>
-    <button type="button" class="close chip round">×</button>
+    <button type="button" class="close chip round lg clear">×</button>
   </div>
-  <div id="lost" role="status" hidden><p></p><button type="button" class="chip primary" hidden></button></div>
+  <div id="lost" class="lg" role="status" hidden><p></p><button type="button" class="chip primary" hidden></button></div>
   <!-- while a video is made (video.js): its frames as they come, the progress, Cancel; the page inert behind it -->
   <div id="video" role="dialog" aria-modal="true" aria-labelledby="videoT" hidden>
     <div class="card">

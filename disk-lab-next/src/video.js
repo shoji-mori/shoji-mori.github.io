@@ -65,7 +65,7 @@ function stepsOf(app, what, hold, aspect) {
     });
   } else if (what === 'scenes') {
     PLACES.forEach((p, i) => {
-      const to = () => ({ to: placeView(p, aspect, app.planetAt(), app.state.waves), o: { pace: k } });
+      const to = () => ({ to: placeView(p, aspect, app.planetAt(), app.state.waves, app.diskK()), o: { pace: k } });
       out.push({ kind: i ? 'fly' : 'start', set: () => { app.placeShows(p); return null; }, to, look: p.look || null }, { kind: 'hold', s: hold });
     });
   } else if (what === 'timelapse') {

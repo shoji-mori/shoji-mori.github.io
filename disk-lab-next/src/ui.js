@@ -2,9 +2,9 @@
 // picture, the first visit's invitation, sharing. It reads and writes the state through the app (main.js) and the eye through the
 // view control; it never draws into the picture.
 
-import { PLACES, placeById, LANDMARKS, scaleOf, distanceFor } from './places.js';
-import { SHOW_KEYS, SPEEDS } from './state.js';
-import { LAYERS, hexRGB } from './engine/face.js';
+import { PLACES, LANDMARKS, scaleOf, landmarkD } from './places.js';
+import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
+import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './engine/looks/co.js';
 import { aOf, sliderOfA, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './planets.js';
@@ -13,6 +13,9 @@ import { MOVES, PACES } from './talk.js';
 import { EX_SIZE, EX_FPS, EX_HOLD, videoOpt, setVideoOpt, planVideo, videoConfig, videoAsked, makeVideo, cancelVideo } from './video.js';
 import { citeLine, markShown, setMarkShown, qrFor } from './share.js';
 import { OP_KEYS, OP_LOOKS, COL_OF, colValue, opPos, opOf, wbPos, wbOf, stPos, stOf, factorText } from './palette.js';
+import { replayOpening } from './opening.js';
+import { versionText, openNews } from './changelog.js';
+import { glass } from './glass.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -94,7 +97,8 @@ export class UI {
     }
     $('#langBtn').addEventListener('click', () => this.app.setLang(this.app.state.lang === 'ja' ? 'en' : 'ja'));
     $('#aboutBtn').addEventListener('click', () => $('#about').showModal());
-    $('#home').addEventListener('click', () => { this.e.follow = -1; this.c.fly({ tx: 0, ty: 0, tz: 0 }, { user: true }); });   // (no planet followed then)
+    $('#newsBtn').addEventListener('click', openNews);
+    $('#home').addEventListener('click', () => this.aimHome());   // (no planet followed then)
     $('#caption .close').addEventListener('click', () => this.hideCaption());
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
@@ -116,17 +120,19 @@ export class UI {
     this.buildRail();
     this.buildLabels();
     this.text();
+    glass();   // (the glass's lenses, its light, the press, the dock's pill: glass.js)
   }
 
   // all words on the page, in the language chosen
   text() {
     const w = this.w;
     document.documentElement.lang = this.app.state.lang;
-    for (const b of $('#dock').children) $('span', b).textContent = w.dock[b.dataset.id];
+    for (const b of $('#dock').querySelectorAll('button')) $('span', b).textContent = w.dock[b.dataset.id];
     $('#langBtn').textContent = w.lang;
     $('#aboutBtn').setAttribute('aria-label', w.about.title);
     $('#about h2').textContent = w.about.title;
     $('#about p').textContent = w.about.text;
+    versionText(w, this.app.state.lang);
     $('#home').textContent = '← ' + w.backToStar;
     $('#hint').textContent = w.hint;
     $('#intro h1').textContent = w.intro.title;
@@ -159,7 +165,7 @@ export class UI {
     // the probe is a mode as well as a panel: it stays on when its panel closes, until it is put away
     if (next === 'probe') this.setProbing(true);
     this.open = next;
-    for (const b of $('#dock').children) b.setAttribute('aria-expanded', String(b.dataset.id === next));
+    for (const b of $('#dock').querySelectorAll('button')) b.setAttribute('aria-expanded', String(b.dataset.id === next));
     const panel = $('#panel');
     $('#caption').classList.toggle('under', !!next);
     $('#app').classList.toggle('paneled', !!next);   // (the toast then speaks from above the picture, not over the panel)
@@ -182,7 +188,9 @@ export class UI {
       const grid = h('div', { class: 'places' });
       PLACES.forEach((p, i) => grid.append(h('button', { type: 'button', 'aria-current': String(st.place === p.id),
         on: { click: () => { this.endTour(false); this.app.goPlace(p.id); this.toggle(null); } } }, h('span', { class: 'n' }, String(i + 1)), w.places[p.id].short)));
-      body.append(grid, h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start)));
+      body.append(grid, h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
+        // (the opening again, from the Earth: opening.js)
+        h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
     } else if (id === 'look') {
       body.append(h('h3', {}, w.dock.look));
       const seg = h('div', { class: 'seg' });
@@ -215,10 +223,34 @@ export class UI {
     } else if (id === 'cut') {
       const c = st.cut || { kind: null, q: 'T' };
       body.append(h('h3', {}, w.cut.title));
-      const kinds = h('div', { class: 'seg' }), qs = h('div', { class: 'seg', style: 'margin-top:8px' });
+      const kinds = h('div', { class: 'seg' }), qs = h('div', { class: 'seg', style: 'margin-top:8px', role: 'group', 'aria-label': w.cut.shows });
       for (const k of [null, 'half', 'quarter']) kinds.append(h('button', { type: 'button', 'aria-pressed': String(c.kind === k), on: { click: () => { this.app.setCut(k, c.q); this.fill('cut'); } } }, w.cut[k || 'none']));
-      for (const q of ['T', 'rho', 'layers']) qs.append(h('button', { type: 'button', 'aria-pressed': String(c.q === q), on: { click: () => { this.app.setCut(c.kind || 'half', q); this.fill('cut'); } } }, w.cut[q]));
-      body.append(kinds, qs, h('p', { class: 'note' }, w.cut.note));
+      // (what the face shows: a quantity, or nothing, the model as it is cut: the owner, "a cut with no quantity too: just cut the 3D
+      // model")
+      for (const q of ['T', 'rho', 'layers', 'none']) qs.append(h('button', { type: 'button', 'aria-pressed': String(c.q === q), on: { click: () => { this.app.setCut(c.kind || 'half', q); this.fill('cut'); } } }, q === 'none' ? w.cut.plain : w.cut[q]));
+      body.append(kinds, qs);
+      this.faceUp = null;
+      if (c.kind) {
+        // (the cut is fixed in the disk, which a drag turns with it: this turns the cut to face the eye again, as when it was opened)
+        body.append(h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip', on: { click: () => this.app.setCut(c.kind, c.q, this.e.eyeAz()) } }, w.cut.face)));
+        // (the see-through of the face's colours: a row as the show panel's palettes', the share taken away from 0 to 100 %, with
+        // the chip back to the default while it is changed; faceUp shows the state in place, the slider being moved left as it is)
+        if (c.q !== 'none') {
+          const ws = w.show, out = h('output', {});
+          const chip = h('button', { type: 'button', class: 'chip small', 'aria-label': w.cut.seeReset, on: { click: () => this.app.setFaceOp(FACE_OPACITY) } }, ws.def);
+          const inp = h('input', { type: 'range', min: '0', max: '100', step: '1', value: opPos(st.faceOp), 'aria-label': w.cut.seeOf,
+            on: { input: (ev) => { this.palBy = inp; try { this.app.setFaceOp(opOf(ev.target.value), true); } finally { this.palBy = null; } } } });
+          body.append(h('div', { class: 'tune', style: 'margin-top:10px' }, h('span', { class: 'name' }, ws.opac), out, chip, inp));
+          this.faceUp = () => {
+            const v = st.faceOp, t = ws.opacVal(Math.round(100 * (1 - v)));
+            if (this.palBy !== inp && inp.value !== opPos(v)) inp.value = opPos(v);
+            out.textContent = t; inp.setAttribute('aria-valuetext', t);
+            chip.classList.toggle('away', v === FACE_OPACITY);
+          };
+          this.faceUp();
+        }
+      }
+      body.append(h('p', { class: 'note' }, w.cut.note));
     } else if (id === 'probe') {
       body.append(h('h3', {}, w.probe.title), h('p', { class: 'soon' }, w.probe.hint),
         h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip', on: { click: () => { this.setProbing(false); this.toggle(null); } } }, w.probe.off)));
@@ -252,8 +284,6 @@ export class UI {
         h('p', { class: 'cite' }, citeLine()),
         h('div', { class: 'panelRow', style: 'margin-top:8px' },
           h('button', { type: 'button', class: 'chip', on: { click: () => this.copy(citeLine(), w.cite.copied) } }, w.cite.copy)));
-    } else {
-      body.append(h('h3', {}, w.dock[id]), h('p', { class: 'soon' }, w.soon));
     }
   }
 
@@ -323,6 +353,7 @@ export class UI {
       if (this.pal && row.some((c) => c.p === this.pal)) body.append(this.palBox(this.pal));
     }
     if (off.length && ws.off[st.look]) body.append(h('p', { class: 'note' }, ws.off[st.look]));
+    body.append(this.qualityGroup());
     this.tuneShown();
   }
 
@@ -372,6 +403,9 @@ export class UI {
     return box;
   }
 
+  // the face's see-through as the state has it, where the cut's panel shows it (its row: fill)
+  faceShown() { if (this.open === 'cut' && this.faceUp) this.faceUp(); }
+
   // the display settings as the state has them, where the show panel shows them: the swatches in the parts' colours (the pebbles' in
   // two halves, their rock and their ice), and the open palette's controls (but the one being moved: palBox, by)
   tuneShown() {
@@ -382,6 +416,27 @@ export class UI {
       if (dot) dot.style.background = c.length > 1 ? `linear-gradient(90deg, ${c[0]} 50%, ${c[1]} 50%)` : c[0] || '';
     }
     for (const up of this.palUp || []) up();
+  }
+
+  // The finished picture's quality (engine.js QUALITY): a choice for this device, below the show panel's switches
+  qualityGroup() {
+    const wq = this.w.quality, cur = this.app.state.quality;
+    const seg = h('div', { class: 'seg', role: 'group', 'aria-label': wq.title });
+    this.qualBtns = {};
+    for (const q of QUALITIES) {
+      const b = h('button', { type: 'button', 'aria-pressed': String(cur === q), on: { click: () => this.app.setQuality(q) } }, wq.levels[q]);
+      this.qualBtns[q] = b;
+      seg.append(b);
+    }
+    return h('div', { class: 'pgroup quality' }, h('h4', {}, wq.title), seg, h('p', { class: 'note' }, wq.note));
+  }
+
+  qualityShown() {
+    const cur = this.app.state.quality;
+    if (this.open === 'show' && this.qualBtns) {
+      for (const [q, b] of Object.entries(this.qualBtns)) if (b.isConnected) b.setAttribute('aria-pressed', String(cur === q));
+    }
+    if (this.open === 'talk') this.talkShown();
   }
 
   // The gas line's key (the old page's colour bar for it): the map's quantity and whether its range is the view's own or held, its
@@ -434,7 +489,8 @@ export class UI {
     if (!co && this.coVel) { this.coVel.remove(); this.coVel = null; }
     this.coSig = co ? this.coSig : null;
     if (co) { this.coKey(key); return; }
-    if (!c || !c.kind) { key.hidden = true; this.keySpec = null; return; }
+    // (none without a cut, and none for the cut alone, whose face shows no quantity)
+    if (!c || !c.kind || c.q === 'none') { key.hidden = true; this.keySpec = null; return; }
     const lay = c.q === 'layers';
     // (the key's spec, kept for the lettering of a saved picture or a video's frame: lettering.js draws it as the page does)
     const spec = this.keySpec = { title: lay ? w.keyLay : c.q === 'rho' ? w.keyRho : w.keyT, rng: '', stops: null, ticks: null, sw: null, lines: [], vel: null };
@@ -454,10 +510,10 @@ export class UI {
       spec.ticks = m.ticks.map((v) => [at(Math.log10(v)) / 100, c.q === 'rho' ? (v === 1 ? '1' : sup(v)) : String(v)]);
     }
     // (the field lines' entry while they are drawn: not once their see-through leaves under 5 % of them, the old lineDrawn, disk3d.js L8488)
+    // (the snow line's entry on the temperature's face alone, where it is drawn: shaders.js face)
     const sh = this.app.state.show, fl = sh.field && this.app.state.op[5] > 0.05;
-    $('.lines', key).replaceChildren(...(sh.labels ? [h('div', {}, h('i'), w.tau1), h('div', {}, h('i', { class: 'dash' }), w.snow), h('div', {}, h('i', { class: 'peb' }), w.peb)] : []),
-      ...(fl ? [h('div', {}, h('i', { class: 'fl' }), w.field)] : []));
-    spec.lines = [...(sh.labels ? [['tau', w.tau1], ['dash', w.snow], ['peb', w.peb]] : []), ...(fl ? [['fl', w.field]] : [])];
+    spec.lines = [...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ['peb', w.peb]] : []), ...(fl ? [['fl', w.field]] : [])];
+    $('.lines', key).replaceChildren(...spec.lines.map(([k, txt]) => h('div', {}, h('i', k === 'tau' ? {} : { class: k }), txt)));
     key.hidden = false;
   }
 
@@ -493,11 +549,22 @@ export class UI {
     input.value = String(roll);
     const out = h('output', {}, w.rollVal(roll)), chip = h('button', { type: 'button', class: 'chip small', 'aria-label': w.rollReset, on: { click: () => this.c.fly({ roll: 0 }, { user: true }) } }, this.w.physics.def);
     chip.hidden = !roll;
-    this.viewEls = { input, out, chip };
+    // (the point looked at back to the star, as the chip under the picture takes it (#home), while it is off the star: the owner's
+    // "let the view's sideways move go back to the default too", 2026-12-08)
+    const aimChip = h('button', { type: 'button', class: 'chip small home', 'aria-label': w.aimReset, on: { click: () => this.aimHome() } }, this.w.physics.def);
+    aimChip.hidden = !this.aimOff();
+    this.viewEls = { input, out, chip, aimChip };
     const arrows = [['←', -1, 0, w.aimLeft], ['↑', 0, 1, w.aimUp], ['↓', 0, -1, w.aimDown], ['→', 1, 0, w.aimRight]].map(([t, x, y, label]) => this.aimButton(t, x, y, label));
     return h('div', { class: 'pgroup view' }, h('h4', {}, w.title), h('div', { class: 'param' }, h('span', { class: 'name' }, w.roll), out, chip, input),
-      h('div', { class: 'param aim' }, h('span', { class: 'name' }, w.aim), h('div', { class: 'arrows' }, ...arrows)));
+      h('div', { class: 'param aim' }, h('span', { class: 'name' }, w.aim), h('div', { class: 'arrows' }, aimChip, ...arrows)));
   }
+  // whether the point looked at is off the star, by the rule of the chip under the picture (not at the planet's place, which looks
+  // at its planet); and the flight back to the star (no planet followed then)
+  aimOff() {
+    const v = this.e.view, off = Math.hypot(v.tx, v.ty, v.tz);
+    return off > 0.02 * Math.max(v.d, 0.05) && off > 1e-3 && this.app.state.place !== 'planet';
+  }
+  aimHome() { this.e.follow = -1; this.c.fly({ tx: 0, ty: 0, tz: 0 }, { user: true }); }
   // the roll as the panel shows it, each frame while it is open (a flight to a place, a scene or the chip turn it)
   viewShown() {
     const el = this.viewEls;
@@ -506,6 +573,8 @@ export class UI {
     if (document.activeElement !== el.input && el.input.value !== String(roll)) el.input.value = String(roll);
     if (el.out.textContent !== t) el.out.textContent = t;
     if (el.chip.hidden !== !roll) el.chip.hidden = !roll;
+    const off = this.aimOff();
+    if (el.aimChip && el.aimChip.hidden !== !off) el.aimChip.hidden = !off;
   }
   // An arrow of the point looked at (the first page's AIM_WAIT, AIM_EVERY and AIM_CLICK): a step at the press, and while the press is
   // held a step every 120 ms after 400 ms, until it is lifted, leaves the arrow, the arrow is gone (the panel filled again under the
@@ -530,16 +599,18 @@ export class UI {
 
   // the model's physical values by group (the old Model section's rows: a name, a slider on the value's own scale, the value with its
   // unit and, while it is not the default, a chip back to it), under each group the numbers that follow (modelShown)
+  // (a value's name, which may quote the model's numbers: lambda's outer point is at the disk's radius)
+  parName(k) { const n = this.w.physics.names[k]; return typeof n === 'function' ? n(this.app.numbers()) : n; }
   fillPhysics(body) {
     const wp = this.w.physics, par = this.app.state.par;
     body.append(h('p', { class: 'note lead' }, wp.note));
     for (const [g, keys] of PAR_GROUPS) {
       body.append(h('div', { class: 'pgroup' }, h('h4', {}, wp.groups[g]), ...keys.map((k) => {
-        const input = h('input', { type: 'range', min: 0, max: 1000, step: 1, 'aria-label': wp.names[k], on: { input: (ev) => this.app.setParam(k, parOf(k, ev.target.value)) } });
+        const input = h('input', { type: 'range', min: 0, max: 1000, step: 1, 'aria-label': this.parName(k), on: { input: (ev) => this.app.setParam(k, parOf(k, ev.target.value)) } });
         input.value = String(parPos(k, parValue(par, k)));
         // (the name, the value and the chip on a line, the slider the panel's width under them)
-        return h('div', { class: 'param phys', 'data-k': k }, h('span', { class: 'name' }, wp.names[k]), h('output', {}),
-          h('button', { type: 'button', class: 'chip small', 'aria-label': wp.reset(wp.names[k]), on: { click: () => this.app.setParam(k, parDef(k)) } }, wp.def), input);
+        return h('div', { class: 'param phys', 'data-k': k }, h('span', { class: 'name' }, this.parName(k)), h('output', {}),
+          h('button', { type: 'button', class: 'chip small', 'aria-label': wp.reset(this.parName(k)), on: { click: () => this.app.setParam(k, parDef(k)) } }, wp.def), input);
       }), h('p', { class: 'derived', 'data-g': g })));
     }
     body.append(h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip resetAll', on: { click: () => this.app.setParams({}) } }, wp.resetAll)));
@@ -699,7 +770,7 @@ export class UI {
       for (const p of document.querySelectorAll('#panel .derived')) {
         const g = p.dataset.g;
         p.textContent = g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(d.snow), t1: String(Math.round(d.tMid1)) })
-          : g === 'wind' && d.mdotStar != null ? wp.wind({ star: sci(d.mdotStar), fStar: String(Math.round(100 * d.fStar)), share: String(Math.round(100 * d.windShare)) })
+          : g === 'wind' && d.mdotStar != null ? wp.wind({ star: sci(d.mdotStar), fStar: String(Math.round(100 * d.fStar)), share: String(Math.round(100 * d.windShare)), rOut: this.app.numbers().rOut })
           : g === 'planets' ? wp.planets : '';
         p.hidden = !p.textContent;
       }
@@ -708,6 +779,14 @@ export class UI {
       if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
       this.reread();
       this.updateLabels(true);
+      // (the names that quote the model's numbers, and the rail's mark of the disk, which goes with its radius)
+      for (const row of document.querySelectorAll('#panel .param.phys')) {
+        const k = row.dataset.k, nm = this.parName(k);
+        $('.name', row).textContent = nm;
+        $('input', row).setAttribute('aria-label', nm);
+        $('button', row).setAttribute('aria-label', this.w.physics.reset(nm));
+      }
+      this.layoutRail();
     }
     for (const row of document.querySelectorAll('#panel .planet')) {
       const p = st.planets[+row.dataset.i];
@@ -1012,7 +1091,7 @@ export class UI {
 
   // ---- intro, hint, toast ----
   maybeIntro() {
-    if (localStorage.getItem('dl-next-seen')) { this.fadeHint(6000); return; }
+    if (storeGet('dl-next-seen')) { this.fadeHint(6000); return; }
     $('#intro').hidden = false;
     $('#hint').hidden = true;
     $('#caption').hidden = true;
@@ -1022,7 +1101,7 @@ export class UI {
     if ($('#intro').hidden) return;
     $('#intro').hidden = true;
     $('#hint').hidden = false;
-    localStorage.setItem('dl-next-seen', '1');
+    storeSet('dl-next-seen', '1');
     if (this.captionFor) this.showCaption(this.captionFor);
     this.fadeHint(5000);
   }
@@ -1133,7 +1212,7 @@ export class UI {
     now.addEventListener('pointermove', (ev) => {
       if (!drag) return;
       // (the rail's height as it is drawn, as the pointer moves: the presenter scales it, style.css)
-      const H = rail.getBoundingClientRect().height, dec = (this.railTop - this.railBot) * (ev.clientY - drag.y) / H;
+      const H = Math.max(1, rail.getBoundingClientRect().height), dec = (this.railTop - this.railBot) * (ev.clientY - drag.y) / H;
       this.c.set({ d: drag.d * Math.pow(10, -dec) });
     });
     const end = () => { drag = null; };
@@ -1156,13 +1235,13 @@ export class UI {
     for (const el of rail.querySelectorAll('.ticks [data-s]')) el.style.top = `${this.railY(+el.dataset.s)}px`;
     for (const b of $('.marks', rail).children) {
       const L = LANDMARKS.find((x) => x.id === b.dataset.id);
-      b.style.top = `${this.railY(scaleOf(L.view.d))}px`;
+      b.style.top = `${this.railY(scaleOf(landmarkD(L, this.app.diskK())))}px`;
     }
   }
 
   flyLandmark(L) {
     this.endTour(false);
-    const v = this.e.view, to = { d: L.view.d, tx: 0, ty: 0, tz: 0 };
+    const v = this.e.view, to = { d: landmarkD(L, this.app.diskK()), tx: 0, ty: 0, tz: 0 };
     if (L.view.el !== undefined) to.el = L.view.el;
     if (L.id === 'planet') { const p = this.app.planetAt(); to.tx = p.x; to.ty = p.y; }
     this.app.clearPlace();
@@ -1171,13 +1250,15 @@ export class UI {
   }
 
   updateRail() {
-    const s = scaleOf(this.e.view.d), now = $('#rail .now');
-    now.style.top = `${this.railY(s)}px`;
+    const s = scaleOf(this.e.view.d), now = $('#rail .now'), y = this.railY(s);
+    now.style.top = `${y}px`;
     $('span', now).textContent = `${fmtAu(s)} au`;
     now.setAttribute('aria-valuenow', String(Math.round(100 * (this.railTop - Math.log10(s)) / (this.railTop - this.railBot))));
     for (const b of $('#rail .marks').children) {
       const L = LANDMARKS.find((x) => x.id === b.dataset.id);
-      b.classList.toggle('near', Math.abs(Math.log10(scaleOf(L.view.d) / s)) < 0.18);
+      b.classList.toggle('near', Math.abs(Math.log10(scaleOf(landmarkD(L, this.app.diskK())) / s)) < 0.18);
+      // (a name level with the pill, within its half height (11 px) and the name's (9 px), stands left of it: style.css .aside)
+      b.classList.toggle('aside', Math.abs(parseFloat(b.style.top) - y) < 20);
     }
   }
 
@@ -1305,7 +1386,6 @@ export class UI {
     const mag = (this.e.r.magVis || 0) > 0.5, hall = !!(this.e.r.faceU && this.e.r.faceU.low[1] > 0.5);
     if (mag !== !!this.keyMag || hall !== !!this.keyHall) { this.keyMag = mag; this.keyHall = hall; this.updateKey(this.app.faceMaps); }
     if (this.app.state.look === 'co' && full) this.coKey();
-    const v = this.e.view, off = Math.hypot(v.tx, v.ty, v.tz);
-    $('#home').hidden = !(off > 0.02 * Math.max(v.d, 0.05) && off > 1e-3) || this.app.state.place === 'planet';
+    $('#home').hidden = !this.aimOff();
   }
 }
