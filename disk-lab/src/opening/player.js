@@ -11,7 +11,6 @@
 import { OpeningRender } from './render.js';
 import { frameAt, project, T_END, T_PEAK, CAPTIONS, FAR, M, PLANETS } from './path.js';
 import { placeById } from '../places.js';
-import { SEEN } from '../opening.js';
 
 const HOLD_MIN = 1.6;      // the Earth's shortest hold (s), and its longest while the engine starts
 const HOLD_MAX = 5;
@@ -314,7 +313,6 @@ export class Player {
     s.replaceChildren();
     s.removeAttribute('style');
     s.removeAttribute('aria-label');
-    try { localStorage.setItem(SEEN, '1'); } catch { /* (where storage is off it plays again on the next visit) */ }
     // (the introduction the page put off for the opening: main.js gave the engine to it rather than show that)
     const engine = this.engineSet || this.op.engine;
     this.op.close();

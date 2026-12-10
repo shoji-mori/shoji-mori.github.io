@@ -178,6 +178,17 @@ const app = {
     this.writeHash();
   },
 
+  // the observed looks seen through their telescopes' beams (engine/beam.js; the look panel's switch, off at first): the picture
+  // drawn again, and the gas line's range found again for its maps as the beam leaves them
+  setBeam(on) {
+    const o = this.engine.r.opt;
+    this.state.beam = o.beam = !!on;
+    o.co.hold = false;
+    this.engine.changed();
+    this.ui.beamShown();
+    this.writeHash();
+  },
+
   // the cut: its kind (null: none), what its face shows ('none': the cut alone) and the azimuth it faces, degrees (none given: as
   // it faces while it stays open, or toward the eye as it is opened: engine.js setCut)
   setCut(kind, q = 'T', az = null) {
@@ -300,6 +311,7 @@ const app = {
     this.state.place = st.place;
     this.state.look = st.look;
     this.state.co = st.co;
+    this.state.beam = !!st.beam;
     this.state.faceOp = st.faceOp;
     this.state.op = st.op;
     this.state.col = st.col;
@@ -307,6 +319,7 @@ const app = {
     this.state.nstars = st.nstars;
     this.state.show = st.show;
     e.r.opt.faceA = st.faceOp;
+    e.r.opt.beam = this.state.beam;
     e.setCo(st.co);
     this.applyTune();
     this.applyShow();
@@ -389,7 +402,7 @@ async function start() {
   // (where the browser cannot draw the live model, or with ?still=1, the stills: stills.js)
   const why = new URLSearchParams(location.search).get('still') === '1' ? 'forced' : glWhy();
   if (why) { showStills(app, why); window.__app = app; return; }
-  // (on a plain first visit, the opening, which plays while the engine starts under it: opening.js)
+  // (on a plain visit, the opening, which plays while the engine starts under it: opening.js)
   if (openingWanted()) app.opening = startOpening(app);
   try {
     app.engine = new Engine(canvas, { quality: app.state.quality, lines: document.getElementById('lines') });
@@ -407,6 +420,8 @@ async function start() {
   e.setCo(app.state.co);
   if (app.state.look !== 'model') app.state.cut = { kind: null, q: app.state.cut ? app.state.cut.q : 'T', az: null };
   e.r.opt.faceA = app.state.faceOp;
+  // (the link's telescope beam: the picture drawn again with it, for the first may already be shown without)
+  if (app.state.beam) { e.r.opt.beam = true; e.changed(); }
   e.setClock({ t: app.state.time.t, speed: app.state.time.speed, run: false });
   if (app.state.waves) e.setWaves(true, true);
   app.control = new ViewControl(canvas, e, {

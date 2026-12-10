@@ -446,6 +446,19 @@ dialog#news p.old a{color:var(--accent)}
 #lost p{margin:0}
 
 /* the site's mark, faint, at the lower right (above the dock where it fills a phone's width); hidden by the visitor's choice */
+/* the telescope's beam (ui.js beamShown): a circle of its FWHM at its true size, its size above it; in the lower right corner, as
+   observers draw it in one, between the dock and the mark (the place's card has the lower left); above the dock where the dock
+   leaves no room beside it, and on a phone beside the mark there */
+#beam{position:absolute;right:84px;bottom:calc(var(--safe-b) + 18px);display:flex;flex-direction:column-reverse;align-items:flex-end;gap:6px;
+  pointer-events:none;font-size:11px;line-height:1;color:var(--text-2);text-shadow:0 0 6px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.9);
+  font-variant-numeric:tabular-nums}
+#beam[hidden],#beam i[hidden]{display:none}
+#beam i{display:block;flex:none;box-sizing:border-box;border-radius:50%;border:1px solid rgba(236,240,246,.85);background:rgba(236,240,246,.18)}
+@media (max-width:920px){#beam{right:var(--pad);bottom:calc(var(--safe-b) + 98px)}}
+@media (max-width:640px){#beam{right:66px;bottom:calc(var(--safe-b) + 84px)}}
+/* (not seen through the glass of the panel or the place's card where they come over it: a smudge there, 2026-12-10) */
+@media (max-width:920px){#app:has(#panel:not([hidden])) #beam{visibility:hidden}}
+@media (max-width:640px){#app:has(#caption:not([hidden])) #beam{visibility:hidden}}
 #mark{position:absolute;right:16px;bottom:calc(var(--safe-b) + 14px);width:56px;height:auto;opacity:.13;pointer-events:none;user-select:none}
 /* (on the picture, under what comes after it in the page: the caption and the panel, which reach its corner on a phone; over the
    opening, as it was) */
@@ -512,7 +525,7 @@ dialog#news p.old a{color:var(--accent)}
 #stillWhy{margin-top:10px;font-size:11.5px;line-height:1.55;color:var(--text-3)}
 #app[data-state=stills] #stillRoom,#app[data-state=stills] #stillWhy{display:block}
 #app[data-state=stills] #stage,#app[data-state=stills] #lines,#app[data-state=stills] #labels,#app[data-state=stills] #key,#app[data-state=stills] #dock,
-#app[data-state=stills] #rail,#app[data-state=stills] #hint,#app[data-state=stills] #intro,#app[data-state=stills] #caption .close,
+#app[data-state=stills] #rail,#app[data-state=stills] #beam,#app[data-state=stills] #hint,#app[data-state=stills] #intro,#app[data-state=stills] #caption .close,
 #app[data-state=stills] #caption .actions,#app[data-state=stills] .tourNav .end{display:none}
 #app[data-state=stills] #caption{left:max(var(--pad),calc(50% - 300px));width:min(600px,calc(100vw - 2 * var(--pad)));bottom:calc(var(--safe-b) + 18px)}
 @media (max-width:640px){#app[data-state=stills] #mark{bottom:auto;top:calc(var(--safe-t) + 66px)}}   /* (no dock to sit above: off the caption) */
@@ -537,7 +550,7 @@ dialog#news p.old a{color:var(--accent)}
 #opening .skip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #app[data-opening] #top,#app[data-opening] #key,#app[data-opening] #rail,#app[data-opening] #caption,#app[data-opening] #probe,
 #app[data-opening] #home,#app[data-opening] #hint,#app[data-opening] #panel,#app[data-opening] #dock,#app[data-opening] #intro,
-#app[data-opening] #toast,#app[data-opening] #hud,#app[data-opening] #labels{display:none!important}
+#app[data-opening] #toast,#app[data-opening] #hud,#app[data-opening] #labels,#app[data-opening] #beam{display:none!important}
 @media (max-width:640px){#opening .cap{bottom:calc(var(--safe-b) + 60px)}#opening .scale{bottom:calc(var(--safe-b) + 26px)}}
 
 /* narrow stages: the dock fills the width, the panel is a sheet, the rail keeps its marker and its dots */

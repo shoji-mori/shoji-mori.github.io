@@ -8,6 +8,19 @@
 
 export const CHANGES = [
   {
+    v: '2.3', date: '2026-12-10',
+    ja: [
+      ['見え方', '観測の見え方に「望遠鏡の分解能でぼかす」スイッチを加えました(初期は切)。可視光は VLT/SPHERE(0.04″)、中間赤外は JWST/MIRI(0.33″)、ミリ波は ALMA(0.035″)、ガス輝線は ALMA(0.15″)の分解能で、おうし座の距離 140 pc にある円盤がどう写るかを示します。右下の円がビームの大きさです。'],
+      ['オープニング', '初期設定で開いたときは、毎回オープニングから始まるように(これまでは初回だけ)。いつでも飛ばせます。'],
+      ['修正', 'オープニングのあと、右の縮尺の目盛りと名前が上端に重なっていたのを直しました。オープニングの終わりに、同じ計算を毎コマ頼み直していた無駄もなくしました。']
+    ],
+    en: [
+      ['Looks', 'A “Blur to the telescope’s resolution” switch for the observed looks (off at first): visible light at the resolution of VLT/SPHERE (0.04″), mid-infrared of JWST/MIRI (0.33″), millimetre of ALMA (0.035″) and the gas line of ALMA (0.15″), for a disk at the distance of Taurus, 140 pc. The circle at the lower right is the beam.'],
+      ['Opening', 'A plain visit now starts with the opening every time (until now the first visit only). Skip it at any time.'],
+      ['Fixes', 'After the opening the scale rail’s ticks and names no longer pile up at its top, and the opening’s end no longer asks for the same calculation again every frame.']
+    ]
+  },
+  {
     v: '2.2', date: '2026-12-10',
     ja: [
       ['画面', 'パネルとドックを Liquid Glass の質感に。文字の載る面と小さな操作の 2 段階のガラスに分け、右上のボタンを一つのカプセルにまとめ、ドックで開いているパネルを示す丸い印が滑って動きます。ボタンは押すと少しふくらみ、パネルは押したボタンから開きます。携帯ではパネルが画面の端から浮き、スイッチとスライダーも新しい形に(対応するブラウザーでは小さな操作の縁がわずかに屈折します)。'],

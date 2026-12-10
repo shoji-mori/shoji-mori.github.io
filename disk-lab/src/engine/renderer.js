@@ -1,7 +1,8 @@
 // The renderer: marches a look's tables into a float target, averaging frames while the view holds still, and shows it.
 
 import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError } from './gl.js';
-import { marchFS, showFS, METER_FS, CO_METER_FS, BLUR_FS } from './shaders.js';
+import { marchFS, showFS, METER_FS, CO_METER_FS, BLUR_FS, BEAM_FS } from './shaders.js';
+import { beamAu, FWHM_SIGMA, LOOK_OF_MODE } from './beam.js';
 import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
 import { DiskMap } from './diskmap.js';
 import { M, asymSm } from '../model/disk.js';
@@ -49,6 +50,9 @@ export class Renderer {
     this.bloomP = program(gl, FULLSCREEN_VS, showFS(grid, { bloomSrc: true }), 'bloom');
     this.blurP = program(gl, FULLSCREEN_VS, BLUR_FS, 'blur');
     this.bloomA = this.bloomB = null;
+    this.beamP = program(gl, FULLSCREEN_VS, BEAM_FS, 'beam');
+    this.beamL = [];             // (the beam's targets, a level each: beamPass)
+    this.beamed = null;          // (the beam's convolution of the average the display pass reads, or null: present)
     this.dmap = new DiskMap(gl);
     this.vao = gl.createVertexArray();
     this.faceT = null;
@@ -86,7 +90,8 @@ export class Renderer {
                                    // a key left out: the look's own
       windK: 1,                    // the wind's brightness in the model look (its WIND_GAIN)
       stars: 1,                    // the number of the stars behind, times the default's (its opt.stars)
-      faceA: FACE_OPACITY          // the cut's painted face: its opacity (1 opaque; less, what lies behind it shows through)
+      faceA: FACE_OPACITY,         // the cut's painted face: its opacity (1 opaque; less, what lies behind it shows through)
+      beam: false                  // an observed look seen through its telescope's beam (beam.js; the look panel's switch)
     };
     gl.disable(gl.DEPTH_TEST);
   }
@@ -390,8 +395,12 @@ export class Renderer {
   // the uniforms of a pixel's display value (shade in the display pass), for the display and for the glow's source
   shadeUniforms(s, cam, sc) {
     const gl = this.gl, o = this.opt, W = this.canvas.width, H = this.canvas.height;
-    bindTex(gl, 0, this.acc.tex[0].tex, s.u.uCol);
-    bindTex(gl, 4, this.acc.tex[1].tex, s.u.uKept);
+    // (the average, or its convolution with the telescope's beam: beamPass)
+    const src = this.beamed || this.acc;
+    bindTex(gl, 0, src.tex[0].tex, s.u.uCol);
+    bindTex(gl, 4, src.tex[1].tex, s.u.uKept);
+    gl.uniform1f(s.u.uBeamOn, this.beamed ? 1 : 0);
+    gl.uniform2fv(s.u.uBeamUv, this.beamed ? this.beamUv : [1, 1]);
     gl.uniformMatrix3fv(s.u.uBasis, false, cam.basis);
     gl.uniform2f(s.u.uTan, cam.tanX, cam.tanY);
     gl.uniform2f(s.u.uRes, W, H);
@@ -399,7 +408,8 @@ export class Renderer {
     if (s.u.uStarsN) gl.uniform1f(s.u.uStarsN, o.stars);   // (the number of the stars behind, in the variant for it: showNow)
     gl.uniform1f(s.u.uPix, 2 * cam.tanY / H);
     gl.uniform1f(s.u.uDpr, o.dpr ?? 1);   // (the canvas's pixels a CSS pixel: the stars behind, the cut face's lines)
-    gl.uniform1f(s.u.uSky, o.sky * (this.look.sky ?? 1));   // (no stars behind in the millimetre look: the old round 22u)
+    // (no stars behind in the millimetre look: the old round 22u; none through the telescope's beam, where each would be a beam wide)
+    gl.uniform1f(s.u.uSky, this.beamed ? 0 : o.sky * (this.look.sky ?? 1));
     gl.uniform1f(s.u.uDip, o.dip ?? 1);
     gl.uniform2f(s.u.uSkyTurn, Math.cos(o.turn || 0), Math.sin(o.turn || 0));   // (engine.js turnStep)
     // (the gas line: its map, the automatic range, moment 1's range for the inclination and the distance, the old coRange: +-12 km/s
@@ -410,21 +420,100 @@ export class Renderer {
     gl.uniform3fv(s.u.uCam, cam.pos);
     gl.uniform1f(s.u.uStarR, o.starR);
     // the star on the screen
+    const st = this.starOn(cam, sc);
+    if (st) {
+      gl.uniform3f(s.u.uStarScr, st.x, st.y, 1);
+      gl.uniform1f(s.u.uStarPx, st.px);
+      gl.uniform3fv(s.u.uStarI, st.I);
+    } else gl.uniform3f(s.u.uStarScr, 0, 0, 0);
+  }
+
+  // The star on the screen (the canvas's pixels), its radius in pixels and its light as a point; null (and starOnScreen) where it is
+  // behind the eye or not drawn.
+  starOn(cam, sc) {
+    const o = this.opt, W = this.canvas.width, H = this.canvas.height;
     const v = cam.pos.map((x) => -x), z = v[0] * cam.fwd[0] + v[1] * cam.fwd[1] + v[2] * cam.fwd[2];
-    if (z > 1e-6 && this.starShown()) {
-      const x = (v[0] * cam.right[0] + v[1] * cam.right[1] + v[2] * cam.right[2]) / z / cam.tanX;
-      const y = (v[0] * cam.up[0] + v[1] * cam.up[1] + v[2] * cam.up[2]) / z / cam.tanY;
-      const px = Math.atan(o.starR / Math.max(sc.d, 1e-9)) / (2 * cam.tanY / H);
-      this.starOnScreen = { x: (x + 1) * 0.5 * W, y: (y + 1) * 0.5 * H, px, W, H };
-      gl.uniform3f(s.u.uStarScr, (x + 1) * 0.5 * W, (y + 1) * 0.5 * H, 1);
-      gl.uniform1f(s.u.uStarPx, px);
-      // (its halo, which grows with the resolved disk, gives way to the magnetosphere's surface and halo close up, as the old engine's
-      // glow did: its profile was a fixed few pixels, none past the limb of a star this large)
-      // (in an observed look its glow as the old LOOK_STAR has it, the star's disk, where the march resolves it, as it is)
-      // (and, in an observed look, as bright as the star is: the old starL's lumBase, L9887; opt.lstar)
-      const lstar = this.look.mode ? (o.lstar ?? 1) : 1;
-      gl.uniform3fv(s.u.uStarI, STAR_COL.map((c) => c * o.starI * (this.look.star ?? 1) * lstar * sc.vis * (1 - (this.magVis || 0))));
-    } else { gl.uniform3f(s.u.uStarScr, 0, 0, 0); this.starOnScreen = null; }
+    if (!(z > 1e-6 && this.starShown())) return (this.starOnScreen = null);
+    const x = (v[0] * cam.right[0] + v[1] * cam.right[1] + v[2] * cam.right[2]) / z / cam.tanX;
+    const y = (v[0] * cam.up[0] + v[1] * cam.up[1] + v[2] * cam.up[2]) / z / cam.tanY;
+    const px = Math.atan(o.starR / Math.max(sc.d, 1e-9)) / (2 * cam.tanY / H);
+    this.starOnScreen = { x: (x + 1) * 0.5 * W, y: (y + 1) * 0.5 * H, px, W, H };
+    // (its halo, which grows with the resolved disk, gives way to the magnetosphere's surface and halo close up, as the old engine's
+    // glow did: its profile was a fixed few pixels, none past the limb of a star this large)
+    // (in an observed look its glow as the old LOOK_STAR has it, the star's disk, where the march resolves it, as it is)
+    // (and, in an observed look, as bright as the star is: the old starL's lumBase, L9887; opt.lstar)
+    const lstar = this.look.mode ? (o.lstar ?? 1) : 1;
+    const I = STAR_COL.map((c) => c * o.starI * (this.look.star ?? 1) * lstar * sc.vis * (1 - (this.magVis || 0)));
+    return { ...this.starOnScreen, I };
+  }
+
+  // The telescope's beam (beam.js; the look panel's switch, opt.beam), in an observed look: the average convolved with a round
+  // Gaussian of the beam's FWHM at the point looked at, before the display pass reads it as it reads the average (the light, the kept
+  // light; in the gas line its maps, moment 1 then from the convolved moment 0 and its product with the velocity, as a convolved
+  // cube's is). The star's glow is drawn into the kept light in the first pass (shaders.js BEAM_FS), so that it is convolved with the
+  // rest. A beam of sigma under 6 texels of the average is taken on the average itself; a wider one at a level of halvings (each
+  // texel of a level 2 x 2 of the one before, in a tent: BEAM_FS), where it is 3 to 6 texels, less the spread the halvings and the
+  // display's bilinear reading give there (a quarter of a texel squared, 1 - 4^-L of it, and a sixth). Under a third of a texel the
+  // picture is left as it is. Returns the target the display pass reads, or null; beamUv, the picture's texture coordinates in it.
+  // (Its targets are half floats, as the average is: below 6e-5 they step by 6e-8, and a pass may round a value down by a step, 2 + L
+  // of them at most: where the gain is the observed looks' largest, 32 (the mid-infrared's, 60 to 120 au from the star: L up to 7),
+  // about a twentieth of the least step the display shows, an 8-bit step of the stretch, 3.4e-4 of light.)
+  beamPass(cam, sc) {
+    const gl = this.gl, acc = this.acc, id = this.opt.beam && this.look ? LOOK_OF_MODE[this.look.mode || 0] : null;
+    if (!id || !acc) {
+      // (the targets given back while there is no beam to draw: the switch off, the model look)
+      for (const T of this.beamL) if (T) { freeTarget(gl, T.d); freeTarget(gl, T.t); }
+      this.beamL = [];
+      return null;
+    }
+    const sig = beamAu(id) / FWHM_SIGMA * acc.h / (2 * cam.d * cam.tanY);   // (sigma in the average's texels at the point looked at)
+    if (!(sig > 1 / 3)) return null;
+    // (the level: at most where the picture is still 4 texels across)
+    const L = Math.min(sig < 6 ? 0 : Math.floor(Math.log2(sig / 3)), Math.max(0, Math.floor(Math.log2(Math.min(acc.w, acc.h) / 4))));
+    const sL = sig / 2 ** L, spread = L ? 0.25 * (1 - 4 ** -L) + 1 / 6 : 0, sg = Math.sqrt(Math.max(sL * sL - spread, 0.25));
+    const level = (l) => {
+      const w = Math.ceil(acc.w / 2 ** l), h = Math.ceil(acc.h / 2 ** l);
+      let T = this.beamL[l];
+      if (!T || T.w !== w || T.h !== h) {
+        if (T) { freeTarget(gl, T.d); freeTarget(gl, T.t); }
+        const spec = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR };
+        // (d: the level's halving, and the convolution's result; t: between the convolution's two passes)
+        T = this.beamL[l] = { w, h, d: target(gl, w, h, [spec, spec]), t: target(gl, w, h, [spec, spec]) };
+      }
+      return T;
+    };
+    const p = this.beamP, star = this.look.mode !== 4 ? this.starOn(cam, sc) : null;   // (the gas line draws no star)
+    gl.useProgram(p.prog);
+    gl.uniform2f(p.u.uRes, this.canvas.width, this.canvas.height);
+    if (star) {
+      gl.uniform3f(p.u.uStarScr, star.x, star.y, 1);
+      gl.uniform1f(p.u.uStarPx, star.px);
+      gl.uniform3fv(p.u.uStarI, star.I);
+      gl.uniform1f(p.u.uCore, Math.max(0.8, this.canvas.width / acc.w));   // (the core at least as wide as the average's texels)
+    }
+    let src = acc, glow = star ? 1 : 0;
+    const pass = (dst, T, kind, dir) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+      gl.viewport(0, 0, T.w, T.h);
+      bindTex(gl, 0, src.tex[0].tex, p.u.uSrc0);
+      bindTex(gl, 1, src.tex[1].tex, p.u.uSrc1);
+      gl.uniform2f(p.u.uSrcTexel, 1 / src.tex[0].w, 1 / src.tex[0].h);
+      gl.uniform2f(p.u.uDstTexel, 1 / T.w, 1 / T.h);
+      gl.uniform1i(p.u.uPass, kind);
+      gl.uniform1f(p.u.uGlow, glow);
+      if (dir) gl.uniform2fv(p.u.uDir, dir);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      src = dst; glow = 0;
+    };
+    for (let l = 1; l <= L; l++) { const T = level(l); pass(T.d, T, 0, null); }
+    const T = level(L);
+    gl.uniform1f(p.u.uSig, sg);
+    gl.uniform1i(p.u.uTaps, Math.min(32, Math.ceil(3 * sg)));
+    pass(T.t, T, 1, [1 / T.w, 0]);
+    pass(T.d, T, 1, [0, 1 / T.h]);
+    bindTex(gl, 0, null); bindTex(gl, 1, null);
+    this.beamUv = [acc.w / (2 ** L * T.w), acc.h / (2 ** L * T.h)];
+    return T.d;
   }
 
   // The glow of the bright parts (the old engine's bloomPass): gathered at a quarter of the canvas on each side, blurred along x and
@@ -460,6 +549,7 @@ export class Renderer {
   present(cam, sc = this.sceneFor(cam)) {
     const gl = this.gl, o = this.opt, s = this.showNow(), W = this.canvas.width, H = this.canvas.height;
     gl.bindVertexArray(this.vao);
+    this.beamed = this.beamPass(cam, sc);
     // (the finish in the model look only, as the old engine's: an observed look keeps the plain stretch it is compared by, its
     // DESIGN.md section 21)
     const fin = this.look ? this.look.finish ?? 1 : 1, glow = o.fx > 1 && fin > 0;
@@ -556,7 +646,9 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.coMeterT.fbo);
     gl.viewport(0, 0, w, h);
     gl.useProgram(this.coMeterP.prog);
-    bindTex(gl, 0, acc.tex[0].tex, this.coMeterP.u.uCol);
+    // (the maps as they are shown: through the telescope's beam, where it is on, its last convolution, present)
+    bindTex(gl, 0, (this.beamed || acc).tex[0].tex, this.coMeterP.u.uCol);
+    gl.uniform2fv(this.coMeterP.u.uBeamUv, this.beamed ? this.beamUv : [1, 1]);
     gl.uniform1f(this.coMeterP.u.uCoScale, o.co.mode === 'm0' ? 100 / 730 : 1 / 220);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const buf = this.meterBuf || (this.meterBuf = gl.createBuffer());

@@ -73,6 +73,12 @@ export const WORDS = {
       mm: { label: 'ミリ波', note: 'ミリ波。赤道面に沈んだ小石の熱放射です。' },
       co: { label: 'ガス輝線', note: 'ガスが出す輝線。ドップラー効果で、ガスの動きが色と形に現れます。' }
     },
+    // the telescope's beam (engine/beam.js): the look panel's switch and its note, and the circle's name at the picture's lower right
+    beam: {
+      label: '望遠鏡の分解能でぼかす',
+      note: (tel, band, arcsec, au) => `オンにすると、${tel}(${band})の分解能 ${arcsec}″ でぼかします。おうし座の距離 140 pc では ${au} au にあたり、これより細かい構造は見分けられません。`,
+      mark: 'ビーム'
+    },
     // the gas line's maps, its key and its channel (the old page's coModes, coNotes, velocity and its colour bar's words)
     co: {
       maps: 'ガス輝線の表示',
@@ -350,6 +356,11 @@ export const WORDS = {
       mir: { label: 'Mid-IR', note: 'Mid-infrared: the warm surface glows, brightest close in.' },
       mm: { label: 'Millimetre', note: 'Millimetre: the thermal glow of the pebbles at the midplane.' },
       co: { label: 'Gas line', note: 'An emission line of the gas: its Doppler shift shows how the gas moves.' }
+    },
+    beam: {
+      label: 'Blur to the telescope’s resolution',
+      note: (tel, band, arcsec, au) => `When on, the picture is blurred to the resolution of ${tel} at ${band}, ${arcsec}″: ${au} au at the distance of Taurus, 140 pc. Anything finer cannot be told apart.`,
+      mark: 'Beam'
     },
     co: {
       maps: 'Line map',

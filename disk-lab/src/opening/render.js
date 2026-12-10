@@ -13,6 +13,11 @@ import { makeStars, STRIDE } from './stars.js';
 import { M, TAN, PLANETS, SUN_DIR_E, NPOLE_E, MOON_E, CAM_E, U_T, Q_TAURUS, CORE_G, SUN_G, T_PEAK, FAR, frameAt, inFrame, ss } from './path.js';
 
 const RAD = Math.PI / 180;
+// The live model's envelope and wind as a table for the last stage (requestEngineFields): off for now. Once it first arrived (on
+// 2026-12-10, a slip, gl for this.gl, had kept it from ever arriving) its wind's light drew rings near the star, the march's few
+// steps crossing the table's sharp edges in latitude (shaders.js PROTO_FS); the last stage keeps the analytic fit, as v2.2 drew it,
+// with the live disk's radius, jet and display settings (syncEngine), until its march takes the table without them.
+const ENV_TABLE = false;
 const litOf = (c, lit) => { const d = c.map((x) => 0.6 * x), m = Math.max(d[0], d[1], d[2], 1e-4); return d.map((x, i) => x / m * lit[i]); };
 
 // ---- the world's fixed numbers ----
@@ -363,7 +368,7 @@ export class OpeningRender {
   // The live engine's envelope and wind sampled in the worker onto a 128 x 128 table on (ln r, signed sqrt|mu|), so the opening's
   // final frames match any disk radius R_out, wind parameters, or one-sided wind asymmetry in the live model.
   requestEngineFields(e, onDone = null) {
-    if (!e || !e.F || !e.work || this.dead) return Promise.resolve(false);
+    if (!ENV_TABLE || !e || !e.F || !e.work || this.dead) return Promise.resolve(false);
     const gen = e.builtGen;
     if (this.envGen === gen && this.envT) return Promise.resolve(true);
     if (this.envAsk === gen && this.envWait) return this.envWait;
@@ -374,7 +379,7 @@ export class OpeningRender {
       if (this.envT && this.envT.w === t.w && this.envT.h === t.h) updateTexture(this.gl, this.envT, t.data);
       else {
         if (this.envT) this.gl.deleteTexture(this.envT.tex);
-        this.envT = texture(this.gl, { w: t.w, h: t.h, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: t.data });
+        this.envT = texture(this.gl, { w: t.w, h: t.h, internal: this.gl.RGBA16F, format: this.gl.RGBA, type: this.gl.FLOAT, data: t.data });
       }
       this.envGen = gen;
       if (onDone) onDone();

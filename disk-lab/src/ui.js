@@ -7,6 +7,7 @@ import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
 import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './engine/looks/co.js';
+import { BEAMS, beamAu, beamAuText } from './engine/beam.js';
 import { aOf, sliderOfA, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './planets.js';
 import { PAR_GROUPS, parDef, parOf, parPos, parText, parValue, sci } from './params.js';
 import { MOVES, PACES } from './talk.js';
@@ -72,6 +73,8 @@ const coTicks = (top, shares) => shares.map((q) => {
   return [Math.min(1, Math.sqrt(n / top)), String(n)];
 });
 const kms = (v) => `${v >= 0 ? '+' : '\u2212'}${Math.abs(v).toFixed(2)} km/s`;
+// the largest telescope beam drawn at its true size, as a share of the picture's shorter side (beamShown)
+const BEAM_MAX = 0.2;
 const fmtAu = (s) => (s >= 100 ? Math.round(s).toString() : s >= 10 ? s.toFixed(0) : s >= 1 ? s.toFixed(1) : s >= 0.1 ? s.toFixed(2) : s.toFixed(3));
 
 export class UI {
@@ -205,6 +208,12 @@ export class UI {
         for (const m of ['chan', 'm1', 'm0']) maps.append(h('button', { type: 'button', 'aria-pressed': String(st.co.mode === m), on: { click: () => this.app.setCo({ mode: m }) } }, w.co.modes[m]));
         body.append(maps, h('p', { class: 'note' }, w.looks.co.note + (st.lang === 'ja' ? '' : ' ') + w.co.notes[st.co.mode]));
       } else body.append(h('p', { class: 'note' }, w.looks[st.look].note));
+      // (an observed look's telescope beam: its switch, and the instrument it takes with the beam's size at the distance of Taurus)
+      if (BEAMS[st.look]) {
+        const b = BEAMS[st.look], inp = h('input', { type: 'checkbox', on: { change: (ev) => this.app.setBeam(ev.target.checked) } });
+        inp.checked = !!st.beam;
+        body.append(h('div', { class: 'toggles opt beam' }, h('label', {}, inp, w.beam.label)), h('p', { class: 'note' }, w.beam.note(b.tel, b.band, b.arcsec, beamAuText(st.look))));
+      }
       body.append(this.viewGroup());
     } else if (id === 'show') {
       body.append(h('h3', {}, w.show.title));
@@ -1387,5 +1396,34 @@ export class UI {
     if (mag !== !!this.keyMag || hall !== !!this.keyHall) { this.keyMag = mag; this.keyHall = hall; this.updateKey(this.app.faceMaps); }
     if (this.app.state.look === 'co' && full) this.coKey();
     $('#home').hidden = !this.aimOff();
+    this.beamShown();
+  }
+
+  // The telescope's beam in the picture's lower right corner, as observers draw it in one (at the lower left beside the scale bar in
+  // a saved picture: lettering.js): a circle of its FWHM at the point looked at, at its true size up to BEAM_MAX of the picture's
+  // shorter side and the room beside the dock (beyond, its size alone), and its size in au; while the beam is on in an observed look.
+  beamShown() {
+    const el = $('#beam'), st = this.app.state, au = st.beam ? beamAu(st.look) : 0;
+    if (!au) { if (!el.hidden) el.hidden = true; return; }
+    const { w, h: H } = this.e.size.css, d = au * H / (2 * this.e.view.d * Math.tan(this.e.fov * Math.PI / 360));
+    const big = d > Math.min(BEAM_MAX * Math.min(w, H), this.beamRoom(el, w, H)), size = `${Math.max(d, 1).toFixed(1)}px`, i = el.firstElementChild;
+    i.hidden = big;
+    if (i.style.width !== size) { i.style.width = size; i.style.height = size; }
+    const txt = `${this.w.beam.mark} ${beamAuText(st.look)} au`;
+    if (el.lastElementChild.textContent !== txt) el.lastElementChild.textContent = txt;
+    if (el.hidden) el.hidden = false;
+  }
+
+  // the room across for the beam's circle where it is beside the dock (style.css #beam): from the dock's right end to the circle's
+  // right, less a gap; measured again when the picture's size or the language (the dock's width) changes, and not while the dock is
+  // not shown. Above the dock (narrow pictures) the share of the picture alone.
+  beamRoom(el, w, H) {
+    if ((this.narrowMq ||= matchMedia('(max-width:920px)')).matches) return Infinity;
+    const dock = $('#dock'), key = `${w}x${H}${this.app.state.lang}`;
+    if (this.beamKey !== key && dock.offsetWidth) {
+      this.beamKey = key;
+      this.beamW = (w - dock.offsetWidth) / 2 - parseFloat(getComputedStyle(el).right) - 12;
+    }
+    return this.beamKey === key ? this.beamW : Infinity;
   }
 }

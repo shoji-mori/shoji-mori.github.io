@@ -1,5 +1,6 @@
 // The picture's own lettering, drawn over a picture of the stage (a saved picture, a video's frame) on its 2D canvas: the names, the
-// key of the cut or of the gas line, a scale bar at the point looked at, and the site's mark. On the page the lettering is HTML over
+// key of the cut or of the gas line, a scale bar at the point looked at (and beside it the telescope's beam, where it is on), and the
+// site's mark. On the page the lettering is HTML over
 // the stage (ui.js); a picture is made apart from it, so it is drawn here as the page lays it out: in CSS px of a stage of the
 // picture's shape, k picture px each, and larger by s for a talk or a slide (the first Disk Lab's round 22j, the owner: 「発表と保存で
 // 大きく」: the type then 2.1 % of the shorter side, as on a stage of 520 px). The names are placed and faded by the page's own rules
@@ -7,6 +8,7 @@
 // of the picture, and kept off the key.
 
 import { stamp } from './share.js';
+import { beamAu, beamAuText } from './engine/beam.js';
 
 const SANS = "Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif";
 const TEXT = '#e9edf3', TEXT2 = '#aeb6c3', TEXT3 = '#7d8796';
@@ -32,13 +34,15 @@ function halo(g, text, x, y, u) {
 // The lettering on the canvas c, whose picture is the engine's view now at the engine's size (k: its pixels per CSS px; s: the
 // lettering's scale). Returns what was drawn, for checks.
 export function letter(c, ui, { k = 1, s = 1, mark = null } = {}) {
-  const g = c.getContext('2d'), u = k * s, pad = Math.min(22, Math.max(12, 0.022 * c.width / k)) * k, out = { names: [], key: false, scale: '' };
+  const g = c.getContext('2d'), u = k * s, pad = Math.min(22, Math.max(12, 0.022 * c.width / k)) * k, out = { names: [], key: false, scale: '', beam: '' };
   g.save();
   g.textBaseline = 'middle';
   const box = ui.keySpec ? drawKey(g, ui.keySpec, pad, 52 * k, u) : null;
   out.key = !!box;
   out.names = drawNames(g, ui, k, u, box ? [box] : []);
-  out.scale = drawScale(g, ui, pad, c.height - pad, k, u);
+  const bar = drawScale(g, ui, pad, c.height - pad, k, u);
+  out.scale = bar.name;
+  out.beam = drawBeam(g, ui, pad + bar.w + 18 * u, c.height - pad, k, u);
   g.restore();
   if (mark) stamp(c, mark);
   return out;
@@ -159,6 +163,28 @@ function drawScale(g, ui, x, y, k, u) {
   g.strokeStyle = 'rgba(236,240,246,.9)'; g.lineWidth = 1.5 * u; g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 3 * u;
   g.beginPath(); g.moveTo(x, y - 5 * u); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 5 * u); g.stroke();
   g.shadowBlur = 0;
+  g.font = font(12 * u, 500); g.fillStyle = 'rgba(236,240,246,.92)'; g.textBaseline = 'alphabetic';
+  halo(g, name, x, y - 9 * u, u);
+  const nameW = g.measureText(name).width;
+  g.restore();
+  return { name, w: Math.max(w, nameW) };   // (what it takes of the line, for the beam beside it)
+}
+
+// The telescope's beam (ui.js beamShown, as the page draws it): a circle of its FWHM at the point looked at, at its true size, its
+// foot on the scale bar's line, up to the scale bar's own longest (150 CSS px; beyond, its size alone), and its size in au on the
+// scale bar's baseline; while the beam is on in an observed look.
+function drawBeam(g, ui, x, y, k, u) {
+  const st = ui.app.state, au = st.beam ? beamAu(st.look) : 0;
+  if (!au) return '';
+  const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look)} au`;
+  g.save();
+  if (d <= 150 * u) {
+    const r = Math.max(d, k) / 2;
+    g.beginPath(); g.arc(x + r, y - r, r, 0, 2 * Math.PI);
+    g.fillStyle = 'rgba(236,240,246,.18)'; g.fill();
+    g.strokeStyle = 'rgba(236,240,246,.85)'; g.lineWidth = k; g.stroke();
+    x += 2 * r + 8 * u;
+  }
   g.font = font(12 * u, 500); g.fillStyle = 'rgba(236,240,246,.92)'; g.textBaseline = 'alphabetic';
   halo(g, name, x, y - 9 * u, u);
   g.restore();

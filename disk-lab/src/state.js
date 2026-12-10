@@ -1,5 +1,6 @@
 // The page's state, and its form in a link: #v=az,el,d[,tx,ty,tz]&look=model&hide=wind,jet&place=whole&t=120&speed=3&lang=ja
 // (co=chan:2, the gas line's map and the channel's velocity, km/s, in its look: co=m1, co=m0)
+// (beam=1: an observed look seen through its telescope's beam, engine/beam.js; written in those looks alone)
 // (cut=half:T, the cut, half or quarter, and what its face shows: T, rho, layers, or none for the cut alone, the model as it is cut;
 // cut=quarter:layers:-65, with the azimuth the cut faces, degrees, where the disk has been turned with its cut: left out while
 // the cut faces the view's eye, as it does when it is opened; faceop=0.6, the opacity of the face's colours, where it is not the
@@ -41,6 +42,7 @@ export function defaults() {
     view: null,
     look: 'model',
     co: { mode: 'chan', v: 2 },   // the gas line's map and channel (the old page's coMode, coV: 2 km/s)
+    beam: false,    // the observed looks seen through their telescopes' beams (the look panel's switch, off at first: beam=1)
     cut: { kind: null, q: 'T', az: null },   // (az: the azimuth the cut faces, degrees; null: the view's eye's, as it is opened)
     faceOp: FACE_OPACITY,   // the opacity of the colours on the cut's face (1: opaque)
     show: Object.fromEntries(SHOW_KEYS.map((k) => [k, true])),
@@ -73,6 +75,7 @@ export function fromHash(st, hash = location.hash) {
     const [m, v] = q.get('co').split(':'), vn = Number(v);
     st.co = { mode: ['chan', 'm1', 'm0'].includes(m) ? m : 'chan', v: v != null && Number.isFinite(vn) ? Math.max(-12, Math.min(12, round(vn, 100))) : st.co.v };
   }
+  if (q.has('beam')) st.beam = q.get('beam') === '1';
   if (q.has('cut')) {
     const [kind, qq, az] = q.get('cut').split(':'), a = Number(az);
     if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers', 'none'].includes(qq) ? qq : 'T', az: az != null && az.trim() !== '' && Number.isFinite(a) ? a : null };
@@ -113,6 +116,7 @@ export function toHash(st, view) {
   if (st.place) parts.push(`place=${st.place}`);
   if (st.look !== 'model') parts.push(`look=${st.look}`);
   if (st.look === 'co') parts.push(`co=${st.co.mode}${st.co.mode === 'chan' ? ':' + round(st.co.v, 100) : ''}`);
+  if (st.beam && st.look !== 'model') parts.push('beam=1');
   if (st.cut && st.cut.kind) {
     // (the azimuth the cut faces, where it is not the eye's by more than the link's own rounding)
     const da = st.cut.az == null ? 0 : st.cut.az - eyeAzOf(view), turnedOff = Math.abs(da - 360 * Math.round(da / 360)) > 0.005;

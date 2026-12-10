@@ -909,6 +909,17 @@ void main() {
   oKept = vec4(K, Tcut);
 }`;
 
+// The star's glow at a canvas pixel, times its light uStarI (the display pass's; and the beam's, which draws it into the light it
+// convolves: BEAM_FS): a point while the star is smaller than a pixel or two (the march draws its disk once it is resolved), a
+// Gaussian of sigma sc pixels (0.8 in the display; wider in the beam's passes, as wide as their texels, with the same light), and a
+// halo around it, wider with the disk.
+const STAR_GLOW = `float starGlow(vec2 px, float sc) {
+  float d = length(px - uStarScr.xy), dd = max(d - uStarPx, 0.0), w = 3.0 + 0.25 * uStarPx;
+  float core = (1.0 - smoothstep(0.8, 2.5, uStarPx)) * 0.64 / (sc * sc) * exp(-0.5 * d * d / (sc * sc));
+  float halo = 0.012 / pow(1.0 + dd * dd / (w * w), 1.15);
+  return core + halo;
+}`;
+
 // The display pass: the march's average, the sky behind it, the star's glow, the tone curve, the finish (as the old engine's, its
 // SHOW_FS: the glow of the bright parts and a tone curve), and the cut's face over it all. With bloomSrc, the pass that gathers the
 // bright parts for the glow instead (a quarter of the canvas's size on each side).
@@ -964,6 +975,10 @@ uniform float uCoK, uCoRange;          // its colours' range: the automatic one 
 uniform vec3 uStarScr;                 // the star on the screen: pixel x, y, and 1 when it is in front of the eye
 uniform float uStarPx;                 // its radius in pixels
 uniform vec3 uStarI;                   // its light as a point (colour x brightness x what reaches the eye)
+uniform float uBeamOn;                 // 1: uCol and uKept are the telescope's beam's convolution of the average, the star's glow in it
+                                       // (renderer.js beamPass)
+uniform vec2 uBeamUv;                  // the picture's texture coordinates in uCol and uKept: (1, 1), or a level of the beam's, whose
+                                       // texels cover 2^L of the average's each way and so run a little past its edges
 
 ${gridGLSL(grid)}
 ${CUT_GLSL}
@@ -1187,24 +1202,20 @@ vec3 coPicture(vec4 c) {
   return (v < 0.0 ? mix(${v3(CO_DIV.mid)}, ${v3(CO_DIV.near)}, -v) : mix(${v3(CO_DIV.mid)}, ${v3(CO_DIV.far)}, v)) * smoothstep(${G(CO_MASK)}, ${G(1.5 * CO_MASK)}, m0 / ${G(CO_M0)});
 }
 
+${STAR_GLOW}
+
 // A pixel's display value before the finish: uv its centre in texture coordinates, px the same in the canvas's pixels.
 vec3 shade(vec2 uv, vec2 px) {
   // (the gas line: its picture over the old look's own dark gradient, no stars behind (a map of the line), dipped through a change
   // of look)
-  if (uCo > 0) return max(coPicture(texture(uCol, uv)) * uDip, mix(vec3(0.035, 0.040, 0.062), vec3(0.047, 0.056, 0.096), smoothstep(-1.0, 1.0, uv.y * 2.0 - 1.0)));
-  vec4 c = texture(uCol, uv);
+  if (uCo > 0) return max(coPicture(texture(uCol, uv * uBeamUv)) * uDip, mix(vec3(0.035, 0.040, 0.062), vec3(0.047, 0.056, 0.096), smoothstep(-1.0, 1.0, uv.y * 2.0 - 1.0)));
+  vec4 c = texture(uCol, uv * uBeamUv);
   vec3 rd = normalize(uBasis * vec3((uv * 2.0 - 1.0) * uTan, 1.0));
   // the star and its magnetosphere keep their own light whatever the exposure (as the old engine's uStarK), and the star's glow is
   // added unexposed
-  vec3 col = c.rgb * uExposure + texture(uKept, uv).rgb;
-  // the star's glow: a point while it is smaller than a pixel or two (the march draws its disk once it is resolved), and a halo
-  // around it, wider with the disk
-  if (uStarScr.z > 0.0) {
-    float d = length(px - uStarScr.xy), dd = max(d - uStarPx, 0.0), w = 3.0 + 0.25 * uStarPx;
-    float core = (1.0 - smoothstep(0.8, 2.5, uStarPx)) * exp(-0.5 * d * d / 0.64);
-    float halo = 0.012 / pow(1.0 + dd * dd / (w * w), 1.15);
-    col += uStarI * (core + halo);
-  }
+  vec3 col = c.rgb * uExposure + texture(uKept, uv * uBeamUv).rgb;
+  // the star's glow (starGlow; with the beam, already in the light convolved)
+  if (uStarScr.z > 0.0 && uBeamOn == 0.0) col += uStarI * starGlow(px, 0.8);
   // the sky: the stars behind, hidden as the gas in front hides the star (c.a, its true transmission), and the old engine's deep
   // gradient, darker toward the bottom of the picture, laid under everything past the exposure (disk3d.js L5150, its sky)
   // (the stars looked for only where they show: none in the millimetre look or with the stars off, none behind gas that hides them)
@@ -1238,7 +1249,7 @@ void main() {
   if (uTone > 0.0) { vec3 k = clamp(col, 0.0, 1.0); col -= uTone * k * (1.0 - k) * (1.0 - k); }
   vec4 fc = face(normalize(uBasis * vec3((vUv * 2.0 - 1.0) * uTan, 1.0)));
   // (behind the gas in front of the part cut away, where there is some: the march's oKept.a)
-  if (fc.a > 0.0) fc *= texture(uKept, vUv).a;
+  if (fc.a > 0.0) fc *= texture(uKept, vUv * uBeamUv).a;
   col = col * (1.0 - fc.a) + fc.rgb;
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
   o = vec4(col, 1.0);
@@ -1262,6 +1273,64 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
+// The telescope's beam (renderer.js beamPass): the average's two layers, the light that takes the exposure and the light kept out of
+// it, halved (uPass 0) or convolved along one direction with a Gaussian of sigma uSig texels, uTaps on either side (uPass 1). A texel
+// of the next level covers 2 x 2 of the source's exactly (the levels run past the picture's edges where its size is odd: uBeamUv),
+// and takes them with their neighbours in a tent, 1 3 3 1 over 8 each way (two taps each way, 0.75 of a texel from the block's
+// middle), so that every texel of the source gives a quarter of its light and its light keeps its place: a point's light is not
+// lost between the taps nor moved to the coarser texel's middle (a point would jump from texel to texel as the view moves). In the
+// first pass from the average the star's glow is drawn into the kept light at the taps (uGlow: starGlow, its core uCore pixels
+// wide, at least a texel), so that it is convolved with the rest.
+export const BEAM_FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+uniform sampler2D uSrc0, uSrc1;
+uniform vec2 uSrcTexel, uDstTexel;     // a texel of the source and of the target (texture coordinates)
+uniform int uPass, uTaps;
+uniform vec2 uDir;                     // the Gaussian's step: a texel of the source along x or y
+uniform float uSig, uGlow, uCore;
+uniform vec2 uRes;                     // the canvas in pixels (the star's place is in them)
+uniform vec3 uStarScr;
+uniform float uStarPx;
+uniform vec3 uStarI;
+${STAR_GLOW}
+vec3 glowAt(vec2 uv) { return uStarI * starGlow(uv * uRes, uCore); }
+const float TENT[4] = float[4](0.125, 0.375, 0.375, 0.125);
+void main() {
+  if (uPass == 0) {
+    vec2 c = (2.0 * floor(gl_FragCoord.xy) + 1.0) * uSrcTexel;   // (the middle of the source's 2 x 2 block)
+    o0 = vec4(0.0); o1 = vec4(0.0);
+    for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) {
+      vec2 t = c + (vec2(float(i), float(j)) * 1.5 - 0.75) * uSrcTexel;
+      o0 += texture(uSrc0, t);
+      o1 += texture(uSrc1, t);
+    }
+    o0 *= 0.25; o1 *= 0.25;
+    // (the star's glow at the 4 x 4 texels' centres the tent takes, with its weights, as if it had been in the average)
+    if (uGlow > 0.0) for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++)
+      o1.rgb += TENT[i] * TENT[j] * glowAt(c + (vec2(float(i), float(j)) - 1.5) * uSrcTexel);
+    return;
+  }
+  vec2 uv = gl_FragCoord.xy * uDstTexel;
+  o0 = texture(uSrc0, uv);
+  o1 = texture(uSrc1, uv);
+  if (uGlow > 0.0) o1.rgb += glowAt(uv);
+  float s2 = 0.5 / (uSig * uSig), wsum = 1.0;
+  for (int k = 1; k <= uTaps; k++) {
+    float wk = exp(-float(k * k) * s2);
+    vec2 d = float(k) * uDir;
+    vec4 b = texture(uSrc1, uv + d) + texture(uSrc1, uv - d);
+    if (uGlow > 0.0) b.rgb += glowAt(uv + d) + glowAt(uv - d);
+    o0 += wk * (texture(uSrc0, uv + d) + texture(uSrc0, uv - d));
+    o1 += wk * b;
+    wsum += 2.0 * wk;
+  }
+  o0 /= wsum;
+  o1 /= wsum;
+}`;
+
 
 // The light of the march's average, block by block, as the log of each block's mean luminance (for the automatic exposure: the
 // exposure is applied after the march, so this measures the scene itself and the exposure can follow it without hunting).
@@ -1273,8 +1342,9 @@ in vec2 vUv;
 out vec4 o;
 uniform sampler2D uCol;
 uniform float uCoScale;                // the stored value to the shown one (1, or 100 for moment 0) over the base
+uniform vec2 uBeamUv;                  // the picture in uCol (the display pass's)
 void main() {
-  float x = max(texture(uCol, vUv).x, 0.0) * uCoScale;
+  float x = max(texture(uCol, vUv * uBeamUv).x, 0.0) * uCoScale;
   o = vec4(x > 0.0 ? clamp((log2(max(x, 1e-12)) + 8.0) / 16.0, 0.0, 1.0) : 0.0, 1.0, 0.0, 1.0);
 }`;
 
