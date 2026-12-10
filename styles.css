@@ -263,20 +263,27 @@ h3{font-size:24px;letter-spacing:-.015em}
 .list-links{margin-left:14px}
 .list-links a{margin-right:12px;border-bottom:1px solid var(--line)}
 .list-thumb{width:150px;height:94px;object-fit:cover;border-radius:3px;border:1px solid var(--line);background:#fff}
-/* Disk Lab's card (home, research). The picture is the still Disk Lab shows first; on the way in it grows into Disk Lab's
-   stage and the paper turns to night, and the reverse on the way back (view-transition-name set by base.html's script for
-   these moves only; disk-lab/disk-lab.css has the same rules, for the way in). */
+/* Disk Lab's card (home, research). The picture is the Disk Lab at /disk-lab/ as it opens (build.mjs). The view transition
+   below grew the first Disk Lab's still into its stage on the way in, the paper turning to night (view-transition-name set by
+   base.html's script for these moves only; disk-lab-old/disk-lab.css has the same rules); the rebuilt page at /disk-lab/ takes
+   no part in one, so the move into it is a plain page load. */
 .lab-card{display:grid;grid-template-columns:minmax(0,232px) minmax(0,1fr);gap:22px;align-items:center;margin-top:24px;padding:10px 18px 10px 10px;border:1px solid var(--line);border-radius:8px;background:var(--white);color:var(--ink);transition:border-color .2s}
 .lab-card:hover{color:var(--ink);border-color:#cfcec8}
 .lab-card-picture{position:relative;display:block;aspect-ratio:2/1;border-radius:4px;overflow:hidden;background:#0c0f17}
 .lab-card-picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .lab-card-body{display:block;min-width:0}
 .lab-card-title{display:block;font-size:16.5px;line-height:1.45;font-weight:600;letter-spacing:-.01em}
-.lab-card-text{display:block;font-size:14.5px;line-height:1.6;color:#33383d;margin-top:3px}
+.lab-card-text{display:block;font-size:14.5px;line-height:1.6;color:#33383d;margin-top:3px;text-wrap:pretty}
 .lab-card-go{display:inline-flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-weight:500;color:var(--accent)}
 .lab-card-arrow{transition:transform .2s}
 .lab-card:hover .lab-card-arrow{transform:translateX(3px)}
 .page-heading .lab-card{max-width:720px;margin-top:32px}
+/* (on the home page, first in its column under the statement: the picture the column's width, the words under it) */
+.home-main>.lab-card{display:block;margin:0 0 64px;padding:0;overflow:hidden;border-radius:10px}
+.home-main>.lab-card .lab-card-picture{aspect-ratio:2/1;border-radius:0}
+.home-main>.lab-card .lab-card-body{padding:16px 20px 18px}
+.home-main>.lab-card .lab-card-title{font-size:19px}
+.home-main>.lab-card .lab-card-text{font-size:15px;max-width:62ch}
 /* (the page goes down into Disk Lab's night and the other comes up out of it, rather than the two crossfading) */
 ::view-transition{background:#0c0f17}
 ::view-transition-group(disk-lab){animation-duration:.56s;animation-timing-function:cubic-bezier(.2,.7,.2,1)}
@@ -520,5 +527,7 @@ a{color:inherit!important}
 }
 
 @media(max-width:900px){.home{grid-template-columns:1fr;gap:36px;padding-block:40px 64px}.home-main{max-width:none}.lead{margin-bottom:40px}.profile{display:grid;grid-template-columns:132px 1fr;gap:20px;align-items:start}.profile-photo{aspect-ratio:1}.profile h1{margin-top:0;font-size:26px}.profile-links{grid-column:1/-1}.contact-grid{grid-template-columns:1fr;gap:36px}}
+@media(max-width:900px){.home-main>.lab-card{margin-bottom:48px}}
+@media(max-width:560px){.home-main>.lab-card .lab-card-picture{aspect-ratio:3/2}.home-main>.lab-card .lab-card-body{padding:12px 14px 16px}}
 @media(max-width:560px){.lab-card{grid-template-columns:1fr;gap:12px;padding:8px 8px 14px}.lab-card-body{padding-inline:6px}.lead{font-size:20px}.talk-compact{grid-template-columns:1fr;gap:2px}.list li{grid-template-columns:1fr;gap:4px}.list-with-thumbs li{grid-template-columns:1fr 96px;gap:6px 14px}.list-with-thumbs li>.list-date{grid-column:1/-1}.list-thumb{width:96px;height:60px}.list-links{display:block;margin:4px 0 0}.footer-row{flex-direction:column}}
 @media print{.profile{position:static}.list-thumb,.lab-card{display:none}.site-footer{display:none}.older-talks>summary{display:none}.cv-date,.research-period,.page-index a{color:#000}.home-section-head a{display:none}}

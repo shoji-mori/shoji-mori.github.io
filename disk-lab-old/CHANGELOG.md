@@ -1,6 +1,6 @@
 # Disk Lab の更新履歴
 
-公開版 https://shoji-mori.github.io/disk-lab/ の版。版は `app.js` の `VERSION` と `RELEASED` の一か所で決め、右の列の下端と
+公開版 https://shoji-mori.github.io/disk-lab-old/ の版(2026-12-10 までは /disk-lab/。その日から /disk-lab/ は作り直した Disk Lab)。版は `app.js` の `VERSION` と `RELEASED` の一か所で決め、右の列の下端と
 「このモデルについて」の末尾に小さく出す。新しい機能や物理の変更で二つ目の数を、小さな直しで三つ目の数を上げる。
 設計の理由は DESIGN.md、エンジンの変更は engine/CHANGES.md。
 
@@ -48,10 +48,10 @@
 | 1.1 | 2026-10-16 | 時計の倍率を絵から外す、スノーラインの名前を遅らせる、流れの印を磁力線の設定へ、ヘッダーのホームへの印 |
 | 1.0 | 2026-10-16 | /disk-lab/ で公開。サイトのカードからの遷移、動かしている間の解像度の切り替え |
 
-公開の記録は https://shoji-mori.github.io/disk-lab/changelog.html(この表から `ver2/tools/disk-lab-v2/changelog-html.py` が作る。
+公開の記録は https://shoji-mori.github.io/disk-lab-old/changelog.html(この表から `ver2/tools/disk-lab-v2/changelog-html.py` が作る。
 変えたら作り直す)。
 
-## 開発版(/disk-lab/dev/)の記録
+## 開発版(/disk-lab-old/dev/)の記録
 
 公開前に発注者が iPhone とノートパソコンで試すための版。noindex。公開版と同じコードの時だけ、版の数字が同じ。
 

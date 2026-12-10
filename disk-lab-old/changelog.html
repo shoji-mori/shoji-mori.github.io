@@ -33,9 +33,9 @@ td:nth-child(2){white-space:nowrap;color:var(--text-2)}
 </head>
 <body>
 <main>
-<p class="nav"><a href="/disk-lab/">← Disk Lab</a> · <a href="/">Shoji Mori</a> · <span lang="en">The record of Disk Lab's updates (in Japanese); the version shows at the end of the page's "About this model".</span></p>
+<p class="nav"><a href="/disk-lab-old/">← Disk Lab</a> · <a href="/">Shoji Mori</a> · <span lang="en">The record of Disk Lab's updates (in Japanese); the version shows at the end of the page's "About this model".</span></p>
 <h1>Disk Lab の更新履歴</h1>
-<p>公開版 <a href="https://shoji-mori.github.io/disk-lab/">https://shoji-mori.github.io/disk-lab/</a> の版。版は <code>app.js</code> の <code>VERSION</code> と <code>RELEASED</code> の一か所で決め、右の列の下端と 「このモデルについて」の末尾に小さく出す。新しい機能や物理の変更で二つ目の数を、小さな直しで三つ目の数を上げる。 設計の理由は DESIGN.md、エンジンの変更は engine/CHANGES.md。</p>
+<p>公開版 <a href="https://shoji-mori.github.io/disk-lab-old/">https://shoji-mori.github.io/disk-lab-old/</a> の版(2026-12-10 までは /disk-lab/。その日から /disk-lab/ は作り直した Disk Lab)。版は <code>app.js</code> の <code>VERSION</code> と <code>RELEASED</code> の一か所で決め、右の列の下端と 「このモデルについて」の末尾に小さく出す。新しい機能や物理の変更で二つ目の数を、小さな直しで三つ目の数を上げる。 設計の理由は DESIGN.md、エンジンの変更は engine/CHANGES.md。</p>
 <table><thead><tr><th>版</th><th>日付</th><th>主な変更</th></tr></thead><tbody>
 <tr><td data-h="版">1.14.3</td><td data-h="日付">2026-12-06</td><td data-h="主な変更">【絵】デッドゾーンの場所の切り口で、星から斜めに伸びる細い線が上下に 2 本出ていたのを消した(エンベロープから円盤風へ移る境の帯で、円盤風の色がエンベロープの密度で濃く見えていた)。切り口ごしの「円盤の下の空間」の名を、縦長の画面でも枠の内側に寄せて出す(はみ出すときは出していなかった)。スノーラインの名が止まった絵で半ば透けていた(携帯のスノーラインの場所、縦長の画面のミリ波の場所)のを、出るなら全部出るように。ミリ波の見え方では背景の星を描かない(ミリ波では星は写らず、円盤の上で惑星の点と並んでいた)。【場所】「磁場と円盤風」を仰角 5° から(上下両面の風とジェットが絵に入り、片側の風を比べられる)。「デッドゾーン」に磁力線を出す(降着層で曲がるのが見える)。「惑星」の「波を強調」は、場所の眺めのままなら波の見える距離へ引き、もう一度押すと戻る。静止画を描き直した。</td></tr>
 <tr><td data-h="版">1.14.2</td><td data-h="日付">2026-12-05</td><td data-h="主な変更">【絵】切り口の凡例の地を面の線と矢印の上に置き、凡例の下では線も絵と同じく暗く(磁力線や流れの矢印が凡例の字や見本を明るく横切っていた)。凡例の字の幅をページの書体 Inter の本当の幅で見積もり、色見本の間を揃えた。凡例には絵の中にある線だけを挙げ、ヒル半径の輪が描かれない惑星は点だけに。熱とデッドゾーンの場所で描かれていなかった氷の小石の線を描く。背景の星が 1.14.0 から以前の約 3 倍に増えていたのを、もとの数に戻した(「星の数」のつまみで増やせる)。ガス輝線の凡例の題が幅の狭い画面で枠を出ないように。保存した絵と静止画の字をページと同じ Inter に。【ページ】探針で、流出の空洞(軸のまわりの、エンベロープのガスが払われた所)を押すと円盤の値が出ていたのを、その名と説明だけに。静止画を描き直した。</td></tr>
@@ -79,8 +79,8 @@ td:nth-child(2){white-space:nowrap;color:var(--text-2)}
 <tr><td data-h="版">1.1</td><td data-h="日付">2026-10-16</td><td data-h="主な変更">時計の倍率を絵から外す、スノーラインの名前を遅らせる、流れの印を磁力線の設定へ、ヘッダーのホームへの印</td></tr>
 <tr><td data-h="版">1.0</td><td data-h="日付">2026-10-16</td><td data-h="主な変更">/disk-lab/ で公開。サイトのカードからの遷移、動かしている間の解像度の切り替え</td></tr>
 </tbody></table>
-<p>公開の記録は <a href="https://shoji-mori.github.io/disk-lab/changelog.html">https://shoji-mori.github.io/disk-lab/changelog.html</a>(この表から <code>ver2/tools/disk-lab-v2/changelog-html.py</code> が作る。 変えたら作り直す)。</p>
-<h2>開発版(/disk-lab/dev/)の記録</h2>
+<p>公開の記録は <a href="https://shoji-mori.github.io/disk-lab-old/changelog.html">https://shoji-mori.github.io/disk-lab-old/changelog.html</a>(この表から <code>ver2/tools/disk-lab-v2/changelog-html.py</code> が作る。 変えたら作り直す)。</p>
+<h2>開発版(/disk-lab-old/dev/)の記録</h2>
 <p>公開前に発注者が iPhone とノートパソコンで試すための版。noindex。公開版と同じコードの時だけ、版の数字が同じ。</p>
 <table><thead><tr><th>版</th><th>日付</th><th>入っているもの</th><th>見てほしいところ</th></tr></thead><tbody>
 <tr><td data-h="版">1.11.1-dev.75</td><td data-h="日付">2026-11-24</td><td data-h="入っているもの">「現在の眺め」のリンクとQRコードに場面集が混ざる問題を修正。複数タブで保存・復元する際に、自作の並びと控えを一緒に保護する。発表の終了後に全画面に戻る問題と、リセット後に遅れて届いたセンサー許可で傾き操作が再び有効になる問題を修正。動画の準備中にも取り消しが効くようにした。</td><td data-h="見てほしいところ">共有リンク、場面集の復元、発表の終了と再開、傾き操作のリセット、動画の取り消し</td></tr>

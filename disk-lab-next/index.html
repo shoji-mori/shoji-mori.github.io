@@ -1,121 +1,28 @@
-<!doctype html>
-<html lang="ja">
+<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="index, follow">
-<meta name="theme-color" content="#07090e">
+<!-- Disk Lab next, published here from 2026-12-08, moved to /disk-lab/ on 2026-12-10 (the owner's choice; the first Disk Lab
+     went to /disk-lab-old/). This page sends a link on to the same place there, with its query and hash (a view, a scene, a
+     language); without scripts, to the page itself. -->
 <title>Disk Lab | Shoji Mori</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://shoji-mori.github.io/disk-lab/">
 <meta name="description" content="An interactive, physics-based visualization of protoplanetary disks, from magnetic fields and disk winds to planet formation and observational signatures.">
-<link rel="canonical" href="https://shoji-mori.github.io/disk-lab-next/">
-<!-- (the page's card where a link to it is shared: the first Disk Lab's tags and words, its picture drawn by this page) -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shoji Mori">
 <meta property="og:title" content="Disk Lab | Shoji Mori">
 <meta property="og:description" content="An interactive, physics-based visualization of protoplanetary disks, from magnetic fields and disk winds to planet formation and observational signatures.">
-<meta property="og:url" content="https://shoji-mori.github.io/disk-lab-next/">
-<meta property="og:image" content="https://shoji-mori.github.io/disk-lab-next/og.jpg">
+<meta property="og:url" content="https://shoji-mori.github.io/disk-lab/">
+<meta property="og:image" content="https://shoji-mori.github.io/disk-lab/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Disk Lab’s model of a protoplanetary disk, seen from above its plane: a bright star, the disk, and a magnetic wind rising from it.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-wave-32.png?v=a5-bold-20261015">
-<link rel="icon" type="image/svg+xml" sizes="any" href="/images/favicon-wave.svg?v=a5-bold-20261015">
-<link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-wave.png?v=a5-bold-20261015">
-<link rel="stylesheet" href="style.css">
+<script>location.replace('/disk-lab/' + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0; url=/disk-lab/">
 </head>
 <body>
-<main id="app" data-state="loading">
-  <canvas id="stage" aria-label="Disk Lab"></canvas>
-  <canvas id="lines" aria-hidden="true"></canvas>
-  <div id="stillRoom"><img id="still" alt=""></div>
-  <div id="labels" aria-hidden="true"></div>
-  <!-- the opening, on a first plain visit (opening.js): over the stage while the live model starts under it -->
-  <section id="opening" hidden></section>
-  <img id="mark" src="logo-white.svg" alt="" aria-hidden="true" width="88" height="32">
-
-  <header id="top">
-    <!-- (the way back to the site, as the first Disk Lab's bar has it: the site's mark and name, then this page's; main.js siteLink. The
-         glass (style.css "the glass"): .lg regular, .lg.clear clear) -->
-    <div class="brand">
-      <a class="site lg clear" id="siteLink" href="/" aria-label="Shoji Mori — Home"><svg class="back" viewBox="0 0 7 12" aria-hidden="true"><path d="M5.6 1 1.2 6l4.4 5"/></svg><img src="logo-white.svg" alt="" width="42" height="15"><span>Shoji Mori</span></a>
-      <span class="crumb">
-        <span class="slash" aria-hidden="true">/</span>
-        <span class="name">Disk Lab</span>
-        <span class="ver" id="ver"></span>
-        <span class="place" id="placeTitle"></span>
-      </span>
-    </div>
-    <div class="tools lg clear">
-      <button id="langBtn" class="chip" type="button"></button>
-      <button id="newsBtn" class="chip" type="button" aria-haspopup="dialog"><span class="long"></span><span class="short"></span></button>
-      <button id="aboutBtn" class="chip round" type="button" aria-label="About">?</button>
-    </div>
-  </header>
-
-  <aside id="key" class="lg" hidden><div class="t"></div><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></aside>
-  <aside id="rail" aria-label="Scale">
-    <div class="track"></div>
-    <div class="ticks"></div>
-    <div class="marks"></div>
-    <div class="now" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
-  </aside>
-
-  <section id="caption" class="lg" hidden>
-    <h2></h2>
-    <p></p>
-    <div class="actions" hidden></div>
-    <nav class="tourNav" hidden>
-      <button type="button" class="prev chip"></button>
-      <span class="count"></span>
-      <button type="button" class="next chip primary"></button>
-      <button type="button" class="end chip ghost"></button>
-    </nav>
-    <small id="stillWhy"></small>
-    <button type="button" class="close" aria-label="Close">×</button>
-  </section>
-
-  <div id="probe" hidden><i class="dot"></i><div class="card lg" role="status" aria-live="polite"></div></div>
-  <button id="home" class="chip floating lg clear" type="button" hidden></button>
-  <div id="hint"></div>
-
-  <section id="panel" class="lg" hidden><div class="body"></div></section>
-  <nav id="dock" class="lg clear" aria-label="Controls"></nav>
-
-  <section id="intro" class="lg" hidden>
-    <h1></h1>
-    <p></p>
-    <div class="row">
-      <button type="button" class="tour chip primary"></button>
-      <button type="button" class="free chip"></button>
-    </div>
-  </section>
-
-  <dialog id="about" class="lg"><h2></h2><p></p><p class="ver"></p><form method="dialog"><button class="chip">OK</button></form></dialog>
-  <!-- the record of updates (changelog.js), from the header's What's new; the first Disk Lab's own record at its page -->
-  <dialog id="news" class="lg" aria-labelledby="newsT"><h2 id="newsT" tabindex="-1" autofocus></h2><p class="ver"></p><div class="log"></div>
-    <p class="old"><a href="/disk-lab/changelog.html" target="_blank" rel="noopener"></a></p>
-    <form method="dialog"><button class="chip">OK</button></form></dialog>
-  <div id="toast" class="lg" role="status" aria-live="polite"></div>
-  <div id="hud" class="lg" aria-live="polite"><span class="cap"></span><span class="n"></span></div>
-  <div id="qr" role="dialog" hidden>
-    <div class="card"><div class="code"></div><p class="url"></p><p class="note"></p></div>
-    <button type="button" class="close chip round lg clear">×</button>
-  </div>
-  <div id="lost" class="lg" role="status" hidden><p></p><button type="button" class="chip primary" hidden></button></div>
-  <!-- while a video is made (video.js): its frames as they come, the progress, Cancel; the page inert behind it -->
-  <div id="video" role="dialog" aria-modal="true" aria-labelledby="videoT" hidden>
-    <div class="card">
-      <p class="t" id="videoT"></p>
-      <canvas width="640" height="360" aria-hidden="true"></canvas>
-      <progress max="1" value="0"></progress>
-      <p class="st"></p>
-      <p class="front"></p>
-      <button type="button" class="chip"></button>
-    </div>
-  </div>
-  <div id="loading"><span></span></div>
-</main>
-<script type="module" src="src/main.js"></script>
+<p><a href="/disk-lab/">Disk Lab</a></p>
 </body>
 </html>

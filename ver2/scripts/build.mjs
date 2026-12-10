@@ -69,12 +69,13 @@ export function build() {
   for (const id of homePapers) if (!publications.some(p=>p.id===id)) throw new Error('Unknown representative paper in site.json: '+id);
   const listRow = (date,body,aside='') => '<li><span class="list-date">'+date+'</span><div>'+body+'</div>'+aside+'</li>';
   const monthLabel = (t) => { const m = String(t.date).match(/^(\d{4})\/\s*(\d{1,2})/); return m ? bi(months[+m[2]-1]+' '+m[1], m[1]+'年'+(+m[2])+'月') : escape(t.year); };
-  // Disk Lab's card (home, research). Its picture is the whole disk's still, the same file Disk Lab shows first (wide, or
-  // tall on a portrait screen, as its stage is there), so that on the way in the picture grows into Disk Lab's stage: a
-  // cross-document view transition, named in base.html's script for these moves only (disk-lab/DESIGN.md, section 12).
-  const labStill = (lang,frame) => '/disk-lab/stills/whole-'+lang+'-'+frame+'.webp';
-  const labPicture = (lang) => '<picture class="'+lang+'" lang="'+lang+'"><source media="(orientation: portrait)" srcset="'+labStill(lang,'tall')+'" width="1200" height="1500"><img src="'+labStill(lang,'wide')+'" alt="" width="2400" height="1200" loading="lazy" decoding="async"></picture>';
-  const diskLabCard = '<a class="lab-card" id="disk-lab-card" href="/disk-lab/"><span class="lab-card-picture" data-disk-lab-card>'+labPicture('en')+labPicture('ja')+'</span><span class="lab-card-body"><span class="lab-card-title">Disk Lab</span><span class="lab-card-text">'+bi('An interactive model of a protoplanetary disk, in the browser: fly in to the snow line and the young star, follow the magnetic wind, and see the disk as telescopes do.','原始惑星系円盤のモデルを、ブラウザーの中で見て回れます。スノーラインや若い星のそばへ寄り、磁気風をたどり、望遠鏡で見たときの姿も確かめられます。')+'</span><span class="lab-card-go">'+bi('Open Disk Lab','Disk Lab を開く')+'<span class="lab-card-arrow" aria-hidden="true">→</span></span></span></a>';
+  // Disk Lab's card (home, first under the statement; research). Its picture is the Disk Lab at /disk-lab/ (the rebuilt one, since
+  // 2026-12-10) as it opens, without its interface: images/web/disk-lab-*.webp, the same for both languages; sizes=auto lets the
+  // research page's small card take the smaller file where the browser can. (Until then the card showed the first Disk Lab's still,
+  // which grew into that page's stage on the way in, a cross-document view transition named in base.html's script; the rebuilt
+  // page takes no part in one, so the move is a plain page load. The first Disk Lab is at /disk-lab-old/.)
+  const labPicture = '<img src="/images/web/disk-lab-1000.webp" srcset="/images/web/disk-lab-1000.webp 1000w, /images/web/disk-lab-1800.webp 1800w" sizes="auto, (max-width: 900px) 100vw, 760px" alt="" width="1800" height="900" loading="lazy" decoding="async">';
+  const diskLabCard = '<a class="lab-card" id="disk-lab-card" href="/disk-lab/"><span class="lab-card-picture" data-disk-lab-card>'+labPicture+'</span><span class="lab-card-body"><span class="lab-card-title">Disk Lab</span><span class="lab-card-text">'+bi('An interactive model of a protoplanetary disk, in the browser: fly in to the snow line and the young star, follow the magnetic wind, and see the disk as telescopes do.','原始惑星系円盤のモデルを、ブラウザーの中で見て回れます。スノーラインや若い星のそばへ寄り、磁気風をたどり、望遠鏡で見たときの姿も確かめられます。')+'</span><span class="lab-card-go">'+bi('Open Disk Lab','Disk Lab を開く')+'<span class="lab-card-arrow" aria-hidden="true">→</span></span></span></a>';
   const components = {
     diskLabCard,
     // Home: recent talks, research themes and representative papers as dated lists.

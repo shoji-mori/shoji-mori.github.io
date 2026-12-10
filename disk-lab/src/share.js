@@ -7,9 +7,9 @@ import { qrEncode, qrSvg, qrBytes, qrCapacity } from './qr.js';
 import { VERSION } from './changelog.js';
 
 // The page's public address, its year and version, for the citation and for the QR code given from a copy on a laptop (or from
-// localhost), whose own address the audience could not open. (Published there, beside the first Disk Lab: the owner's choice of
-// 2026-12-08. The version is the record of updates' latest: changelog.js.)
-export const SITE = { url: 'https://shoji-mori.github.io/disk-lab-next/', year: 2026, version: VERSION };
+// localhost), whose own address the audience could not open. (Published at /disk-lab-next/ beside the first Disk Lab on
+// 2026-12-08; at /disk-lab/ since 2026-12-10, the first one at /disk-lab-old/: the owner's choices. The version is the record of updates' latest: changelog.js.)
+export const SITE = { url: 'https://shoji-mori.github.io/disk-lab/', year: 2026, version: VERSION };
 export const citeLine = () => `Mori, S. ${SITE.year}, Disk Lab: an interactive model of a protoplanetary disk (v${SITE.version}), ${SITE.url}`;
 
 // ---- the mark ----

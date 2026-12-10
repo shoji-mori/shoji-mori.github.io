@@ -7,13 +7,13 @@
 <meta name="theme-color" content="#0c0f17">
 <title>Disk Lab | Shoji Mori</title>
 <meta name="description" content="An interactive, physics-based visualization of protoplanetary disks, from magnetic fields and disk winds to planet formation and observational signatures.">
-<link rel="canonical" href="https://shoji-mori.github.io/disk-lab/">
+<link rel="canonical" href="https://shoji-mori.github.io/disk-lab-old/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Shoji Mori">
 <meta property="og:title" content="Disk Lab | Shoji Mori">
 <meta property="og:description" content="An interactive, physics-based visualization of protoplanetary disks, from magnetic fields and disk winds to planet formation and observational signatures.">
-<meta property="og:url" content="https://shoji-mori.github.io/disk-lab/">
-<meta property="og:image" content="https://shoji-mori.github.io/disk-lab/og.jpg">
+<meta property="og:url" content="https://shoji-mori.github.io/disk-lab-old/">
+<meta property="og:image" content="https://shoji-mori.github.io/disk-lab-old/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Disk Lab’s model of a protoplanetary disk, seen from above its plane: a bright star, the disk, and a magnetic wind rising from it.">
@@ -52,7 +52,7 @@
   // after it, so that compiling the shaders does not stall the transition.
   (() => {
     // (a page of the site: the same origin, not Disk Lab itself, not a print page, which takes no part in transitions)
-    const carded = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin && !u.pathname.startsWith('/disk-lab/') && !/\/print\/?$/.test(u.pathname); } catch { return false; } };
+    const carded = (url) => { try { const u = new URL(url, location.href); return u.origin === location.origin && !/^\/disk-lab(-old|-next)?\//.test(u.pathname) && !/\/print\/?$/.test(u.pathname); } catch { return false; } };
     let arrived;
     window.diskLabArrival = new Promise((resolve) => { arrived = resolve; });
     if (!('onpagereveal' in window)) arrived();
@@ -387,8 +387,8 @@
   <div class="about-inner history-inner">
     <button type="button" class="icon-button about-close" id="historyClose" data-aria-en="Close" data-aria-ja="閉じる"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     <h2 id="historyTitle" tabindex="-1" autofocus><span class="en" lang="en">What’s new, version by version</span><span class="ja" lang="ja">更新履歴</span></h2>
-    <iframe class="history-frame" id="historyFrame" data-src="/disk-lab/changelog.html" title="Disk Lab changelog"></iframe>
-    <p class="about-log"><a href="/disk-lab/changelog.html" target="_blank" rel="noopener"><span class="en" lang="en">Open it as a page</span><span class="ja" lang="ja">更新履歴をページで開く</span></a></p>
+    <iframe class="history-frame" id="historyFrame" data-src="/disk-lab-old/changelog.html" title="Disk Lab changelog"></iframe>
+    <p class="about-log"><a href="/disk-lab-old/changelog.html" target="_blank" rel="noopener"><span class="en" lang="en">Open it as a page</span><span class="ja" lang="ja">更新履歴をページで開く</span></a></p>
   </div>
 </dialog>
 <dialog class="about" id="about" aria-labelledby="aboutTitle">
@@ -396,7 +396,7 @@
     <button type="button" class="icon-button about-close" id="aboutClose" data-aria-en="Close" data-aria-ja="閉じる"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
     <h2 id="aboutTitle" tabindex="-1" autofocus><span class="en" lang="en">About this model</span><span class="ja" lang="ja">このモデルについて</span></h2>
     <p class="about-ver"><span data-version>Disk Lab v1.14.3-dev.88 (2026-12-06) · engine 1ca58749c9</span> <button type="button" class="chip quiet" id="logOpen" hidden></button></p>
-    <p class="about-log"><a href="/disk-lab/changelog.html"><span class="en" lang="en">What’s new, version by version</span><span class="ja" lang="ja">更新履歴(版ごとの変更)</span></a></p>
+    <p class="about-log"><a href="/disk-lab-old/changelog.html"><span class="en" lang="en">What’s new, version by version</span><span class="ja" lang="ja">更新履歴(版ごとの変更)</span></a></p>
     <p class="tagline"><span class="en" lang="en">An interactive, physics-based visualization of protoplanetary disks, from magnetic fields and disk winds to planet formation and observational signatures.</span><span class="ja" lang="ja">磁場と円盤風から、惑星の形成、観測で見える姿まで。原始惑星系円盤を物理にもとづいて描き、操作しながら見られるようにしたものです。</span></p>
     <p class="lead"><span class="en" lang="en">The model is schematic: the equations and solutions come from the literature; strengths, colours and other settings are chosen so that the structure reads clearly. It is not the output of a simulation.</span><span class="ja" lang="ja">ただし模式的なモデルです。式と解は文献のものを使い、強さや色などの値は構造が読み取りやすいように選んでいます。シミュレーションの結果そのものではありません。</span></p>
     <p><span class="en" lang="en">It is drawn on your GPU: along each line of sight the light emitted and absorbed is added up (volume rendering). Field lines and annotations are drawn over it as vector lines. Made by Shoji Mori.</span><span class="ja" lang="ja">ブラウザーの GPU で、視線に沿って光の放射と吸収を足し合わせて描いています(ボリュームレンダリング)。磁力線と注釈はベクトルの線で重ねています。作成:森 昇志。</span></p>

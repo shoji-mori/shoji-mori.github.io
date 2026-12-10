@@ -1,6 +1,9 @@
 # Disk Lab
 
-The public disk model, at https://shoji-mori.github.io/disk-lab/: a protoplanetary disk drawn on the GPU (WebGL2) in the
+(2026-12-10, the owner's choice: this first Disk Lab moved from `disk-lab/` and /disk-lab/ to `disk-lab-old/` and /disk-lab-old/;
+/disk-lab/ is the rebuilt Disk Lab, until then Disk Lab next at /disk-lab-next/. The record below keeps the old names.)
+
+The public disk model, at https://shoji-mori.github.io/disk-lab-old/: a protoplanetary disk drawn on the GPU (WebGL2) in the
 browser, with nine places to visit, five looks (model, visible, mid-infrared, millimetre, gas line), and still pictures
 where the live model cannot run. Static files only: no build, no dependencies. This folder is both where it is developed
 and what is published (it was `lab_pub/disk_v2/`, hidden, until round 4). The site links to it from the home and research
@@ -9,7 +12,7 @@ pages, with a view transition (DESIGN.md, section 12). Why it is built this way:
 ## Run it
 
     python3 ver2/tools/disk-lab-v2/serve.py          # from the repository root; no-store, 127.0.0.1 only
-    open http://127.0.0.1:8642/disk-lab/
+    open http://127.0.0.1:8642/disk-lab-old/
 
 Serve the repository root as GitHub Pages does. The page uses `/fonts/inter-latin-*.woff2` and three files under
 `/images/` — `favicon-wave.svg`, `favicon-wave-32.png` and `apple-touch-icon-wave.png`.
@@ -97,11 +100,11 @@ In the page's console (a visible window gives frame times too):
 `await c.stalls()` measures, in a visible window, the stalls of the engine's exposure readback near the star,
 `await c.pacing({ scale: 0.4, flight: 2 })` the frame rate, the readbacks and the drag latency at a fixed scale, and
 `await c.zoomPacing()` the frame intervals while the wheel zooms in and out (DESIGN.md, section 7).
-`ver2/tools/disk-lab-v2/frame.html?w=390&h=760&src=/disk-lab/%3Flang%3Dja` shows the page at a phone's size in
+`ver2/tools/disk-lab-v2/frame.html?w=390&h=760&src=/disk-lab-old/%3Flang%3Dja` shows the page at a phone's size in
 a desktop window. With `serve.py --save-dir DIR`, `c.run({ save: 'check.json' })` writes the results there.
 Saves require the origin of the local page, including its port. The server accepts 127.0.0.1, localhost and named
 subdomains of localhost for checks with separate browser storage. The frame and engine selectors accept the current
-build, dev and local copies under `/_refs/<name>/disk-lab/`.
+build, dev and local copies under `/_refs/<name>/disk-lab-old/`.
 In that frame, `const t = await import('/ver2/tools/disk-lab-v2/touch-check.js'); await t.run(frames[0])` plays
 synthetic two-finger gestures on the picture and reports how far each moved the view (round 8, DESIGN.md section 21).
 
@@ -178,7 +181,7 @@ probe-check.mjs and massflux-check.mjs also run at other values of the parameter
 The words, the links and the release (round 17b, DESIGN.md section 41): the two languages of `words.js` with the same keys, of the
 same kinds, the same numbers quoted, and the words and ids `app.js` names there (the keys and ids no code names are listed, to
 decide on); malformed links and settings kept from 1.8, broken or of another version, through the page's start on a fake DOM
-(params-check.mjs's case 8 has the engine's side: the switches passed on as the address has them); and whether `disk-lab/` is ready
+(params-check.mjs's case 8 has the engine's side: the switches passed on as the address has them); and whether `disk-lab-old/` is ready
 to publish (the public build, the version line, the engine's SHA-256, the caches against `origin/main`, the record; with
 `--release`, the version's date and row too):
 
@@ -232,7 +235,7 @@ cut from `whole-en-wide` (1714 x 900, the disk large, no scale bar) to 1200 x 63
 Mac, about the centre (look at it: the view of round 15a sits otherwise than the one it was cut from):
 
     sips -c 900 1714 /tmp/disk-stills/whole-en-wide.png --out /tmp/og-crop.png
-    sips -z 630 1200 -s format jpeg -s formatOptions 86 /tmp/og-crop.png --out disk-lab/og.jpg
+    sips -z 630 1200 -s format jpeg -s formatOptions 86 /tmp/og-crop.png --out disk-lab-old/og.jpg
 
 `stills.html` saves a `.png.json` beside each PNG with SHA-256 digests of that PNG and of the exact engine and places
 sources used for the capture. Keep each pair together. `stills-webp.sh` verifies the pairs before conversion. For a
@@ -250,7 +253,7 @@ published stills and add a line `same with engine <ten> places <ten>` (the first
 
 ## Publishing
 
-`disk-lab/` is published as it is, at `/disk-lab/` (indexed: robots, canonical and Open Graph tags in `index.html`;
+`disk-lab-old/` is published as it is, at `/disk-lab-old/` (indexed: robots, canonical and Open Graph tags in `index.html`;
 `og.jpg`, 1200 x 630, is the whole disk's still). Include the fonts and icons listed under “Run it” at the site's root. Bump the `?v=` of
 `disk-lab.css` and `app.js` in `index.html`, and of the modules `app.js` imports (`places.js`, `words.js`, `quality.js`,
 `capture.js`, `seq.js`, `qr.js`, `mp4.js`), when they change (the page is served with the site's caching, and a new `app.js` with an
@@ -258,14 +261,14 @@ old module cached would fail); `release-check.mjs` (below) finds one that change
 
 ## Releasing a version (round 17b)
 
-The public page is `disk-lab/` on `main`, taken from `dev`'s by the hand-over note's pattern (`ver2/docs/disk-lab-handoff.md`,
-section 2; `disk-lab/dev/`, the development build, goes with it as it is). On `dev`, before that:
+The public page is `disk-lab-old/` on `main`, taken from `dev`'s by the hand-over note's pattern (`ver2/docs/disk-lab-handoff.md`,
+section 2; `disk-lab-old/dev/`, the development build, goes with it as it is). On `dev`, before that:
 
 1. `VERSION` and `RELEASED` at the top of `app.js`: the version without `-dev` (`'1.9'`) and the day it is published.
 2. `CHANGELOG.md`: the version's row in the first table dated that day (for 1.9, the draft's `(公開日)`, its text read again), then
    `python3 ver2/tools/disk-lab-v2/changelog-html.py`.
 3. If the engine changed: `engine/SOURCE.txt` (its SHA-256, the date) and `ENGINE_SRC`'s `?v=` in `app.js`, the first ten characters
-   of `shasum -a 256 disk-lab/engine/disk3d.js`, and its row in `engine/CHANGES.md`. The `?v=` of each module that changed
+   of `shasum -a 256 disk-lab-old/engine/disk3d.js`, and its row in `engine/CHANGES.md`. The `?v=` of each module that changed
    (Publishing, above).
 4. `python3 ver2/tools/disk-lab-v2/version-sync.py`: the version line in `index.html`.
 5. The stills and `og.jpg`, where the picture of a place changed (Remake the stills; the release check fails while `stills/SOURCE.txt`
@@ -345,7 +348,7 @@ Under "Moves and talks", on a laptop or desktop: the scenes in order (with none 
 the flights between them, or one of the moves, made into an MP4 file (H.264 through WebCodecs' VideoEncoder, written by `mp4.js`) for
 slides: 1280 x 720, 1920 x 1080 or 3840 x 2160, 30 or 60 frames a second, each frame drawn at the page's quality level (its scale,
 and 1, 2, 4 or 8 pictures averaged from Low to Best), not in real time, on black, with the mark and the credit (Disk Lab (Mori
-2026) · shoji-mori.github.io/disk-lab) in the lower right. The page takes the engine's clock (`box.diskManual(true)`), and for each
+2026) · shoji-mori.github.io/disk-lab-old) in the lower right. The page takes the engine's clock (`box.diskManual(true)`), and for each
 frame moves it on by 1 / fps (`box.diskAdvance`), sets what the frame begins with in the presenter's order, and draws it at the
 video's size (`box.diskOut({ w, h, px })`, the box left as it is) through the snapshot, in bands and kicks within the guard. Each
 flight's time is planned first (`box.diskPathPlan(from, to, o)`) and flown in it, so that the frames are counted before the first

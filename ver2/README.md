@@ -17,7 +17,7 @@ Open http://127.0.0.1:4321/. The server binds only to the local machine, watches
 
 The build produces dist/ with five main routes, two print-preview routes, a 404 page, a redirect from the former /news/ page to /talks/, a sitemap, a bibliography download, and copies of the existing public PDFs. dist/ is ignored. The checker validates document structure, internal links and fragments, local assets, citation exports, and record counts.
 
-Disk Lab (/disk-lab/) is not built here: it is static files kept at the repository root (disk-lab/, its notes in disk-lab/README.md and disk-lab/DESIGN.md). The build copies it into dist/ so that the preview serves it and the checker finds what the home and research pages' Disk Lab card links to; release leaves it alone. The card's picture grows into Disk Lab's stage through a cross-document view transition (the script in src/layouts/base.html; disk-lab/DESIGN.md, section 12).
+Disk Lab (/disk-lab/) is not built here: it is static files kept at the repository root (disk-lab/, the rebuilt Disk Lab since 2026-12-10, its notes in disk-lab/DESIGN.md; the first Disk Lab is at disk-lab-old/ and /disk-lab-old/, its notes in disk-lab-old/README.md and disk-lab-old/DESIGN.md). The build copies disk-lab/ into dist/ so that the preview serves it and the checker finds what the home and research pages' Disk Lab card links to; release leaves it alone. The card's picture is public/images/web/disk-lab-*.webp, the rebuilt page as it opens. (The cross-document view transition in src/layouts/base.html grew the first Disk Lab's still into its stage, disk-lab-old/DESIGN.md section 12; the rebuilt page takes no part in one.)
 
 ## Updating the site
 

@@ -2,7 +2,8 @@
 // version"): the version beside the title and at the end of About, the record in the header's What's new (ui.js text, index.html
 // #news), the version in the citation (share.js SITE). The first Disk Lab's rule (its CHANGELOG.md): a new feature or a change of
 // the physics raises the second number, a small fix the third; the date is the day it went public (for one not yet public, the day
-// it was finished: set again when it goes out). The first Disk Lab's own record, 1.0 to 1.14.3, stays at /disk-lab/changelog.html.
+// it was finished: set again when it goes out). The first Disk Lab's own record, 1.0 to 1.14.3, is at /disk-lab-old/changelog.html (that
+// Disk Lab itself at /disk-lab-old/ since 2026-12-10, when this one took /disk-lab/).
 // Each change: [its kind, what changed], in the visitor's words, in both languages.
 
 export const CHANGES = [
@@ -13,6 +14,7 @@ export const CHANGES = [
       ['画質', '表示パネルで、止まった絵の画質を 4 段階(低・中・高・最高)から選べるように。保存する画像と動画にも効き、この端末に記憶されます。'],
       ['オープニング', '円盤の半径や円盤風・表示の設定を変えてから「オープニングを見る」を押したときも、最後の生まれたての星の姿がそのまま今の模型につながるように。'],
       ['省電力', 'タブが裏に回っている間は描画を止め、時計を動かしたまま操作がないときはしばらくして自動で休止(触れると再開)。時計だけが動く間のコマ数を抑え、GPU の負荷と電池の消費を減らしました。'],
+      ['ページ', 'アドレスを /disk-lab/ に変えました(これまでの /disk-lab-next/ へのリンクもここに来ます)。前の版の Disk Lab は /disk-lab-old/ で引き続き開けます。'],
       ['修正', '同じタブでリンクを開き直したり履歴を戻ったりしたとき、眺めだけでなく見え方や切り口、惑星、物理の値もリンクどおり切り替わるように。別の解像度の画面へ窓を移したときも画素密度に追従し、発表モードで拡大した縮尺の目盛りとドラッグがずれないように。ブラウザーの保存領域が使えない設定でも動くようにし、GPU リソースの後片付けを改善。']
     ],
     en: [
@@ -20,6 +22,7 @@ export const CHANGES = [
       ['Quality', 'Choose the finished picture’s quality in four steps (Low, Medium, High, Max) in the Show panel; holds for saved images and videos too, and is kept on this device.'],
       ['Opening', 'Replaying “Watch the opening” after changing the disk’s radius, wind or display settings now couples the final newborn-star frames directly to the live model.'],
       ['Power', 'Drawing pauses while the tab is hidden, a running clock rests automatically when left idle (waking on the next input), and clock-only animation caps its frame rate to save GPU load and battery.'],
+      ['Page', 'The address is now /disk-lab/ (links to /disk-lab-next/ still arrive here). The first Disk Lab stays open at /disk-lab-old/.'],
       ['Fixes', 'Following a link or stepping back in the same tab now restores the look, cut, planets and physical values as well as the view. Moving the window between displays tracks changes in pixel density, and the enlarged scale rail in presenter mode keeps its marks and dragging aligned. Works when browser storage is blocked, and cleans up GPU resources across the opening and context resets.']
     ]
   },

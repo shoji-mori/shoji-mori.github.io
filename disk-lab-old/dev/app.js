@@ -14,7 +14,7 @@ import { mp4Parts } from './mp4.js?v=4e35f951d3';
 const ENGINE_SRC = 'engine/disk3d.js?v=1ca58749c9';   // ?v= the first ten characters of the engine's SHA-256 (engine/SOURCE.txt)
 // The version, shown small at the foot of the rail and in the About dialog: MAJOR.MINOR, raised a little with each update
 // of the public page (MINOR for new features or physics, a third number for small fixes). History: CHANGELOG.md.
-// (round 10a) A development build (/disk-lab/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
+// (round 10a) A development build (/disk-lab-old/dev/, made by ver2/tools/disk-lab-v2/make-dev.sh) carries MAJOR.MINOR-dev.N,
 // N one more with each one published. The same line is written into index.html (every [data-version], and the short tag in
 // the bar, [data-version-tag]) so that it shows without the script, on a page that has stopped too; check.js compares them.
 const VERSION = '1.14.3-dev.88', RELEASED = '2026-12-06';
@@ -30,7 +30,7 @@ const STORE = (document.querySelector('meta[name="disk-lab-store"]') || {}).cont
 const KEY = (k) => STORE + k;
 // The citation (the page is free to use, no credit required; the line is offered to whoever wants to cite it: the owner, 2026-11-03): its address in one place, to change when the page
 // moves from its hidden address to its public one.
-const CITE_URL = 'https://shoji-mori.github.io/disk-lab/', CITE_YEAR = 2026;
+const CITE_URL = 'https://shoji-mori.github.io/disk-lab-old/', CITE_YEAR = 2026;   // (/disk-lab/ until 2026-12-10, when the rebuilt Disk Lab took it)
 // The quality the viewer may fix (render scale; Auto: the governor, and the sharpening of still pictures)
 const QUALITY = { low: 0.35, mid: 0.55, high: 0.8, full: 1 };
 const validQuality = k => k === 'auto' || (typeof k === 'string' && Object.hasOwn(QUALITY, k));
