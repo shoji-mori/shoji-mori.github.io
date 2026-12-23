@@ -4,7 +4,7 @@
 // moment of the path (path.js frameAt): its layers, each drawn in its own frame of reference, added into a floating-point picture
 // (at a share of the canvas's pixels that the player sets from the time the GPU takes) and shown with the display's curve.
 
-import { FULLSCREEN_VS, texture, updateTexture, target, freeTarget, bindTex, GLError } from '../engine/gl.js';
+import { FULLSCREEN_VS, texture, updateTexture, target, drawable, freeTarget, bindTex, GLError } from '../engine/gl.js';
 import { MODEL_LOOK } from '../engine/looks/model.js';
 import { lin } from '../engine/tables.js';
 import * as SH from './shaders.js';
@@ -18,6 +18,11 @@ const RAD = Math.PI / 180;
 // steps crossing the table's sharp edges in latitude (shaders.js PROTO_FS); the last stage keeps the analytic fit, as v2.2 drew it,
 // with the live disk's radius, jet and display settings (syncEngine), until its march takes the table without them.
 const ENV_TABLE = false;
+// The near-plane dust march took 24–31 ms at 2.4 Mpx before the player's feedback could respond.
+// Limit just that diffuse layer to about 1/7 of the work. Stars, clouds and the Galactic overview retain their resolution.
+const NEAR_GALAXY_PX = 360000;
+// (the lit gas's colour in the outer disk of the model look, which is what shows from afar: its light times shaders.js marchFS's cool tint)
+const coolOf = (lit) => lit.map((x, i) => x * [0.54, 0.91, 1.46][i]);
 const litOf = (c, lit) => { const d = c.map((x) => 0.6 * x), m = Math.max(d[0], d[1], d[2], 1e-4); return d.map((x, i) => x / m * lit[i]); };
 
 // ---- the world's fixed numbers ----
@@ -59,6 +64,11 @@ function numbered(src, log) {
   return src.split('\n').map((l, i) => String(i + 1).padStart(4) + '  ' + l).filter((_, i) => hit.has(i + 1)).join('\n');
 }
 
+// the targets' layers: light in half floats, a colour, and two numbers
+const HALF = (gl) => ({ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT });
+const COLOUR = (gl) => ({ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE });
+const PAIR = (gl) => ({ internal: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE });
+
 export class OpeningRender {
   constructor(canvas, { keep = false } = {}) {
     // (keep: the drawing buffer kept between frames, for the development pages' pictures of the page: dev/capture.js)
@@ -71,6 +81,9 @@ export class OpeningRender {
     this.par = gl.getExtension('KHR_parallel_shader_compile');
     this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    this.anisoMax = this.aniso ? gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) : 1;
+    // (what the browser can draw into, asked now, before the GPU has work that the answer would wait for: gl.js target)
+    drawable(gl, [[HALF(gl)], [COLOUR(gl), PAIR(gl)], [PAIR(gl)]]);
     this.vao = gl.createVertexArray();
     this.scale = 1;          // the floating-point picture's share of the canvas's size (the player's)
     this.dpr = 1;            // the canvas's pixels a CSS pixel (the player's: the stars' sizes)
@@ -80,7 +93,7 @@ export class OpeningRender {
     this.proto = {
       rc: 30, exp: 8, starI: 4.12, env: 1, windK: 1, windS: 1, diskS: 1, skinS: 1,
       jet: [0.2, 1], sky: 1, starsN: 1,
-      envCol: defEnv, windCol: defWind, jetCol: defJet, litCol: MODEL_LOOK.lit
+      envCol: defEnv, windCol: defWind, jetCol: defJet, litCol: coolOf(MODEL_LOOK.lit)
     };
     this.envT = null;
     this.envGen = -1;
@@ -141,8 +154,8 @@ export class OpeningRender {
     this.times = {};
     const first = [this.build('earthBake', SH.EARTH_BAKE_FS), this.build('earth', SH.EARTH_FS), this.build('show', SH.SHOW_FS)];
     const rest = [this.build('galMap', SH.GALAXY_MAP_FS), this.build('panoBake', SH.PANO_BAKE_FS), this.build('pano', SH.PANO_FS),
-      this.build('galaxy', SH.GALAXY_FS), this.build('stars', SH.STARS_FS, SH.STARS_VS), this.build('solar', SH.SOLAR_FS),
-      this.build('cloud', SH.CLOUD_FS), this.build('proto', SH.PROTO_FS), this.build('sky', SH.SKY_FS)];
+      this.build('galaxy', SH.GALAXY_FS), this.build('galStars', SH.GALAXY_STARS_FS), this.build('stars', SH.STARS_FS, SH.STARS_VS), this.build('solar', SH.SOLAR_FS),
+      this.build('cloudBake', SH.CLOUD_BAKE_FS), this.build('cloud', SH.CLOUD_FS), this.build('proto', SH.PROTO_FS), this.build('sky', SH.SKY_FS)];
     this.noise = this.noiseTexture();
     const mask = this.maskT = this.landMask(big ? 4096 : 2048);
     this.times.mask = performance.now() - t0;
@@ -156,6 +169,7 @@ export class OpeningRender {
     this.starBuffer();
     await this.bakeGalaxy();
     await this.bakePano(big ? 2048 : 1024);
+    await this.bakeClouds();
     this.calibrate();
     this.times.all = performance.now() - t0;
     this.ready = true;
@@ -210,9 +224,14 @@ export class OpeningRender {
     const d = DOTS.trim().split(/\s+/).map(Number);
     g.fillStyle = '#fff';
     for (let i = 0; i < d.length; i += 3) {
-      g.beginPath();
-      g.ellipse(X(d[i]), Y(d[i + 1]), d[i + 2] / Math.max(Math.cos(d[i + 1] * RAD), 0.2) / 360 * W, d[i + 2] / 180 * H, 0, 0, 2 * Math.PI);
-      g.fill();
+      const rx = d[i + 2] / Math.max(Math.cos(d[i + 1] * RAD), 0.2) / 360 * W;
+      for (const off of [-360, 0, 360]) {
+        const x = X(d[i] + off);
+        if (x + rx < 0 || x - rx > W) continue;
+        g.beginPath();
+        g.ellipse(x, Y(d[i + 1]), rx, d[i + 2] / 180 * H, 0, 0, 2 * Math.PI);
+        g.fill();
+      }
     }
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -246,19 +265,19 @@ export class OpeningRender {
     }
   }
 
-  mipmapped(t, wrapS) {
+  mipmapped(t, wrapS, aniso = 8) {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrapS);
-    if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(this.aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    if (this.aniso) gl.texParameterf(gl.TEXTURE_2D, this.aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(aniso, this.anisoMax));
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
   // The Earth's maps (shaders.js EARTH_BAKE_FS): the colours with the open water, and the clouds
   async bakeEarth(mask) {
     const gl = this.gl, { w: W, h: H } = mask, p = this.p.earthBake;
-    this.earthT = target(gl, W, H, [{ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE }, { internal: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE }]);
+    this.earthT = target(gl, W, H, [COLOUR(gl), PAIR(gl)]);
     await this.bands(this.earthT.fbo, W, H, (1 << 19) / W, () => {
       gl.useProgram(p.prog);
       bindTex(gl, 0, mask.tex, p.u.uMask);
@@ -272,30 +291,41 @@ export class OpeningRender {
     this.earthW = W;
   }
 
-  // The Galaxy face-on (GALAXY_MAP_FS), at once: it is small
+  // The Galaxy face-on (GALAXY_MAP_FS), in four bands
   async bakeGalaxy() {
-    const gl = this.gl, p = this.p.galMap, N = 1024;
-    this.galT = target(gl, N, N, [{ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }]);
-    await this.bands(this.galT.fbo, N, N, N / 2, () => {
+    const gl = this.gl, p = this.p.galMap, N = 2048;
+    this.galT = target(gl, N, N, [HALF(gl)]);
+    await this.bands(this.galT.fbo, N, N, N / 4, () => {
       gl.useProgram(p.prog);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.noise); gl.uniform1i(p.u.uN3, 1);
       gl.uniform2f(p.u.uSize, N, N);
     });
+    this.mipmapped(this.galT.tex[0], gl.CLAMP_TO_EDGE, 4);   // (8 costs the march a third more, for no visible gain)
   }
 
   // The sky as seen from the Sun (PANO_BAKE_FS), marched finely; in bands of 32 rows
   async bakePano(W) {
     const gl = this.gl, p = this.p.panoBake, H = W / 2;
-    this.panoT = target(gl, W, H, [{ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }]);
+    this.panoT = target(gl, W, H, [HALF(gl)]);
     await this.bands(this.panoT.fbo, W, H, 32 * 2048 / W, () => {
       gl.useProgram(p.prog);
       bindTex(gl, 0, this.galT.tex[0].tex, p.u.uMap);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.noise); gl.uniform1i(p.u.uN3, 1);
       gl.uniform2f(p.u.uSize, W, H);
       gl.uniform3fv(p.u.uSun, SUN_G);
+      gl.uniform1f(p.u.uRay, 2 * Math.PI / W);
     });
     this.mipmapped(this.panoT.tex[0], gl.REPEAT);
     this.panoW = W;
+  }
+
+  // The filaments of the clouds (CLOUD_BAKE_FS)
+  async bakeClouds() {
+    const gl = this.gl, p = this.p.cloudBake, N = 1024;
+    this.filT = target(gl, N, N, [PAIR(gl)]);
+    await this.bands(this.filT.fbo, N, N, N / 2, () => { gl.useProgram(p.prog); gl.uniform2f(p.u.uSize, N, N); });
+    this.mipmapped(this.filT.tex[0], gl.REPEAT, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
   }
 
   // a texture's level read back as floats (RGBA), or null where the browser cannot (as floats, or else as halves: a target of
@@ -335,13 +365,13 @@ export class OpeningRender {
       const L = lum(sky), top = L[Math.floor(L.length * 0.98)], mean = L.reduce((s, x) => s + x, 0) / L.length;
       if (top > 0) { this.cal.pano = 0.08 / top; this.cal.panoMean = mean * this.cal.pano; }
     }
-    const W = 160, H = 100, t = target(gl, W, H, [{ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }]);
+    const W = 160, H = 100, t = target(gl, W, H, [HALF(gl)]);
     const fr = frameAt(T_PEAK, W / H);
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);
-    this.galaxyPass(fr, W / H, 1, 1, 96);
+    this.galaxyPass(fr, W / H, 1, 1, 96, H);
     const pic = this.readLevel(t.tex[0].tex, 0, W, H);
     freeTarget(gl, t);
     if (pic) { const L = lum(pic), top = L[Math.floor(L.length * 0.995)]; if (top > 0) this.cal.gal = 1.6 / top; }
@@ -410,7 +440,7 @@ export class OpeningRender {
       env: (o.env === 0 ? 0 : 1) * o.see[3],
       windK: (lk && lk.mode ? 1 : (o.windK ?? 1)) * o.see[2] * o.show[2],
       windS: o.see[2] * o.show[2],
-      diskS: Math.max(o.show[0] * o.see[0], o.show[1] * o.see[1]),
+      diskS: Math.max(o.show[0] * o.see[0], o.see[1]),
       skinS: o.show[1] * o.see[0],
       jet: [(exp / 8) * 0.2 * o.show[3] * o.jet * ((lk && lk.jet) ?? 1) * o.see[4], 1 - (1 - 1 / M.JET.LOW) * D.asymSm()],
       sky: o.sky * ((lk && lk.sky) ?? 1),
@@ -418,7 +448,7 @@ export class OpeningRender {
       envCol: (mc && mc.env) || (lk && lk.envCol) || lin(MODEL_LOOK.colors.env),
       windCol: (mc && mc.wind) || (lk && lk.windCol) || lin(MODEL_LOOK.colors.wind),
       jetCol: (mc && mc.jet) || (lk && lk.jetCol) || lin(MODEL_LOOK.colors.jet),
-      litCol: mc && mc.disk ? litOf(mc.disk, (lk && lk.lit) || MODEL_LOOK.lit) : ((lk && lk.lit) || MODEL_LOOK.lit)
+      litCol: mc && mc.disk ? litOf(mc.disk, (lk && lk.lit) || MODEL_LOOK.lit) : lk && lk.mode ? lk.lit || MODEL_LOOK.lit : coolOf((lk && lk.lit) || MODEL_LOOK.lit)
     };
     this.jetT = t;
     const pl = this.planets.fill(0);
@@ -440,16 +470,17 @@ export class OpeningRender {
     if (p.u.uW) gl.uniform1f(p.u.uW, w);
   }
 
-  galaxyPass(fr, aspect, w, gain, steps) {
+  galaxyPass(fr, aspect, w, gain, steps, rows) {
     const gl = this.gl, p = this.p.galaxy;
     gl.useProgram(p.prog);
     this.eyeUniforms(p, fr.eye.G, aspect, w);
     bindTex(gl, 0, this.galT.tex[0].tex, p.u.uMap);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_3D, this.noise); gl.uniform1i(p.u.uN3, 1);
     gl.uniform1f(p.u.uGain, gain);
-    // (the dust's own structure below the map's 35 pc while the eye is within a kpc of the plane)
+    // (the clouds of the dust and of the glowing gas, which the map is too coarse for, while the eye is within a kpc of the plane)
     gl.uniform1f(p.u.uDetail, 1 - ss(0.4, 1.5, Math.abs(fr.eye.G.pos[2])));
     gl.uniform1i(p.u.uSteps, steps);
+    gl.uniform1f(p.u.uRay, 2 * TAN / rows);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
@@ -459,15 +490,16 @@ export class OpeningRender {
     // the exposure's rise from the sunlit Earth to the stars: the Milky Way and the stars unseen beside the Earth (as in a picture of
     // it), coming up through the Solar System
     // (and on the way back in, a little less light as the eye nears the disk, which would fill the picture with its glow)
-    const rise = out ? keyed([[8.6, -3], [10.6, -1.0], [12.4, 0]], L) : keyed([[18.4, 0], [19.4, -0.3], [20.3, 0]], L);
+    const rise = out ? keyed([[8.6, -3], [10.6, -1.0], [12.4, 0], [13.6, 0], [15.2, 0.45], [17.6, 0.45], [18.8, 0]], L) : keyed([[18.4, 0], [19.4, -0.3], [20.3, 0]], L);
     // the Milky Way's gain: the sky's from the Sun's neighbourhood, the Galaxy's from afar, between them as the eye leaves the disk
     const mw = Math.pow(this.cal.pano, 1 - ss(17.0, 20.3, L)) * Math.pow(this.cal.gal, ss(17.0, 20.3, L)) * rise;
     return {
       mw, rise,
-      pano: ly.pano * (out ? 1 : 1 - ly.star), galaxy: ly.galaxy,
-      // (the stars: their light L / d^2 in Suns and pc times 17 shows the sixth magnitude faintly and Sirius white; behind the
+      // (the sky's grain of stars stays till the plane's own stars take over: GALAXY_STARS_FS)
+      pano: ly.pano * (out ? 1 : 1 - ly.star), grain: out ? 1 - ss(18.2, 19.0, L) : (1 - ss(18.6, 19.3, L)) * (1 - ly.star), galaxy: ly.galaxy,
+      // (the stars: their light L / d^2 in Suns and pc times 40 shows the sixth magnitude and Sirius white; behind the
       // clouds, as the newborn star comes in, they give way to the live model's own, sky, so that its stars are there when it fades in)
-      stars: ly.stars * (out ? 1 : 1 - ly.star), starK: 17 * rise, sky: out ? 0 : ly.star,
+      stars: ly.stars * (out ? 1 : 1 - ly.star), starK: 40 * rise, sky: out ? 0 : ly.star,
       sunW: out ? (1 - ly.solar) * ss(12.0, 13.0, L) : 0,
       solar: ly.solar, orbits: ly.orbits, moonOrbit: out ? ss(8.1, 8.6, L) * (1 - ss(9.6, 10.3, L)) : 0,
       earth: ly.earth, cloud: ly.cloud, proto: ly.star,
@@ -475,13 +507,40 @@ export class OpeningRender {
     };
   }
 
-  // the floating-point picture at the scale set, made again when its size changes
+  // Allocate both targets at startup and on resize. Adaptive resolution only
+  // changes the viewport. No allocation or framebuffer check during the flight.
   fit() {
     const gl = this.gl, W = this.canvas.width, H = this.canvas.height;
     const w = Math.max(1, Math.round(W * this.scale)), h = Math.max(1, Math.round(H * this.scale));
     if (this.hdr && this.hdr.w === w && this.hdr.h === h) return;
     freeTarget(gl, this.hdr);
-    this.hdr = target(gl, w, h, [{ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT }]);
+    this.hdr = target(gl, w, h, [HALF(gl)]);
+    freeTarget(gl, this.nearGal);
+    this.nearGal = null;
+    if (w * h > NEAR_GALAXY_PX) {
+      const width = Math.max(1, Math.round(Math.sqrt(NEAR_GALAXY_PX * W / H)));
+      this.nearGal = target(gl, width, Math.max(1, Math.round(width * H / W)), [HALF(gl)]);
+    }
+  }
+
+  // Draw the Galaxy first. Near the midplane, resolve it into the main target before adding the panorama and point sources.
+  galaxyBackground(fr, aspect, weight, gain, w, h) {
+    const gl = this.gl, { fbo } = this.hdr, height = Math.abs(fr.eye.G.pos[2]);
+    const steps = height < 1.5 ? 200 : 110;
+    if (height >= 3 || w * h <= NEAR_GALAXY_PX) {
+      this.galaxyPass(fr, aspect, weight, gain, steps, h);
+      return;
+    }
+    const { w: width, h: rows } = this.nearGal;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nearGal.fbo);
+    gl.viewport(0, 0, width, rows);
+    gl.disable(gl.BLEND);
+    this.galaxyPass(fr, aspect, weight, gain, steps, rows);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fbo);
+    gl.blitFramebuffer(0, 0, width, rows, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.viewport(0, 0, w, h);
+    gl.enable(gl.BLEND);
   }
 
   // the GPU's time for a frame, where the browser measures it (a query a frame, read when its answer is in)
@@ -511,8 +570,8 @@ export class OpeningRender {
   draw(fr, { fade = 1 } = {}) {
     const gl = this.gl, W = this.canvas.width, H = this.canvas.height, aspect = W / H;
     this.timeBegin();
-    this.fit();
-    const { w, h } = this.hdr, pix = 2 * TAN / h, g = this.gainsAt(fr), e = fr.eye;
+    const w = Math.max(1, Math.round(W * this.scale)), h = Math.max(1, Math.round(H * this.scale));
+    const pix = 2 * TAN / h, g = this.gainsAt(fr), e = fr.eye;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdr.fbo);
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
@@ -523,18 +582,31 @@ export class OpeningRender {
     const noise = (p, unit = 1) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_3D, this.noise); gl.uniform1i(p.u.uN3, unit); };
     const all = this.ready;
 
-    // the Milky Way: the sky from the Sun, or marched from the eye (more steps while the eye is within the disk's layers)
-    if (all && g.pano > 0 && g.mw > 0) {
+    // the Milky Way, then the sky from the Sun
+    if (all && g.galaxy > 0) {
+      this.galaxyBackground(fr, aspect, g.galaxy, g.mw, w, h);
+      const away = ss(0.15, 0.6, Math.abs(e.G.pos[2]));
+      if (away > 0) {
+        const p = this.p.galStars;
+        gl.useProgram(p.prog);
+        this.eyeUniforms(p, e.G, aspect, g.galaxy * away);
+        bindTex(gl, 0, this.galT.tex[0].tex, p.u.uMap);
+        gl.uniform1f(p.u.uGain, g.mw * 0.15);
+        gl.uniform1f(p.u.uRay, pix);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+    if (all && g.grain > 0 && g.mw > 0) {
       const p = this.p.pano;
       gl.useProgram(p.prog);
       this.eyeUniforms(p, e.G, aspect, g.pano);
       bindTex(gl, 0, this.panoT.tex[0].tex, p.u.uPano);
       gl.uniform1f(p.u.uGain, g.mw);
+      gl.uniform1f(p.u.uGrain, g.grain);
       gl.uniform1f(p.u.uPix, pix);
       gl.uniform1f(p.u.uLod0, Math.log2(this.panoW / (2 * Math.PI)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
-    if (all && g.galaxy > 0) this.galaxyPass(fr, aspect, g.galaxy, g.mw, Math.abs(e.G.pos[2]) < 1.5 ? 200 : 110);
 
     // the stars: behind the clouds' plane, the clouds, the stars in front of it (or all at once when there are no clouds)
     const stars = (side) => {
@@ -569,7 +641,7 @@ export class OpeningRender {
       gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
       gl.useProgram(p.prog);
       this.eyeUniforms(p, e.C, aspect, g.cloud);
-      noise(p, 1);
+      bindTex(gl, 0, this.filT.tex[0].tex, p.u.uFil);
       gl.uniform3fv(p.u.uN, U_T);
       gl.uniform3fv(p.u.uE1, Q_TAURUS[0]);
       gl.uniform3fv(p.u.uE2, Q_TAURUS[1]);
@@ -579,8 +651,9 @@ export class OpeningRender {
       gl.uniform1f(p.u.uDist, dist);
       gl.uniform4fv(p.u.uStar, YOUNG.flat());
       gl.uniform1f(p.u.uGain, 1);
-      // (the dust lit by the Galaxy's light: some times the sky's mean, so that its thinner parts show brown against the stars)
-      gl.uniform1f(p.u.uAmb, 4.0 * this.cal.panoMean / this.cal.pano * g.mw);
+      // (the dust lit by the Galaxy's light: some times the sky's mean, so that its thinner parts show brown against the stars; the
+      // exposure up by half as the eye goes in among the clouds and their stars, few and faint, are most of what it sees)
+      gl.uniform1f(p.u.uAmb, 4.0 * this.cal.panoMean / this.cal.pano * g.mw * (1.5 - 0.5 * ss(16.6, 17.4, fr.logS)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.blendFunc(gl.ONE, gl.ONE);
       if (g.stars > 0) stars(-1);
@@ -630,8 +703,9 @@ export class OpeningRender {
       this.eyeUniforms(p, e.P, aspect, g.proto);
       bindTex(gl, 0, this.envT ? this.envT.tex : this.panoT.tex[0].tex, p.u.uEnvT);
       gl.uniform1f(p.u.uHasEnv, this.envT ? 1 : 0);
+      bindTex(gl, 2, this.filT.tex[0].tex, p.u.uFil);
       gl.uniform1f(p.u.uPix, pix);
-      gl.uniform1f(p.u.uDev, 2 * TAN / H);
+      gl.uniform1f(p.u.uShort, 2 * TAN * Math.min(W, H) / H);
       gl.uniform1f(p.u.uCss, 2 * TAN * this.dpr / H);
       gl.uniform4fv(p.u.uPlG, this.planets);
       gl.uniform1f(p.u.uGain, 1);
@@ -659,6 +733,7 @@ export class OpeningRender {
     const p = this.p.show;
     gl.useProgram(p.prog);
     bindTex(gl, 0, this.hdr.tex[0].tex, p.u.uHdr);
+    gl.uniform2f(p.u.uDrawSize, w, h);
     gl.uniform1f(p.u.uCurve, g.curve);
     gl.uniform1f(p.u.uGrad, g.grad);
     gl.uniform1f(p.u.uFade, fade);
@@ -670,7 +745,7 @@ export class OpeningRender {
     const gl = this.gl;
     this.dead = true;
     if (!gl || gl.isContextLost()) return;
-    for (const t of [this.earthT, this.galT, this.panoT, this.hdr]) freeTarget(gl, t);
+    for (const t of [this.earthT, this.galT, this.panoT, this.filT, this.nearGal, this.hdr]) freeTarget(gl, t);
     if (this.maskT) { gl.deleteTexture(this.maskT.tex); this.maskT = null; }
     if (this.envT) { gl.deleteTexture(this.envT.tex); this.envT = null; }
     for (const p of Object.values(this.p)) {

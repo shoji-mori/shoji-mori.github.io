@@ -5,25 +5,28 @@
 // through by the presenter: the picture alone, full screen, the scenes (with none of one's own, the nine places) on a clicker's
 // keys, the screen kept awake.
 
-import { PLACES, placeById, placeView } from './places.js';
+import { PLACES, placeById, placeView, sideD } from './places.js';
 import { placePlanets } from './planets.js';
 import { defaults, fromHash, toHash, SHOW_KEYS } from './state.js';
 import { parToLink } from './params.js';
 import { turned } from './engine/camera.js';
 import { bigLettering } from './lettering.js';
-import { oldList, isOldLink, oldFromLink, oldOnDevice } from './oldscenes.js';
+import { MAX_SCENES, oldList, isOldLink, oldFromLink, oldOnDevice } from './oldscenes.js';
 
 export const MOVES = ['orbit', 'rise', 'powers', 'planet', 'timelapse', 'looks'];
 export const PACES = { slow: 0.6, normal: 1, fast: 1.7 };   // the presenter's pace: the flights' and the moves' times divided by it
 export const TIMELAPSE = { speed: 10, ms: 10000 }, LOOK_MS = 4000, LOOK_TOUR = ['model', 'optical', 'mir', 'mm'];
-export const HOLD_S = 3, MAX_SCENES = 30;
-const KEEP = 'dl-next-scenes', KEEP_PREV = 'dl-next-scenes-prev', KEEP_PACE = 'dl-next-pace';
+export const HOLD_S = 3;
+export { MAX_SCENES };
+const KEEP = 'dl-next-scenes', KEEP_PREV = 'dl-next-scenes-prev', KEEP_CLEAR = 'dl-next-scenes-cleared', KEEP_PACE = 'dl-next-pace';
 
 // a list of scenes as kept or linked: { v: 1, scenes: [{ name, h }] }, each h a link's hash without its '#' (checked: strings,
 // at most MAX_SCENES)
-const checked = (o) => (o && Array.isArray(o.scenes)
-  ? o.scenes.filter((s) => s && typeof s.h === 'string' && s.h.length < 2000).slice(0, MAX_SCENES).map((s) => ({ name: String(s.name || '').slice(0, 80), h: s.h }))
+const checked = (o) => (o && Array.isArray(o.scenes) && o.scenes.length <= MAX_SCENES
+  ? o.scenes.filter((s) => s && typeof s.h === 'string' && s.h.length < 2000).map((s) => ({ name: String(s.name || '').slice(0, 80), h: s.h }))
   : null);
+const oversized = o => [o?.scenes, o?.keys].some(list => Array.isArray(list) && list.length > MAX_SCENES);
+const write = (key, scenes) => localStorage.setItem(key, JSON.stringify({ v: 1, scenes }));
 const read = (key) => { try { return checked(JSON.parse(localStorage.getItem(key) || 'null')); } catch { return null; } };
 // base64url of UTF-8 text, and back (the scenes in a link)
 // (the bytes made a string in pieces: a long list's 60 kB at once would be too many arguments for one call)
@@ -100,20 +103,28 @@ export class Talk {
   }
 
   // a move's flights from the view and the state now (the old moveLegs, L3567-3577): each { to, o } for flightPath, with what is
-  // set as it leaves (show, set: read alone, the legs change nothing, so that the video counts its frames from them); the first
-  // page's planet at 3 au looked at from 17 au outside it, 40 au away, here the same side of the planet where it is
+  // set as it leaves (show, set: read alone, the legs change nothing, so that the video counts its frames from them)
   legs(name) {
     const v = this.app.engine.view, k = this.k;
     if (name === 'orbit') return [{ to: {}, o: { duration: 24000, turns: 1, pace: k } }];
-    if (name === 'rise') return [...(Math.abs(v.el - 2) > 1 ? [{ to: { el: 2 }, o: { pace: k } }] : []), { to: { el: 89 }, o: { duration: 6000, pace: k } }];
+    // (from the side as the angle button has it: the whole disk, about the star, unless a cut is looked into; ui.js angleTo)
+    if (name === 'rise') {
+      const far = sideD(this.app.engine.aspect, this.app.diskK()), out = !this.app.state.cut.kind && v.d < 0.99 * far;
+      const side = { to: { el: 2, ...(out ? { d: far, tx: 0, ty: 0, tz: 0 } : {}) }, o: { pace: k }, ...(out ? { set: () => { this.app.engine.follow = -1; } } : {}) };
+      return [...(out || Math.abs(v.el - 2) > 1 ? [side] : []), { to: { el: 89 }, o: { duration: 6000, pace: k } }];
+    }
     // (the zoom from afar to the star, 7.7 e-folds, steady over 8 s: a factor of ten in 2.4 s; the old page's whole move some 10 s)
     if (name === 'powers') return [{ to: { el: 14, az: v.az, d: 340, tx: 0, ty: 0, tz: 0 }, o: { pace: k }, show: { env: true } }, { to: { el: 22, d: 0.15 }, o: { duration: 8000, steady: true, pace: k } }];
     if (name === 'planet') {
       // (what the planet's place shows, set as the first leg leaves, as the old page's leg did: its look, its field lines, its planets;
       // the planet it frames as the place will have it, where it is now)
-      const p = this.app.planetAt(-1, placePlanets(placeById('planet'), this.app.state.planets) || this.app.state.planets), R = Math.hypot(p.x, p.y) || 10, ux = p.x / R, uy = p.y / R, az = Math.atan2(uy, ux) * 180 / Math.PI;
+      const p = this.app.planetAt(-1, placePlanets(placeById('planet'), this.app.state.planets) || this.app.state.planets), R = Math.hypot(p.x, p.y) || 10;
       const there = placeView(placeById('planet'), this.app.engine.aspect, p, this.app.state.waves);
-      return [{ to: { el: 16, az, d: 40, tx: ux * (R + 17), ty: uy * (R + 17), tz: 0 }, o: { pace: k }, set: () => this.app.placeShows(placeById('planet')) },
+      // (first from high over its gap, the star at one side and the planet at the other, on the side the eye comes from, so that the two
+      // flights turn the same way: the old page's first leg, 17 au outside the planet and 16 degrees up, stands behind the outer disk,
+      // which hides both, and its second came in through the gas)
+      const back = Math.min(45, Math.max(-45, ((v.az - there.az) % 360 + 540) % 360 - 180));
+      return [{ to: { el: 40, az: there.az + back, d: 2.7 * R * Math.max(1, 1.6 / this.app.engine.aspect), tx: 0.75 * p.x, ty: 0.75 * p.y, tz: 0 }, o: { pace: k }, set: () => this.app.placeShows(placeById('planet')) },
         { to: there, o: { pace: k } }];
     }
     return [];
@@ -122,6 +133,7 @@ export class Talk {
   // a move, played at once from the view as it is (its button again stops it)
   async move(name) {
     const again = this.playing === name;
+    if (!again && this.legs(name).length) this.app.stepAway();
     this.stop();
     if (again || !MOVES.includes(name)) return;
     const token = this.token, app = this.app;
@@ -168,7 +180,9 @@ export class Talk {
   // the scenes kept on the device, and the panel shown again (shown: not for a name typed in its own field, which shows it already:
   // the panel made again on the field's change, when a button is pressed, would take that button away under the press)
   keep(shown = true) {
-    try { localStorage.setItem(KEEP, JSON.stringify({ v: 1, scenes: this.scenes })); } catch { this.app.ui.toast(this.w.keepFailed, 4000); }
+    // A changed list invalidates the next index, including while holding a scene.
+    if (shown && this.playing === 'play') this.stop();
+    try { write(KEEP, this.scenes); } catch { this.app.ui.toast(this.w.keepFailed, 4000); }
     if (shown) this.changed();
   }
   // the view as a scene: the link's hash, without the language and the place (a scene is a view; its words are the presenter's)
@@ -176,7 +190,7 @@ export class Talk {
   // not a palette", and a scene played leaves them as the presenter has them: before() below does not set them)
   hashNow() {
     this.app.state.follow = this.app.engine.follow >= 0;
-    this.app.state.cut.az = this.app.engine.r.cut.az;   // (the azimuth the cut faces now: main.js writeHash)
+    this.app.state.cut.az = this.app.engine.cutTo.az;   // (the azimuth the cut faces now: main.js writeHash)
     return linkOf(this.app.state, this.app.engine.view);
   }
   add() {
@@ -193,30 +207,39 @@ export class Talk {
     this.keep();
   }
   remove(i) { this.scenes.splice(i, 1); this.keep(); }
+  backup(key) {
+    try { write(key, this.scenes); return true; }
+    catch { this.app.ui.toast(this.w.backupFailed, 4000); return false; }
+  }
   clear() {
-    if (!this.scenes.length) return;
-    try { localStorage.setItem(KEEP_PREV, JSON.stringify({ v: 1, scenes: this.scenes })); } catch { /* private storage */ }
+    if (!this.scenes.length || !this.backup(KEEP_CLEAR)) return;
     this.scenes = [];
     this.keep();
   }
-  // the list before the last that replaced it (a link's, or all removed), back
-  hasPrev() { return !!(read(KEEP_PREV) || []).length; }
+  hasPrev() { return !!read(KEEP_PREV)?.length; }
+  hasCleared() { return !!read(KEEP_CLEAR)?.length; }
   // The first Disk Lab's list on this device, while there is none here: its number of scenes (0 for none), and the list taken in
   // (the talk's panel offers it, ui.js)
   oldWaiting() { if (this.scenes.length) return 0; const got = fromOld(oldOnDevice()); return got ? got.list.length : 0; }
   takeOld() {
     const got = fromOld(oldOnDevice());
     if (!got) return false;
-    this.take(got.list, got.o);
+    if (!this.take(got.list, got.o)) return false;
     this.app.ui.toast(this.w.loaded(got.list.length), 4000);
     return true;
   }
-  restore() {
-    const prev = read(KEEP_PREV);
+  restoreCleared() { this.restore(KEEP_CLEAR); }
+  restore(key = KEEP_PREV) {
+    const prev = read(key);
     if (!prev || !prev.length) return;
-    try { localStorage.setItem(KEEP_PREV, JSON.stringify({ v: 1, scenes: this.scenes })); } catch { /* private storage */ }
+    // Keep the only copy of the original until the main list accepts it.
+    // If swapping the backup fails, put the current list back on disk too.
+    try { write(KEEP, prev); }
+    catch { this.app.ui.toast(this.w.restoreFailed, 4000); return; }
+    if (!this.backup(key)) { this.keep(false); return; }
+    if (this.playing === 'play') this.stop();
     this.scenes = prev;
-    this.keep();
+    this.changed();
     this.app.ui.toast(this.w.restored, 2500);
   }
   // the scenes as a link (with the pace), and a link's scenes taken in (the list there was kept to be brought back)
@@ -227,24 +250,25 @@ export class Talk {
   }
   // (true or false; for the first Disk Lab's link, whose list is inflated as it is read, a promise of it)
   fromLink(v) {
-    if (isOldLink(v)) return oldFromLink(v).then((o) => this.linked(fromOld(o)));
+    if (isOldLink(v)) return oldFromLink(v).then((o) => this.linked(fromOld(o), o));
     let list = null, o = null;
     try { o = JSON.parse(unb64(v)); list = checked(o); } catch { /* not ours */ }
-    return this.linked(list && { list, o });
+    return this.linked(list && { list, o }, o);
   }
-  linked(got) {
-    if (!got || !got.list.length) { this.app.ui.toast(this.w.linkFailed, 4000); return false; }
-    this.take(got.list, got.o);
+  linked(got, input) {
+    if (!got || !got.list.length) { this.app.ui.toast(oversized(input) ? this.w.full(MAX_SCENES) : this.w.linkFailed, 4000); return false; }
+    if (!this.take(got.list, got.o)) return false;
     this.app.ui.toast(this.w.fromLink(got.list.length), 5000);
     return true;
   }
   // (a list from a link or a file in place of this one, which is kept to be brought back; a play of the old list stops)
   take(list, o) {
     if (this.playing) this.stop();
-    if (this.scenes.length) { try { localStorage.setItem(KEEP_PREV, JSON.stringify({ v: 1, scenes: this.scenes })); } catch { /* private storage */ } }
+    if (this.scenes.length && !this.backup(KEEP_PREV)) return false;
     this.scenes = list;
     if (o && Object.hasOwn(PACES, o.pace)) this.pace = o.pace;   // (a file's or a link's: only a pace of ours)
     this.keep();
+    return true;
   }
   // the scenes as a file and a file's scenes taken in (the old page's seqSave and its file: disk-lab-scenes-<date>.json, the list
   // with the pace; a file of the old page's is read as its scenes are here, oldscenes.js)
@@ -261,8 +285,8 @@ export class Talk {
     let list = null, o = null;
     try { if (file.size < 1 << 20) { o = JSON.parse(await file.text()); list = checked(o); } } catch { /* not ours */ }
     if (!list) { const old = fromOld(o); if (old) ({ list, o } = old); }
-    if (!list || !list.length) { this.app.ui.toast(this.w.loadFailed, 4000); return false; }
-    this.take(list, o);
+    if (!list || !list.length) { this.app.ui.toast(oversized(o) ? this.w.full(MAX_SCENES) : this.w.loadFailed, 4000); return false; }
+    if (!this.take(list, o)) return false;
     this.app.ui.toast(this.w.loaded(list.length), 4000);
     return true;
   }
@@ -296,37 +320,43 @@ export class Talk {
     const looks = () => {
       if (st.look !== app.state.look) app.setLook(st.look);
       if (st.look === 'co') app.setCo(st.co);
-      // (the cut faces as the scene has it: its own azimuth, or its view's eye's)
-      const az = st.cut.kind ? st.cut.az ?? (st.view ? app.engine.eyeAz(st.view) : null) : null;
-      if ((st.cut.kind || null) !== (app.state.cut.kind || null) || st.cut.q !== app.state.cut.q || (az != null && az !== app.engine.r.cut.az)) app.setCut(st.cut.kind, st.cut.q, az);
+      if (st.look !== 'model' && st.beam !== app.state.beam) app.setBeam(st.beam);
+      // (the cut faces as the scene has it: its own azimuth, or as opened from its view)
+      const az = st.cut.kind ? st.cut.az ?? (st.view ? app.engine.cutAz(st.cut.kind, st.view) : null) : null;
+      if ((st.cut.kind || null) !== (app.state.cut.kind || null) || st.cut.q !== app.state.cut.q || (az != null && az !== app.engine.cutTo.az)) app.setCut(st.cut.kind, st.cut.q, az, !!st.view);
     };
     if (!late) looks();
     app.setClock({ t: st.time.t, speed: st.time.speed, run: false });
     return late ? looks : null;
   }
   async go(i) {
+    if (this.scenes[i]) this.app.stepAway();
     this.stop();
     if (this.scenes[i]) await this.show(this.scenes[i]);
   }
   // the scenes one after another (with none of one's own, the places), each held HOLD_S once there
   async play() {
     const again = this.playing === 'play';
+    if (!again) this.app.stepAway();
     this.stop();
     if (again) return;
     const token = this.token, n = this.count();
     this.playing = 'play';
     this.changed();
-    for (let i = 0; i < n && token === this.token; i++) {
-      if (!(await this.step0(i)) || token !== this.token) break;
-      if (i < n - 1) await this.sleep(1000 * HOLD_S);
+    try {
+      for (let i = 0; i < n && token === this.token; i++) {
+        if (!(await this.step0(i)) || token !== this.token) break;
+        if (i < n - 1) await this.sleep(1000 * HOLD_S);
+      }
+    } finally {
+      if (token === this.token) { this.playing = ''; this.changed(); }
     }
-    if (token === this.token) { this.playing = ''; this.changed(); }
   }
   count() { return this.scenes.length || PLACES.length; }
   // the i-th of the list stepped through: a scene, or a place
   step0(i) {
     if (this.scenes.length) return this.show(this.scenes[i]);
-    return this.app.goPlace(PLACES[i].id, { pace: this.k });
+    return this.app.goPlace(PLACES[i].id, { pace: this.k, step: false });
   }
   nameOf(i) { return this.scenes.length ? this.scenes[i].name : this.app.words.places[PLACES[i].id].title; }
 
@@ -342,10 +372,11 @@ export class Talk {
     const root = document.getElementById('app');
     root.toggleAttribute('data-present', on);
     this.talkK();
+    this.app.ui.foldKey();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (on) {
       const ui = this.app.ui;
-      if (ui.placing) ui.setPlacing(false);
+      ui.stopPicking();
       ui.toggle(null);
       ui.hideCaption();   // (and the tour with it)
       this.wasFull = !!(document.fullscreenElement || document.webkitFullscreenElement);

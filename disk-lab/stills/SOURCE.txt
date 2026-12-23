@@ -1,40 +1,47 @@
-Disk Lab stills: drawn by stills.html, converted by stills-webp.sh (README "Remake the stills")
-format 2
-engine 1ca58749c90bd0e2e1bbacc921f8dc1016ce611688543e68c2ff45b90887c393
-places 92bb88b764ba02efc93658f6af4108d7174cb0b58b641be539639368811f07e9
-681ea69f51ef779e2d50dce58e29cd41b70664a6204d00aa1ed31f31c4f0b17a  ./afar-en-tall.webp
-46a92f1a8c0afdbd1e7ab3810f6fa23c3deac1b9d5b40c947704cb0707710ce5  ./afar-en-wide.webp
-76c93fdc659c9933d76100906788fb94c3af83adbf7ab796b23c4ce5f27c456c  ./afar-ja-tall.webp
-60b439457d7870c1c669484e938ba1f93e1769cac4b43f496cbb4968f6e64dfb  ./afar-ja-wide.webp
-8a160dc2bb5068b15395e0dd1d0a6c7c680aae9bbbe6713ad2f0a21a7190cd81  ./deadzone-en-tall.webp
-c45799c52e5ba2ae589b01da0a673ed402c0211990a3f414d3a58d21255be7fa  ./deadzone-en-wide.webp
-41dfa150c3ac5831379a39682342ef6408e6a97cd63d1c3f353c54580cc270e7  ./deadzone-ja-tall.webp
-098c9ad5b27a0c7e7f3d96ca9583b8450e81034fab9c68782e228aa2642228c2  ./deadzone-ja-wide.webp
-56937938abe4020f07a2a492f66b028197fa5baf5cf26bc4fa858c5300ba72a1  ./heat-en-tall.webp
-098d9a645a7c6b355ae11528643697499f8635f1f0682eac47e404682e28d2b2  ./heat-en-wide.webp
-f16214d2d64ccdee582dafa9c091fff561345e863f339421e9aa95a10e671e4c  ./heat-ja-tall.webp
-b2d65c0bc90ce7f347da66198fc066fab9abfa3322357f7b6555a3f27878b258  ./heat-ja-wide.webp
-ac01568f4b2ef9c3245a5f5f26d6e644a67ae8cf96fa7cfff6ffdcb3c0dcd345  ./mm-en-tall.webp
-3a71c23ca6ba20ad6248a6f0054fb0e60a70f878720a508bd49b4af8295c1252  ./mm-en-wide.webp
-431fef28cc8a7d13eedfbaa801163d59209e0be716454e8a7093c117c3930ae3  ./mm-ja-tall.webp
-9e490b0f189b98b96e0f042226c07597456342ee035f4028158419c128ce9062  ./mm-ja-wide.webp
-c2bb55303ec806c2d6328482117053d2c6fe887cb063c56364f5601aa0af58c9  ./planet-en-tall.webp
-3e61b24b7436885230d7f05ac13650506bcc46d06149b236a2a56a26a26657c1  ./planet-en-wide.webp
-eb146d5d0d66be0c44ac507e0eeceb8200fa6163bd369f67ac0da7c288c31f17  ./planet-ja-tall.webp
-1bf12d76d9c59ce33f232c2ac1e5247a1eb29dded3013f7f1deb30b30a2f40bc  ./planet-ja-wide.webp
-9953ce1f1546b64bcf6fdb27bfa9efecbd71de7ba9139412f93340ad77590888  ./snow-en-tall.webp
-5d796211f74cbf39720f9baccdf451cf2130fb1497d9cab60c771cccad81725e  ./snow-en-wide.webp
-8d1a56774b5dbf1c5ea97b26f0bcbc9adcee959ec93dd8539a40ac28d4b162a1  ./snow-ja-tall.webp
-374f81d4d00a6d2da90686bfcecf81a4955dda6e95b1cf34c2b46898cc2fb291  ./snow-ja-wide.webp
-397b0fcf7080d15cde450b8b93535afcb588c4e201b41f91af5e97508322e01f  ./star-en-tall.webp
-ff87596ed8a8296d59f2472db59340fcbcc8c8bcb8d0a2069aed3babf59705df  ./star-en-wide.webp
-b71750a4c88b20983abd6edfc16bcbadcff98f172619333f55c54fb6c3a9b959  ./star-ja-tall.webp
-5078d3425ff4d764a83e95e4e3ed3ad7730a9d50f6a04bd2bac078470c498124  ./star-ja-wide.webp
-40c314f977ff398fc7264e6ef9d8cffa7c6f1e8c5c91166d39c174d4a48bf98d  ./whole-en-tall.webp
-4468445e06d81f1ca603fdaf04d4492ca00f26b46f59afb9d6b1b3ae963fea6f  ./whole-en-wide.webp
-f70675112deaa24edc66eeaddfabf035b6f2c87fff951d2a7036bc0c10edd8b9  ./whole-ja-tall.webp
-5023257ebbc2544b37ffe34ff4d8d3dd79078a5e86bfc0b0af626958cb09301d  ./whole-ja-wide.webp
-0f43201b55caf96a0696bff1cdca2a1d064e5e15e19924a5993d03b880ecaf41  ./wind-en-tall.webp
-e28a76a30192d4d2754db9d0fb45515d2affda3ab0f2a6a636ca0e670118cc81  ./wind-en-wide.webp
-f6a0e57580f1df7535a91d75fe9e84dabc17ac02e95b6cbdd86aa14758ecae9e  ./wind-ja-tall.webp
-fba9a255ae976f485422323335231ec9f7253c9f94b8b6f1736bc084e9f309fa  ./wind-ja-wide.webp
+Disk Lab stills: the nine places as the page shows them at first, with their names and keys, in Japanese and English, wide (2400 x 1200)
+and tall (1200 x 1500). Drawn by this page's own engine (v2.4, commit 4ca7f33) on a GPU, 2026-12-24. src/stills.js shows them.
+
+To make them again (from the repository's root, in a browser with WebGL 2 on a screen with 2 device pixels a CSS pixel):
+  python3 ver2/tools/disk-lab-v2/serve.py --root . --port 8686 --save-dir DIR
+  a fresh page for each place and shape, which saves both languages:
+  http://127.0.0.1:8686/disk-lab/dev/frame.html?tag=T&w=1200&h=600&hash=lang=ja%26place=PLACE&steps=intro:off;eval:app.setQuality('max');still;save:PLACE-ja-wide,1.2;lang:en;save:PLACE-en-wide,1.2
+  (tall: w=600&h=750, save:PLACE-ja-tall,1.5 and save:PLACE-en-tall,1.5)
+  cwebp -q 86 -m 6 -sharp_yuv NAME.png -o disk-lab/stills/NAME.webp
+Then write the sums below anew (shasum -a 256 ./*.webp); to check them: grep webp SOURCE.txt | grep '^[0-9a-f]\{64\}' | shasum -a 256 -c
+
+0800a1a35c393de0bad6bcc9e1cceea470aa052f6d7566e006fcf8fbb1f81db4  ./afar-en-tall.webp
+0174880ca4ebc720463dbb8eff3960fad5af495edcfc765bed73dc3636ef3904  ./afar-en-wide.webp
+d73bebe7cd99972bdef08568eaeb5f76e031ec35760f3066000a3f1358084520  ./afar-ja-tall.webp
+ace9109515ef6f154d77d5d4e135ee74344ca6b2273738da98f3b3aa2686b0ac  ./afar-ja-wide.webp
+0d7457f4437e10f2728ba7aaa9915cb5582ab4bef46123220d5d3f4c4362ad49  ./deadzone-en-tall.webp
+6cb9afc6136263e1a19111443b66fb4af03d87d294fa7cb09088c7a699dfa0c6  ./deadzone-en-wide.webp
+7b4ffb3bac488b738e38a45f75a6f88f97ac0ec4e137376a75e7dbbea31409e7  ./deadzone-ja-tall.webp
+4623be8b5a8b05bdc9a7aed74449c0fb1ba9ed6ab20eea7b6ba7033b3b79c564  ./deadzone-ja-wide.webp
+4def03bf8444e403d14c3a9d87b1787f547e132b5fcb9a4a024f83e125c9e20e  ./heat-en-tall.webp
+f61a38d387066094cbd01c76f8791fdbca42a45a36e9a50198823e7b76534bc6  ./heat-en-wide.webp
+95306abca9788866767b8c6bcb5941c3834582fb36e64cf4e8ff2feea62d1670  ./heat-ja-tall.webp
+92606c517fc809b08135386ea50b83d386174e166eb44c59893c576e1309dbb6  ./heat-ja-wide.webp
+95c0916ead849fb3ef65363f6d81a96fbeb7bdadb4ad2c47fd1fcde07de58e7b  ./mm-en-tall.webp
+989ee27d5d24d5a858156227d3592ccf7aa7711d478989d3cd0f0521663fc3ba  ./mm-en-wide.webp
+16271cb35f4742a19c5727d59a0c6e4e28c6e2843350914d68eac154a21441f5  ./mm-ja-tall.webp
+b8fb8412fdd0c180205106de49ac945bb475862adfb3c3362c15146766142cdf  ./mm-ja-wide.webp
+823e36410ce44d7df6737aace1491c4f52a80918309407521973f2aa09f2e602  ./planet-en-tall.webp
+ea6a728e39576a1905daf4aeef101867f34bd0256310bc07832deb2055fbd06a  ./planet-en-wide.webp
+81195382379d5024fbfb15964c52e34be1c7ee8d4b20c2238958777781114116  ./planet-ja-tall.webp
+77f9ce59356fb22fee7ff32f83f98a53ebf0f11209cfef9df8382bc5157cb18a  ./planet-ja-wide.webp
+095d621f14fd0623c1f1147d703c375f815949cd4673475ba5e0b7bc1dcc5194  ./snow-en-tall.webp
+b596c390c357fbdf6a97fa233fe0dac5aa9eb7965783e6966ceb0113c7499c6b  ./snow-en-wide.webp
+0c986bc671abcca8ad7cad7a56ad07f33f5e6c5d17405bf143b76f2f23156700  ./snow-ja-tall.webp
+58c219e1e5fb0816a04819b22e2167cb8a73b5fd8084b8138bea6a59e1913361  ./snow-ja-wide.webp
+3a3291e25f93466553743ed0a4689fbd679566fd907a0ed1437b54d010f2333b  ./star-en-tall.webp
+1bfa652dc74b715d48fe296842e6f5141af410983e47dc58063939db1acbe1f5  ./star-en-wide.webp
+0f6e9c2b5a5c8f84bd26353ac79ece6b39ae1e8eea858da7bd2919d5fa56cf6e  ./star-ja-tall.webp
+0b61cc8dc3c1de4aa28541a03cc0d30baea495328609da5aa1aa3001598f6b47  ./star-ja-wide.webp
+460a35f7c2acbc06bf96e5daaa37a1ad020f95c8e8203a8a2b9746fa2b0e3254  ./whole-en-tall.webp
+4120221192863ee2b10219ca11a696fddb772a2db48b427d2659c57b56dc83ce  ./whole-en-wide.webp
+2c325840af38f35d194647763294d0d32e7c4038c3dda44bc37b44e58e89d296  ./whole-ja-tall.webp
+e9eb9a19c88cc6efa28ed3a37ba1463366fd4da58ae954a13a16ea0dd13d6b89  ./whole-ja-wide.webp
+2099db78278e93e0184e07dbd614c056a6f27801597a174e1d67d62709b5702d  ./wind-en-tall.webp
+d16c484fc3a1c9ee940e2bd8d1c7c1e69d299e43b795e9a1f056daf9d39c4ad1  ./wind-en-wide.webp
+de2a7d62b406b722eedf0a70b2debdaff9b88d3c95ad363c596fd56383efa495  ./wind-ja-tall.webp
+2ea04c3eb61b051237c3b8261750e188678597d19b96c92f9e8b48f3b21342cf  ./wind-ja-wide.webp

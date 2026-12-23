@@ -18,7 +18,7 @@ const FADE_IN = 0.7;       // the Earth's fade from the night (s)
 const CROSS = 0.9;         // the fade into the engine's picture (s)
 const LAND_MAX = 4;        // the longest wait at the end for the engine's still picture (s)
 const STILL_S = 2.6;       // a still's time, with less motion
-const STILLS = [0.0, 5.8, 8.6, 11.6, 16.2, T_END];   // (the path's moments then)
+const STILLS = [0.0, 5.8, 8.6, T_PEAK, 19.5, T_END];   // (the path's moments then)
 const SAFE_PX = 2.4e6;     // the floating-point picture's most pixels at first (the GPU's time then sets it)
 
 const el = (tag, cls, attrs = {}) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -49,18 +49,14 @@ export class Player {
     this.listen();
     try {
       this.r = new OpeningRender(this.canvas, { keep: window.top !== window });
-    } catch (err) {
-      console.warn('opening:', err);
-      this.end('fail');
-      return;
-    }
-    this.size();
+      this.size();
+    } catch (err) { this.fail(err); return; }
     // (the Earth's maps at their larger size where the Earth is more than 800 pixels across at the start: two thirds of the
     // picture's height, or of its width over 1.3 where it is tall, path.js fitK; not on a phone held upright)
     const big = Math.min(this.canvas.height, this.canvas.width / 1.3) > 1200;
     this.r.prepare({ big, onEarth: () => { this.earth = true; this.stats.earth = performance.now() - this.stats.start; } })
       .then(() => { this.stats.ready = performance.now() - this.stats.start; this.stats.bake = this.r.times; })
-      .catch((err) => { if (this.state !== 'done') { console.error(err); this.stats.error = String(err && err.message || err).slice(0, 4000); this.end('fail'); } });
+      .catch((err) => this.fail(err));
     if (op.engine) this.engineIn();
     this.raf = requestAnimationFrame((now) => this.tick(now));
   }
@@ -111,6 +107,9 @@ export class Player {
     this.skipB.addEventListener('click', () => this.skip(), { signal });
     // (hidden, nothing is drawn, as no animation frame comes; on its return the clock goes on from where it was)
     document.addEventListener('visibilitychange', () => { this.last = null; }, { signal });
+    window.addEventListener('resize', () => {
+      try { this.size(); } catch (err) { this.fail(err); }
+    }, { signal });
     this.canvas.addEventListener('webglcontextlost', () => { if (this.state !== 'done') this.end('fail'); }, { signal });
   }
 
@@ -121,6 +120,7 @@ export class Player {
     this.engineSet = true;
     const app = this.app, e = app.engine;
     if (this.op.replay) {
+      app.stepAway();   // (the browser's Back: to the view the replay was asked for from)
       app.control.stop();
       if (app.ui.tour) app.ui.endTour(false);
       if (e.clock.run) app.setClock({ run: false });
@@ -144,17 +144,32 @@ export class Player {
     if (c.width === w && c.height === h && this.s0) return;
     c.width = w;
     c.height = h;
-    if (this.r) { this.s0 = Math.min(1, Math.sqrt(SAFE_PX / (w * h))); this.r.scale = this.s0; this.r.dpr = dpr; }
+    if (this.r) {
+      this.s0 = Math.min(1, Math.sqrt(SAFE_PX / (w * h)));
+      this.r.scale = this.s0;
+      this.r.dpr = dpr;
+      this.r.fit();
+    }
     this.dirty = true;
+  }
+
+  fail(err) {
+    if (this.state === 'done') return;
+    console.error(err);
+    this.stats.error = String(err?.message || err).slice(0, 4000);
+    this.end('fail');
   }
 
   tick(now) {
     if (this.state === 'done' || this.state === 'fly') return;
+    try { this.advance(now); } catch (err) { this.fail(err); }
+  }
+
+  advance(now) {
     this.raf = requestAnimationFrame((n) => this.tick(n));
     const dt = this.last == null ? 0 : Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     this.since += dt;
-    this.size();
     const st = this.state;
     if (st === 'prep') {
       if (!this.earth) return;
@@ -202,13 +217,14 @@ export class Player {
     }
   }
 
-  toLand() { this.t = T_END; this.state = 'land'; this.since = 0; this.render(); }
+  // Both the last still and the last moving frame already drew FAR. Do not queue the expensive last draw twice.
+  toLand() { this.t = T_END; this.state = 'land'; this.since = 0; }
 
   // the frame of the path's moment, and its record
   render() {
     const fr = frameAt(this.t, this.canvas.width / this.canvas.height);
     // (the newborn star's radius, cavity, wind, exposure, jet and planets coupled to the live engine's model and settings)
-    if (this.engineSet) this.r.syncEngine(this.app.engine, fr.eye.P.pos, () => { this.dirty = true; });
+    if (this.engineSet && fr.layers.star > 0) this.r.syncEngine(this.app.engine, fr.eye.P.pos, () => { this.dirty = true; });
     this.r.draw(fr, { fade: this.state === 'hold' ? this.fade : 1 });
     this.fr = fr;
     this.dirty = false;
@@ -234,7 +250,8 @@ export class Player {
     const unit = out ? (L < 9.8 ? 'km' : L < 16.4 ? 'au' : 'ly') : (L < 15.3 ? 'au' : 'ly');
     const mPerPx = 2 * fr.S / H, v = nice(Math.min(Math.max(0.1 * W, 80), 170) * mPerPx / UNIT_M[unit]);
     this.barI.style.width = (v * UNIT_M[unit] / mPerPx).toFixed(1) + 'px';
-    this.barS.textContent = w.scale(v, unit);
+    const label = w.scale(v, unit);
+    if (this.barS.textContent !== label) this.barS.textContent = label;
     this.bar.style.opacity = stills || this.state !== 'hold' ? '1' : ss(0.4, 1.0, this.hold).toFixed(3);
     // the marks: the Sun among the stars and in the Galaxy (on the way in until the eye nears it, where Taurus is ahead and the Sun
     // soon behind), the Earth in the Solar System
@@ -246,25 +263,28 @@ export class Player {
     for (const [m, eye, p, k] of marks) {
       const q = k > 0.01 && project(eye, p, aspect);
       const on = q && q.front && Math.abs(q.x) < 0.92 && Math.abs(q.y) < 0.9;
-      m.style.opacity = on ? k.toFixed(3) : '0';
-      if (on) m.style.transform = `translate(${((q.x + 1) / 2 * W).toFixed(1)}px,${((1 - q.y) / 2 * H).toFixed(1)}px)`;
+      if (!on) { m.style.opacity = '0'; continue; }
+      // (gone before the picture's edge cuts its name)
+      const x = (q.x + 1) / 2 * W, room = W - 6 - (x + 15 + (m.nameW ||= m.lastChild.offsetWidth));
+      m.style.opacity = (k * Math.min(Math.max(room / 12, 0), 1)).toFixed(3);
+      m.style.transform = `translate(${x.toFixed(1)}px,${((1 - q.y) / 2 * H).toFixed(1)}px)`;
     }
   }
 
-  // The picture's share of the canvas's pixels, from the GPU's time (or the frames' interval where it is not measured), every 0.3 s:
+  // The picture's share of the canvas's pixels, from the GPU's time (or the frames' interval where it is not measured), every 0.2 s:
   // a frame's cost goes as its pixels, the square of the share, so the share is set at once to what would take 11 ms (down by 40 %
   // at most, up by 15 %), when a frame took more than 14 ms or less than 7. (The Milky Way, marched through, is the dearest part.)
   adapt(now, dt) {
     const r = this.r, s = this.stats;
     if (dt > 0) s.dts.push(+(dt * 1000).toFixed(1));
     if (!this.adaptAt) { this.adaptAt = now; this.seen = r.gpuN; }
-    if (now - this.adaptAt < 300) return;
+    if (now - this.adaptAt < 200) return;
     const n = Math.min(r.gpuN - this.seen, r.gpu.length), gpu = n > 0 ? r.gpu.slice(-n) : [], mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
     this.adaptAt = now;
     this.seen = r.gpuN;
     let k = 1;
     if (gpu.length >= 3) { const g = mean(gpu); if (g > 14 || g < 7) k = Math.sqrt(11 / g); }
-    else if (!r.tq) { const f = mean(s.dts.slice(-12)); k = f > 22 ? 0.8 : f < 17.5 ? 1.08 : 1; }
+    else if (s.dts.length) { const f = mean(s.dts.slice(-12)); k = f > 22 ? 0.8 : f < 17.5 ? 1.08 : 1; }
     const was = r.scale;
     r.scale = Math.min(this.s0, Math.max(0.4, was * Math.min(Math.max(k, 0.6), 1.15)));
     if (r.scale !== was) s.scales.push([+this.t.toFixed(2), +r.scale.toFixed(3)]);
@@ -281,9 +301,10 @@ export class Player {
     this.state = 'fly';
     this.sec.style.pointerEvents = 'none';
     const app = this.app;
-    const there = this.op.replay ? app.goPlace('whole')
-      : app.control.fly(this.home).then((ok) => { if (ok) clearTimeout(app.hashT); return ok; });   // (the address stays plain, as without the opening)
-    there.then(() => this.finish());
+    const pace = 0.75;
+    const there = this.op.replay ? app.goPlace('whole', { pace, caption: false, step: false })
+      : app.control.fly(this.home, { pace }).then((ok) => { if (ok) clearTimeout(app.hashT); return ok; });   // (the address stays plain, as without the opening)
+    there.then(() => this.finish(), (err) => this.fail(err));
   }
 
   // Over before its end: skipped, failed or stopped (the engine failed: the stills). The eye where the page would have had it.
@@ -291,7 +312,7 @@ export class Player {
     if (this.state === 'done') return;
     const app = this.app;
     if (how !== 'stop' && this.engineSet && this.state !== 'fly') {
-      if (this.op.replay) { app.goPlace('whole'); app.control.land(); }
+      if (this.op.replay) { app.goPlace('whole', { caption: false, step: false }); app.control.land(); }
       else { app.control.stop(); app.engine.setView(this.home); }
     }
     this.stats.ended = how;

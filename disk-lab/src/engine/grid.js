@@ -19,6 +19,9 @@ export const GRID_DEF = Object.freeze({
   H0: 0.045, P: 0.25,        // h(r) = H0 r^P ...
   RA: 0.05, RB: 200          // ... held constant outside [RA, RB]
 });
+// The grid of a draft, the picture while the model is still being changed (engine.js draft): a seventh of the nodes, and the wind's
+// lines and the rays from the star two fifths as many (fine: fields.js). Finished pictures of the two differ by 0.3 to 1.5 of 255 levels.
+export const DRAFT_DEF = Object.freeze({ ...GRID_DEF, NR: 384, NV: 96, fine: 0.4 });
 
 export function makeGrid(def = GRID_DEF) {
   const g = { ...def };
@@ -57,6 +60,28 @@ export function makeGrid(def = GRID_DEF) {
   g.LAM = new Float64Array(g.NR * g.NV);
   for (let i = 0; i < g.NR; i++) for (let j = 0; j < g.NV; j++) g.LAM[j * g.NR + i] = g.lam(g.lnr[i], j / (g.NV - 1));
   return g;
+}
+
+// Numbers on the nodes of one grid (ch of them a node, a row for each v from the midplane up, and again for the other side where
+// there are two) read at the nodes of another, linearly, as the shaders read their tables; or on the radii alone, one row.
+export function refine(from, data, to, ch = 1) {
+  const { NR, NV } = from, W = to.NR, H = to.NV, rows = data.length / (NR * ch), sides = rows === 1 ? 1 : rows / NV;
+  const wide = new Float32Array(rows * W * ch);
+  for (let j = 0, o = 0; j < rows; j++) {
+    for (let i = 0; i < W; i++) {
+      const x = i * (NR - 1) / (W - 1), a = Math.min(Math.floor(x), NR - 2), t = x - a;
+      for (let c = 0, p = (j * NR + a) * ch; c < ch; c++, p++) wide[o++] = data[p] + (data[p + ch] - data[p]) * t;
+    }
+  }
+  if (rows === 1) return wide;
+  const n = W * ch, out = new Float32Array(sides * H * n);
+  for (let s = 0, o = 0; s < sides; s++) {
+    for (let j = 0; j < H; j++) {
+      const y = j * (NV - 1) / (H - 1), b = Math.min(Math.floor(y), NV - 2), u = y - b;
+      for (let i = 0, p = (s * NV + b) * n; i < n; i++, p++) out[o++] = wide[p] + (wide[p + n] - wide[p]) * u;
+    }
+  }
+  return out;
 }
 
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));

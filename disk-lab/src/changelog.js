@@ -8,6 +8,35 @@
 
 export const CHANGES = [
   {
+    v: '2.4', date: '2026-12-24',
+    ja: [
+      ['オープニング', '地球の夜の街明かり、天の川銀河の星の集まりと暗い筋、おうし座の雲の細い筋が見えるようになりました（細部は想像で描いています）。最後に現れる円盤は、そのまま動かせます。'],
+      ['模型の絵', '円盤の内側と外側を色で分け、星に照らされた面の陰影をはっきりさせました。ジェットは細い芯をもつ光になりました。星のそばでは、星自身の磁力線と、それに沿って落ちるガスの道筋が見えます。円盤へ横から入り込んでも真っ暗にならず、環やギャップがガスを透かして見えます。'],
+      ['動き', '円盤を回している間も、時計を動かしている間も、細かい模様が消えません。見え方や切り口を替えると、前の絵が溶けるように次の絵へ移ります。'],
+      ['見え方', '可視光・中間赤外・ミリ波では、星のそばから遠くまで、どの距離でも円盤の波やギャップが見えます。見るものが眺めにないとき（望遠鏡のぼかしのほうが眺めより大きい、選んだ速度のガスがない、ガスの中に入り込んだ）は、見える所へ移るボタンが出ます。'],
+      ['惑星', '惑星を囲む円盤は、温度に応じた色になり、離れて見ても本当の大きさで見えます（これまでは光の点に変わっていました）。「惑星」と「ミリ波で見る」は、最初の眺めと同じ 10 au の惑星を映します。惑星を置けない所では理由を表示し、追加した惑星はすぐに編集できます。'],
+      ['名前', 'ギャップ、小石の環、デッドゾーンなど、説明に出てくるものの名前を絵の中に示します。名前を押すと、それがよく見える場所へ移り、解説が開きます。ブラウザーの「戻る」で元の眺めに戻れます。'],
+      ['場所と解説', '行き先を絵から選べます。解説の右下の「次へ」で、九つの場所を順にたどれます。見え方や切り口を替えると、解説もその説明に替わります。'],
+      ['操作', '「見え方」で、真上・斜め・真横からの眺めを切り替えられます。携帯では、解説やパネルを開くと円盤が空いた側へ寄り、指で下へ払うと閉じます。探針は主な値を先に示し、詳しい数値はボタンで開けます。小石だけを隠すこともできます。'],
+      ['モデル', 'モデルパネルのつまみを動かしている間も、絵がついて変わります（これまでは手を止めてからでした）。近くで見ている惑星の軌道を変えると、視点も一緒に移ります。設定画面で風と降着の関係を確認できます。明るい星の周りでスノーラインが途中から平らになる不具合と、円盤の半径を変える順番で小石の集まる位置が変わる不具合を直しました。'],
+      ['読み込みと保存', '最初の絵が出るまでが短くなりました。初めて開くときや、携帯回線などで特に早くなります。画像の保存中は進み具合を表示し、場面を読み込んだあとも元の並びに戻せます。模型を動かせない端末には、今の模型の静止画と解説を出します。動画の書き出しは休止しています。'],
+      ['修正', '円盤のガスに重なっていた織物や指紋のような細かい縞、4 分の 1 の切り口の左に出ていた黒い三角、星のまわりの硬い円の縁をなくしました。磁力線は切り口で滑らかになり、円盤を横から見ても途中で切れません。「円盤の中の温度」から移るときに暗くなることもなくなりました。']
+    ],
+    en: [
+      ['Opening', 'City lights show on the Earth’s night side, star clusters and dark lanes in the Milky Way, and fine filaments in the Taurus clouds (the small details are imagined). The disk at the end is the live model, ready to be turned.'],
+      ['The model’s picture', 'Colour tells the inner disk from the outer, the sunlit surfaces are shaded more clearly, and the jet has a narrow bright core. Next to the star you see its own magnetic field lines and the paths of the gas that falls along them. Move into the disk from the side and the view no longer goes black: its rings and gaps show through the gas.'],
+      ['Motion', 'Fine detail stays in view while you turn the disk or run the clock. When you change the look or the cut, one picture melts into the next.'],
+      ['Looks', 'In visible light, the mid-infrared and the millimetre, the disk’s waves and gaps show at every distance, from next to the star to far outside. When the view holds nothing to see (the telescope’s blur is wider than the view, no gas moves at the chosen velocity, or the gas closes around you), a button takes you to where there is something.'],
+      ['Planets', 'A planet’s own disk is coloured by its temperature and shows at its true size from farther away, where it used to turn into a point of light. “The planet” and “In millimetre light” show the same planet as the first view, at 10 au. Where no planet can go the model says why, and a new one opens for editing at once.'],
+      ['Names', 'The picture names what the text speaks of, such as the gap, the pebble ring and the dead zone. Select a name to go where it shows best and read about it; your browser’s Back button returns to the view you left.'],
+      ['Places and texts', 'Choose a place by its picture, or follow Next in the corner of each text through all nine. Change the look or the cut, and the text explains the new one.'],
+      ['Controls', 'Switch between face-on, oblique and edge-on views in Look. On a phone, the disk moves clear of the text and the open panel, and you can swipe either down to close it. The probe gives the main values first, the others on request. Pebbles can be hidden on their own.'],
+      ['Model', 'The picture follows while you drag a slider of the model; it used to wait until you stopped. Give a planet you are close to another orbit, and the view goes along with it. The settings explain how the wind affects accretion. The snow surface no longer flattens out around bright stars, and pebbles collect in the same place in whatever order you change the disk’s radius.'],
+      ['Loading and saving', 'The first picture appears sooner, most noticeably on a first visit and on a mobile connection. Image saving shows its progress, and your previous scenes can be restored after importing a list. Devices that cannot run the live model get stills and texts of the present one. Video export is on hold.'],
+      ['Fixes', 'Gone are the fine weave and rings that overlaid the disk’s gas, the black wedge to the left of the quarter cut and the hard-edged circle around the star. The field lines are smooth on a cut and no longer break off when you see the disk from the side, and leaving “Heat inside the disk” no longer darkens the view.']
+    ]
+  },
+  {
     v: '2.3', date: '2026-12-10',
     ja: [
       ['見え方', '観測の見え方に「望遠鏡の分解能でぼかす」スイッチを加えました(初期は切)。可視光は VLT/SPHERE(0.04″)、中間赤外は JWST/MIRI(0.33″)、ミリ波は ALMA(0.035″)、ガス輝線は ALMA(0.15″)の分解能で、おうし座の距離 140 pc にある円盤がどう写るかを示します。右下の円がビームの大きさです。'],

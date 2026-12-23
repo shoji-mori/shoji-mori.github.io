@@ -16,13 +16,17 @@
 // the first page's forms, palette.js)
 // The view is the only thing that changes continuously; the link is rewritten a moment after it stops.
 
-export const SHOW_KEYS = ['gas', 'skin', 'wind', 'jet', 'env', 'field', 'labels', 'stars', 'rail'];
+// (pebbles: v2.4, a switch of their own; off, they are drawn with none of them seen, main.js tuneNow)
+export const SHOW_KEYS = ['gas', 'skin', 'pebbles', 'wind', 'jet', 'env', 'field', 'labels', 'stars', 'rail'];
 export const SPEEDS = [0.3, 1, 3, 10];   // the clock's speeds (the old page's)
 export const QUALITIES = ['low', 'mid', 'high', 'max'];   // the finished picture's quality levels (engine.js QUALITY)
 
 import { parFromLink, parToLink } from './params.js';
 import { opDef, opFromLink, opToLink, colFromLink, colToLink, wbFrom, stFrom, factorToLink } from './palette.js';
-import { eyeAzOf } from './engine/camera.js';
+import { placeById } from './places.js';
+import { LOOKS } from './engine/looks/index.js';
+import { CO_LOOK } from './engine/looks/co.js';
+import { cutAzOf } from './engine/camera.js';
 import { FACE_OPACITY } from './engine/face.js';
 
 const round = (x, k) => Math.round(x * k) / k;
@@ -43,13 +47,13 @@ export function defaults() {
     look: 'model',
     co: { mode: 'chan', v: 2 },   // the gas line's map and channel (the old page's coMode, coV: 2 km/s)
     beam: false,    // the observed looks seen through their telescopes' beams (the look panel's switch, off at first: beam=1)
-    cut: { kind: null, q: 'T', az: null },   // (az: the azimuth the cut faces, degrees; null: the view's eye's, as it is opened)
+    cut: { kind: null, q: 'T', az: null },   // (az: the azimuth the cut faces, degrees; null: as it is opened from the view)
     faceOp: FACE_OPACITY,   // the opacity of the colours on the cut's face (1: opaque)
     show: Object.fromEntries(SHOW_KEYS.map((k) => [k, true])),
     time: { t: 0, speed: 1 },
     planets: PLANETS_DEF.map((p) => [...p]),
     waves: false,   // the planets' waves exaggerated (the planet's place's own control: waves=1)
-    asym: false,    // the wind one-sided (the wind's place's own control and the show panel's option under the wind: asym=1)
+    asym: false,    // the wind one-sided (the wind's place's own control and a switch among the wind's values in the model's panel: asym=1)
     follow: false,  // the view follows the first planet on as the clock runs (the planet's place; p=1)
     par: {},   // the model's parameters chosen (params.js): none, every one at its default
     // the display settings (palette.js): the share seen of each part, the model look's colours chosen (none: every default), the
@@ -63,23 +67,28 @@ export function fromHash(st, hash = location.hash) {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
   if (q.has('v')) {
     const a = q.get('v').split(',').map(Number);
-    if (a.length >= 3 && a.every(Number.isFinite)) st.view = { az: a[0], el: a[1], d: a[2], tx: a[3] || 0, ty: a[4] || 0, tz: a[5] || 0, roll: 0 };
+    if (a.length >= 3 && a[2] > 0 && a.every(Number.isFinite)) st.view = { az: a[0], el: a[1], d: a[2], tx: a[3] || 0, ty: a[4] || 0, tz: a[5] || 0, roll: 0 };
     st.place = null;
   }
   // (the view's roll about the line of sight, degrees: the first Disk Lab's roll= of its round 18a, with the view alone)
   if (q.has('roll') && st.view) { const r = Number(q.get('roll')); if (Number.isFinite(r)) st.view.roll = ((r % 360) + 540) % 360 - 180; }
   if (q.has('v')) st.follow = q.get('p') === '1';
-  if (q.has('place')) st.place = q.get('place');
-  if (q.has('look')) st.look = q.get('look');
+  const place = placeById(q.get('place') ?? st.place);
+  st.place = place?.id ?? null;
+  // Older shared cuts omitted look=model even at a place that defaults to an observation.
+  const look = q.get('look') ?? (q.has('cut') ? 'model' : place?.look);
+  if (look) st.look = Object.hasOwn(LOOKS, look) ? look : 'model';
   if (q.has('co')) {
     const [m, v] = q.get('co').split(':'), vn = Number(v);
-    st.co = { mode: ['chan', 'm1', 'm0'].includes(m) ? m : 'chan', v: v != null && Number.isFinite(vn) ? Math.max(-12, Math.min(12, round(vn, 100))) : st.co.v };
+    st.co = { mode: ['chan', 'm1', 'm0'].includes(m) ? m : 'chan', v: v != null && Number.isFinite(vn) ? Math.max(-CO_LOOK.vmax, Math.min(CO_LOOK.vmax, round(vn, 100))) : st.co.v };
   }
   if (q.has('beam')) st.beam = q.get('beam') === '1';
   if (q.has('cut')) {
     const [kind, qq, az] = q.get('cut').split(':'), a = Number(az);
     if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers', 'none'].includes(qq) ? qq : 'T', az: az != null && az.trim() !== '' && Number.isFinite(a) ? a : null };
   }
+  if (st.look !== 'model') st.cut = { kind: null, q: st.cut.q, az: null };
+  else if (place?.cut && !st.view && !q.has('cut')) st.cut = { ...place.cut, az: null };
   if (q.has('faceop')) { const f = Number(q.get('faceop')); if (q.get('faceop').trim() !== '' && Number.isFinite(f)) st.faceOp = Math.min(1, Math.max(0, f)); }
   if (q.has('lang') && ['ja', 'en'].includes(q.get('lang'))) st.lang = q.get('lang');
   if (q.has('hide')) for (const k of q.get('hide').split(',')) if (k in st.show) st.show[k] = false;
@@ -114,12 +123,12 @@ export function toHash(st, view) {
   if (Math.abs(view.roll || 0) >= 0.05) parts.push(`roll=${round(view.roll, 10)}`);
   if (st.follow) parts.push('p=1');
   if (st.place) parts.push(`place=${st.place}`);
-  if (st.look !== 'model') parts.push(`look=${st.look}`);
+  if (st.look !== 'model' || (st.place && placeById(st.place)?.look !== 'model')) parts.push(`look=${st.look}`);
   if (st.look === 'co') parts.push(`co=${st.co.mode}${st.co.mode === 'chan' ? ':' + round(st.co.v, 100) : ''}`);
   if (st.beam && st.look !== 'model') parts.push('beam=1');
   if (st.cut && st.cut.kind) {
-    // (the azimuth the cut faces, where it is not the eye's by more than the link's own rounding)
-    const da = st.cut.az == null ? 0 : st.cut.az - eyeAzOf(view), turnedOff = Math.abs(da - 360 * Math.round(da / 360)) > 0.005;
+    // (the azimuth the cut faces, where it is not as opened from the view by more than the link's own rounding)
+    const da = st.cut.az == null ? 0 : st.cut.az - cutAzOf(view, st.cut.kind), turnedOff = Math.abs(da - 360 * Math.round(da / 360)) > 0.005;
     parts.push(`cut=${st.cut.kind}:${st.cut.q}${turnedOff ? ':' + round(st.cut.az - 360 * Math.round(st.cut.az / 360), 100) : ''}`);
   }
   if (st.faceOp != null && st.faceOp !== FACE_OPACITY) parts.push(`faceop=${round(st.faceOp, 100)}`);

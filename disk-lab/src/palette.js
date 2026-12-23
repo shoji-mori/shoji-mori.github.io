@@ -21,7 +21,7 @@ export const COL_OF = { gas: ['disk'], pebbles: ['rock', 'ice'], wind: ['wind'],
 // The colours a link carries, in its order, and their defaults: the engine's own (looks/model.js MODEL_LOOK.colors; fields.js MAT_ROCK
 // and MAT_ICE; lines.js TINT.core), which the picture keeps wherever none is chosen
 export const COL_ORDER = ['disk', 'rock', 'ice', 'wind', 'jet', 'env', 'field'];
-export const COL_DEF = { disk: '#ffffff', rock: '#232323', ice: '#7a7a7a', wind: '#a8c6fe', jet: '#ffe4a8', env: '#ad89d6', field: '#bed7ff' };
+export const COL_DEF = { disk: '#ffffff', rock: '#232323', ice: '#7a7a7a', wind: '#a8c6fe', jet: '#ffe4a8', env: '#907aa7', field: '#bed7ff' };
 
 // ---- the see-through (op=) ----
 export const opDef = () => [1, 1, 1, 1, 1, 1];

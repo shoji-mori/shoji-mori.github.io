@@ -43,11 +43,12 @@ export function flightPath(a, b0, { duration, pace = 1, turns = 0, steady: even 
 }
 
 export class ViewControl {
-  constructor(el, engine, { onUser = () => {}, onFlight = () => {} } = {}) {
+  constructor(el, engine, { onUser = () => {}, onFlight = () => {}, onTap = () => false } = {}) {
     this.el = el;
     this.e = engine;
     this.onUser = onUser;          // the visitor moved the eye (a flight they did not ask for is cancelled)
     this.onFlight = onFlight;      // a flight started or ended
+    this.onTap = onTap;           // (x, y, the pointer's type) true when the tap took a reading, placed a planet or met a name
     this.pointers = new Map();
     this.flight = null;
     this.spin = null;              // inertia after a drag
@@ -62,8 +63,12 @@ export class ViewControl {
     el.addEventListener('pointermove', (ev) => this.move(ev));
     el.addEventListener('pointerup', (ev) => this.up(ev));
     el.addEventListener('pointercancel', (ev) => this.up(ev));
+    el.addEventListener('lostpointercapture', (ev) => this.up(ev));
     el.addEventListener('wheel', (ev) => this.wheel(ev), { passive: false });
-    el.addEventListener('dblclick', (ev) => this.dbl(ev.offsetX, ev.offsetY));
+    // A browser may also issue a mouse dblclick after the two touch releases.
+    el.addEventListener('dblclick', (ev) => {
+      if (this.enabled && this.mouseTap) this.dbl(ev.offsetX, ev.offsetY);
+    });
     el.addEventListener('contextmenu', (ev) => ev.preventDefault());
   }
 
@@ -86,20 +91,17 @@ export class ViewControl {
   }
 
   down(ev) {
-    if (!this.enabled) return;
+    if (!this.enabled || ev.button !== 0) return;
     this.el.setPointerCapture(ev.pointerId);
-    this.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, t: performance.now() });
     this.stop();
+    this.mouseTap = false;
     this.vel = { az: 0, el: 0 };
-    // a double tap (touch has no dblclick that we can rely on)
-    if (ev.pointerType === 'touch' && this.pointers.size === 1) {
-      const t = performance.now(), last = this.lastTap;
-      if (last && t - last.t < 320 && Math.hypot(ev.clientX - last.x, ev.clientY - last.y) < 24) {
-        const r = this.el.getBoundingClientRect();
-        this.dbl(ev.clientX - r.left, ev.clientY - r.top);
-        this.lastTap = null;
-      } else this.lastTap = { t, x: ev.clientX, y: ev.clientY };
-    }
+    const p = { x: ev.clientX, y: ev.clientY, t: performance.now(), tolerance: ev.pointerType === 'touch' ? 6 : 2 };
+    this.pointers.set(ev.pointerId, p);
+    // Wait for a deliberate move before turning the disk. One gesture can
+    // never become a tap again once it starts a drag or gains a second finger.
+    this.tap = this.pointers.size === 1 ? p : null;
+    if (!this.tap) this.lastTap = null;
     if (this.pointers.size === 2) this.pinch = this.pinchState();
   }
 
@@ -112,6 +114,10 @@ export class ViewControl {
     const p = this.pointers.get(ev.pointerId);
     if (!p || !this.enabled) return;
     const dx = ev.clientX - p.x, dy = ev.clientY - p.y, t = performance.now(), dt = Math.max(t - p.t, 1);
+    if (this.tap) {
+      if (Math.hypot(dx, dy) <= p.tolerance) return;
+      this.tap = this.lastTap = null;
+    }
     p.x = ev.clientX; p.y = ev.clientY; p.t = t;
     if (this.pointers.size === 1) {
       // a full drag across the shorter side turns the view by about 200 degrees; under the view's roll, the picture's way as it is
@@ -119,7 +125,7 @@ export class ViewControl {
       const k = 200 / Math.min(this.e.size.css.w, this.e.size.css.h), r = (this.v.roll || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
       const daz = -(dx * c - dy * s) * k, del = (dx * s + dy * c) * k;
       this.set({ az: this.v.az + daz, el: this.v.el + del });
-      this.vel = { az: 0.6 * this.vel.az + 0.4 * daz / dt, el: 0.6 * this.vel.el + 0.4 * del / dt, t };
+      this.vel = { az: 0.6 * (this.vel?.az || 0) + 0.4 * daz / dt, el: 0.6 * (this.vel?.el || 0) + 0.4 * del / dt, t };
     } else if (this.pointers.size === 2 && this.pinch) {
       const s = this.pinchState();
       if (s.dist > 0) this.set({ d: this.pinch.d * this.pinch.dist / s.dist });
@@ -127,9 +133,24 @@ export class ViewControl {
   }
 
   up(ev) {
-    if (!this.pointers.has(ev.pointerId)) return;
+    const p = this.pointers.get(ev.pointerId);
+    if (!p) return;
     this.pointers.delete(ev.pointerId);
-    if (this.pointers.size < 2) this.pinch = null;
+    this.pinch = this.pointers.size === 2 ? this.pinchState() : null;
+    const tap = this.tap === p;
+    this.tap = null;
+    if (!this.enabled || ev.type !== 'pointerup') { this.lastTap = null; this.vel = null; return; }
+    if (tap) {
+      const last = this.lastTap, t = performance.now();
+      this.lastTap = null;
+      if (t - p.t > 500 || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > p.tolerance) return;
+      const r = this.el.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
+      if (this.onTap(x, y, ev.pointerType)) return;
+      if (ev.pointerType !== 'touch') this.mouseTap = true;
+      else if (last && t - last.t < 320 && Math.hypot(x - last.x, y - last.y) < 24) this.dbl(x, y);
+      else this.lastTap = { x, y, t };
+      return;
+    }
     if (this.pointers.size === 0 && this.vel && performance.now() - (this.vel.t || 0) < 60) {
       const sp = Math.hypot(this.vel.az, this.vel.el);
       if (sp > 0.05) this.startSpin({ ...this.vel });
@@ -154,7 +175,7 @@ export class ViewControl {
   wheel(ev) {
     if (!this.enabled) return;
     ev.preventDefault();
-    if (this.flight) this.stop();
+    this.lastTap = null;
     // pixels or lines; a trackpad's pinch arrives as a wheel with ctrlKey
     const unit = ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1;
     const k = ev.ctrlKey ? 0.01 : 0.0022;
@@ -162,6 +183,7 @@ export class ViewControl {
   }
 
   zoomBy(f) {
+    if (this.flight) this.stop();
     const goal = clamp((this.zoomTo ?? this.v.d) * f, D_MIN, D_MAX);
     const was = this.zoomTo;
     this.zoomTo = goal;
@@ -238,13 +260,15 @@ export class ViewControl {
   key(ev) {
     if (!this.enabled) return false;
     const k = ev.key, f = ev.shiftKey ? 3 : 1;
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_'].includes(k)) return false;
+    if (this.flight || this.spin) this.stop();
+    this.lastTap = null;
     if (k === 'ArrowLeft') this.set({ az: this.v.az + 4 * f });
     else if (k === 'ArrowRight') this.set({ az: this.v.az - 4 * f });
     else if (k === 'ArrowUp') this.set({ el: this.v.el + 3 * f });
     else if (k === 'ArrowDown') this.set({ el: this.v.el - 3 * f });
     else if (k === '+' || k === '=') this.zoomBy(Math.pow(0.8, f));
-    else if (k === '-' || k === '_') this.zoomBy(Math.pow(1.25, f));
-    else return false;
+    else this.zoomBy(Math.pow(1.25, f));
     return true;
   }
 }

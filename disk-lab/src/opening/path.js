@@ -99,15 +99,14 @@ export const EARTH_G = add(SUN_G, mv(R_SG, EARTH_S), M.AU / M.KPC);
 
 // The views keyed along the path (the eye's axes in the Galaxy's): the Earth's day side with its north up, the eye over 35 degrees
 // north and the Sun to the right and a little behind it (Q0); the Solar System from 60 degrees above the ecliptic, the Milky Way
-// behind it (Q1); the Galaxy from 35 degrees above its plane, the Sun beyond its centre (Q2); Taurus from the Sun's side,
-// the Galaxy's north up (Q3), which is the live model's view from afar (FAR) in the star's own axes. (Chosen among a scan of such
-// views for small turns between them, 53, 55 and 42 degrees: the ecliptic is 60 degrees from the Galaxy's plane, so a view straight
-// down on either costs a turn twice that.)
+// behind it (Q1). First rise along the Galactic normal over the Sun (Q_UP), then tilt to see the disk from the Sun's side (Q2).
+// On the way in, turn towards Taurus with Galactic north up (Q3), the live model's view from afar (FAR) in the star's own axes.
 const ecl = (c) => c.map((v) => mv(R_SG, v));
 export const CAM_E = dirAE(20, 30);   // (the eye's direction from the Earth, ecliptic: 73 degrees from the Sun's)
 const Q0 = ecl(basis(mul(CAM_E, -1), NPOLE_E));
 const Q1 = ecl(basis(mul(dirAE(320, 60), -1), [0, 0, 1]));
-const Q2 = basis(mul(dirAE(30, 35), -1), [0, 0, 1]);
+const Q_UP = basis([0, 0, -1], dirAE(284, 0));
+const Q2 = basis(mul(dirAE(128, 24), -1), [0, 0, 1]);
 const Q3 = basis(U_T, [0, 0, 1]);
 export const Q_TAURUS = Q3;   // (the clouds' sheets face it: render.js)
 // the live model's view the opening hands over to (places.js afar's elevation, the whole disk's azimuth, at the farthest the page
@@ -133,8 +132,10 @@ export const frameUnit = (F) => FRAMES[F].unit;
 // ---- the timeline (seconds from the start of the motion) ----
 // The scale: log10 of the picture's half-height (m) at keyed moments, joined by a monotone cubic (Fritsch and Carlson), still at
 // both ends and at the turn (the Galaxy). About a power of ten a second out to the Solar System, faster through the empty
-// space between the stars, a hold on the Galaxy, and a power of ten a second back in.
+// space between the stars, a hold on the Galaxy, then a gentler approach to the clouds and the newborn star.
 const LOG_FAR = Math.log10(FAR.d * TAN * M.AU);
+export const T_PEAK = 12.2;   // (the farthest: out before it, in after it)
+const PEAK_LOG = 20.56;
 const KEYS = [
   [0.0, 6.98],    // the Earth, two thirds of the picture's height
   [1.2, 7.12],
@@ -144,19 +145,18 @@ const KEYS = [
   [6.0, 12.75],   // out to Neptune
   [7.2, 15.0],    // the Sun a star among stars
   [8.4, 17.3],    // the Sun's neighbours, some ten light-years
-  [9.6, 19.4],    // up out of the Galaxy's disk
-  [10.6, 20.56],  // the Milky Way, some three quarters of the picture's width
-  [11.6, 20.62],
-  [12.9, 19.8],   // down toward the Sun's part of it
-  [14.2, 18.2],
-  [15.4, 17.1],   // the Taurus clouds, a few pc
-  [16.6, 16.3],   // a filament and its core
-  [17.8, 15.3],   // the core, 0.1 pc
-  [19.2, 14.25],  // the newborn star in its envelope
-  [20.4, LOG_FAR] // the live model's view from afar
+  [9.4, 19.10],   // above the disk, still looking down on the Sun
+  [11.2, 20.49],
+  [T_PEAK, PEAK_LOG],  // the Milky Way
+  [14.4, 19.85],  // turn toward the Sun's spiral arm
+  [16.8, 18.2],
+  [18.6, 17.1],   // the Taurus clouds, a few pc
+  [20.4, 16.3],   // a filament and its core
+  [22.0, 15.3],   // the core, 0.1 pc
+  [23.8, 14.25],  // the newborn star in its envelope
+  [25.2, LOG_FAR] // the live model's view from afar
 ];
 export const T_END = KEYS[KEYS.length - 1][0];
-export const T_PEAK = 11.6;   // (the farthest: out before it, in after it)
 const SLOPES = (() => {
   const n = KEYS.length, d = [], m = new Array(n).fill(0);
   for (let i = 0; i < n - 1; i++) d.push((KEYS[i + 1][1] - KEYS[i][1]) / (KEYS[i + 1][0] - KEYS[i][0]));
@@ -181,7 +181,9 @@ export function logSAt(t) {
 // fwd] are a mirror's, determinant -1, as camera.js's: a rotation's quaternion is of [right, up, -fwd].)
 const toQ = (B) => quatOf([B[0], B[1], mul(B[2], -1)]);
 const fromQ = (q) => { const m = matOf(q); return [m[0], m[1], mul(m[2], -1)]; };
-const TURNS = [[1.2, 4.8, Q0, Q1], [6.0, 10.0, Q1, Q2], [11.4, 14.6, Q2, Q3]].map(([a, b, p, q]) => ({ a, b, p: toQ(p), q: toQ(q) }));
+const TURNS = [
+  [1.2, 4.8, Q0, Q1], [5.7, 8.5, Q1, Q_UP], [9.2, 11.45, Q_UP, Q2], [11.8, 16.9, Q2, Q3]
+].map(([a, b, p, q]) => ({ a, b, p: toQ(p), q: toQ(q) }));
 function orientAt(t) {
   let q = TURNS[0].p;
   for (const T of TURNS) { if (t >= T.a) q = t >= T.b ? T.q : slerp(T.p, T.q, ease((t - T.a) / (T.b - T.a))); }
@@ -192,10 +194,10 @@ function orientAt(t) {
 // grows past a few kpc); on the way back in, the core in Taurus (as it shrinks below some kpc)
 function anchorsAt(t, L) {
   if (t < T_PEAK) {
-    const es = ss(10.55, 12.0, L), sg = ss(19.45, 20.6, L);
+    const es = ss(10.55, 12.0, L), sg = ss(19.65, PEAK_LOG, L);
     return { earth: (1 - es), sun: es * (1 - sg), gc: es * sg, core: 0 };
   }
-  const gc = ss(19.25, 20.62, L);
+  const gc = ss(19.55, PEAK_LOG, L);
   return { earth: 0, sun: 0, gc, core: 1 - gc };
 }
 const ANCHOR_G = { earth: EARTH_G, sun: SUN_G, gc: [0, 0, 0], core: CORE_G };
@@ -211,7 +213,8 @@ function layersAt(t, L) {
     orbits: out ? ss(9.6, 10.6, L) * (1 - ss(13.3, 14.1, L)) : 0,
     stars: out ? 1 - ss(19.0, 19.9, L) : 1 - ss(19.2, 20.1, L),
     pano, galaxy: 1 - pano,
-    cloud: out ? 0 : (1 - ss(19.0, 19.7, L)) * ss(14.9, 15.6, L),
+    // The sheets face Taurus. Bring them in after the turn, when every ray crosses them from the Sun's side.
+    cloud: out ? 0 : (1 - ss(18.6, 19.2, L)) * ss(14.9, 15.6, L),
     star: out ? 0 : 1 - ss(15.8, 16.6, L)
   };
 }
@@ -219,17 +222,18 @@ function layersAt(t, L) {
 // The words shown, keyed to the moments they belong to (player.js fades them in and out; the first rises while the Earth is held,
 // the last stays to the end): the stage and its span
 export const CAPTIONS = [
-  ['earth', 0.0, 2.7], ['solar', 4.0, 6.6], ['near', 7.0, 9.2], ['galaxy', 10.0, 12.9], ['cloud', 14.4, 16.9], ['star', 17.6, T_END]
+  ['earth', 0.0, 2.7], ['solar', 4.0, 6.6], ['near', 7.0, 9.2], ['galaxy', 10.3, 14.4], ['cloud', 17.1, 20.8], ['star', 21.6, T_END]
 ];
 
 // A narrow picture (a phone held upright) is framed by its width rather than its height until the eye nears the star: the scale is
 // raised by as much as the width falls short of 1.3 times the height (the views were composed for 16:10 and 16:9), and comes back to
 // the live model's own framing (its field of view is vertical, whatever the shape) before the end
-const fitK = (t, aspect) => Math.log10(Math.max(1, 1.3 / aspect)) * (1 - ss(T_PEAK + 4.0, T_END - 0.8, t));
+const fitK = (t, aspect) => Math.log10(Math.max(1, 1.3 / aspect)) * (1 - ss(T_PEAK + 5.8, T_END - 0.8, t));
 
 // Everything about the moment t for a picture of the given width over height: the scale, the eye in each frame, the layers' weights
 export function frameAt(t, aspect = 1.6) {
-  const L = logSAt(t) + fitK(t, aspect), S = Math.pow(10, L), D = S / TAN, B = orientAt(t), w = anchorsAt(t, L);
+  // Keep the target on the same path in portrait. Changing anchors at the padded scale swings the Sun out of the frame.
+  const scale = logSAt(t), L = scale + fitK(t, aspect), S = Math.pow(10, L), D = S / TAN, B = orientAt(t), w = anchorsAt(t, scale);
   let target = [0, 0, 0];
   for (const k of Object.keys(w)) if (w[k]) target = add(target, ANCHOR_G[k], w[k]);
   const fwd = B[2], eye = {};

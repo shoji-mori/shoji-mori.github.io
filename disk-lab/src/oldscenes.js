@@ -8,10 +8,10 @@
 // clock: { paused, speed, t }, hold, move }. Each is taken as a state of this page's and a view (talk.js makes them a scene, the
 // link's form) with what this page has of it: the view (with its roll, and p, the view following the planet), the look and the
 // gas line's map, the cut (in the model look: slice 1 a half, 2 a quarter; sq its quantity), what is shown (the mode's bits: 1 the
-// gas, 2 its lit surface, 8 the wind, 32 the envelope, 64 the jet; the field lines; the names, any annotation shown; the stars, any
+// gas, 2 its lit surface, 4 the pebbles, 8 the wind, 32 the envelope, 64 the jet; the field lines; the names, any annotation shown; the stars, any
 // background but none), the planets (none without the mode's bit 16: the old engine then drew none of them, nor their gaps,
 // disk3d.js L7606), the waves, the one-sided wind where this page has it, the clock's speed and reading.
-// Left out, as this page has no place for them: the pebbles' switch (bit 4: always shown here), the flow arrows (marks),
+// Left out, as this page has no place for them: the flow arrows (marks),
 // the multiple scattering's switch (ms: always on here), the star-forming cloud behind (read as the stars), the planet followed's
 // index (pi: the first planet shown is followed here; the first page's own controls set only 0), the stage's shape the scene was
 // made on (a narrower stage moved the eye back), the scene's rest and its flight's own time, whether the clock ran; and the
@@ -24,7 +24,7 @@ import { placeById } from './places.js';
 
 const LOOKS = ['model', 'optical', 'mir', 'mm', 'co'], CO_MODES = ['chan', 'm1', 'm0'], SQS = ['T', 'rho', 'layers', 'none'];
 const PACES = ['slow', 'normal', 'fast'];
-const MAX = 60;   // (the old SEQ_MAX)
+export const MAX_SCENES = 60;   // (the old SEQ_MAX)
 const num = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
 const bit = (v) => (v === 1 || v === true || v === '1' ? 1 : v === 0 || v === false || v === '0' ? 0 : undefined);
 
@@ -57,7 +57,7 @@ function setOld(st, k) {
   if (CO_MODES.includes(k.coMode)) st.co = { ...st.co, mode: k.coMode };
   if (Number.isFinite(num(k.coV))) st.co = { ...st.co, v: num(k.coV) };
   const mode = num(s.mode);
-  if (Number.isFinite(mode)) Object.assign(st.show, { gas: !!(mode & 1), skin: !!(mode & 2), wind: !!(mode & 8), env: !!(mode & 32), jet: !!(mode & 64) });
+  if (Number.isFinite(mode)) Object.assign(st.show, { gas: !!(mode & 1), skin: !!(mode & 2), pebbles: !!(mode & 4), wind: !!(mode & 8), env: !!(mode & 32), jet: !!(mode & 64) });
   if (bit(s.field) !== undefined) st.show.field = bit(s.field) === 1;
   if (Number.isFinite(num(s.ann))) st.show.labels = num(s.ann) !== 0;
   if (typeof s.bg === 'string') st.show.stars = s.bg !== 'off';
@@ -85,7 +85,8 @@ function setOld(st, k) {
 // one (the old checkSeq: keys a list, its app 'disk-lab' where it says), or holds no scene
 export function oldList(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.keys) || (o.app != null && o.app !== 'disk-lab')) return null;
-  const scenes = o.keys.slice(0, MAX).map(sceneOf).filter(Boolean);
+  if (o.keys.length > MAX_SCENES) return null;
+  const scenes = o.keys.map(sceneOf).filter(Boolean);
   return scenes.length ? { pace: PACES.includes(o.pace) ? o.pace : 'normal', scenes } : null;
 }
 

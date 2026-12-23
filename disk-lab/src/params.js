@@ -11,7 +11,8 @@ const MP_KEYS = { md: 'mdot', ls: 'lum', ai: 'alphaIn', ti: 'tTI', lt: 'lamTI', 
 const MP_NAME = Object.fromEntries(Object.entries(MP_KEYS).map(([n, k]) => [k, n]));
 // the panel's groups (the old MP_GROUPS; round 15a, the owner: no T*, and lambda at R_TI and at the disk's edge; the disk's radius
 // a group of its own, after the star)
-export const PAR_GROUPS = [['star', ['lum']], ['disk', ['rOut']], ['heat', ['mdot', 'alphaIn', 'tTI']], ['wind', ['lamTI', 'lamOut', 'chic']], ['planets', ['alphaGap']]];
+// Keep the 1000 K threshold off the sliders. Old mp=ti… links still set it, the readout shows it and Reset restores 1000 K.
+export const PAR_GROUPS = [['star', ['lum']], ['disk', ['rOut']], ['heat', ['mdot', 'alphaIn']], ['wind', ['lamTI', 'lamOut', 'chic']], ['planets', ['alphaGap']]];
 export const parDef = (k) => PAR_DEF[k];
 const spec = (k) => PAR_SPEC[k];
 const num3 = (v) => Number(Number(v).toPrecision(3));

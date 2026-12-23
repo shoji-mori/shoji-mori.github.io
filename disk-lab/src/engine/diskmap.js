@@ -4,19 +4,24 @@
 // wakes) and of the pebbles' surface density, and the starlight on each gap (the fourth channel, the old gapLight). The march
 // reads it once a step (diskMap in shaders.js), as the old march did.
 //
-// Compiled with TURB3D_OFF: the map of before the old round 18m, whose density factor is the column-wide pattern everywhere (the
-// turbulence's planes in height, which round 18m took for it beyond the thermally ionized disk, are not drawn yet).
+// Compiled with TURB3D_OFF: the map of before the old round 18m, one pattern for the whole height of the disk. In the outer disk,
+// which is what is seen from the side, such a pattern stands up in pillars, so there it changes with height (as the old round 18m made
+// it for the density alone, in planes of their own): in cells a scale height high, each plane between them the map a golden angle
+// further round (diskMapAt in shaders.js). Around the disk every plane has the same mean and the same spread as the map. The second
+// layer holds, for the march to read two planes at once, the gas's and the skin's factors here and a golden angle on.
 
-import { program, FULLSCREEN_VS, texture, freeTarget, bindTex, GLError } from './gl.js';
-import { M, planets, wakeFor, asymSm, accK, R_OUT_SPEC } from '../model/disk.js';
+import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError } from './gl.js';
+import { M, planets, wakeFor, R_OUT_SPEC } from '../model/disk.js';
 
-const { MODEL, PLANET, PLANETS, ACC, G } = M;
+const { MODEL, PLANET, PLANETS, G } = M;
 const MAXP = PLANETS.MAX, GT_N = 2048;
+export const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // the angle from a plane's pattern to the next one's
 
 // the old engine's header defines that touch this shader (L6341-6348): the crest of the irradiated surface (the tail's), the
-// continuum looks' cylinder (its default, L6313-6317: the shared constants require it) and the flat map; and, with a disk's radius
-// other than the old engine's 30 au (model/disk.js), the taper's R_c (SIG_RC, as the old page's ?rc= set it) and R_OUT, which the
-// shader's constants have at 30 au (the crest follows R_c: crestJS).
+// continuum looks' cylinder (its default, L6313-6317: the shared constants require it) and the flat map. The disk's radius, a constant
+// of the old engine's 30 au there and a value of the model here (model/disk.js), comes as a uniform with what follows from it: uEdge,
+// its R_OUT, the taper's R_c (SIG_RC, as the old page's ?rc= set it) and the end of the shadows below; uCrest, the crest (crestJS). (Put
+// into the text as constants they had the program made again at every change of the radius: a quarter of a second.)
 // And with a disk smaller than 30 au, the skin's turbulent shadows (exp(-dtau)) out to twice R_c alone, fading to the neutral 1 over
 // the last 2 % of the map's span in ln R, as the march fades the map's edge (diskMap in shaders.js): what the map has at 30 au,
 // whose edge is at 60 au. The shadows' law takes the starlit surface's angle from ln tau* at the midplane, a(R) (theta^2 = 2 h^2 a),
@@ -31,19 +36,24 @@ const swapOnce = (src, a, b) => {
   return src.slice(0, i) + b + src.slice(i + a.length);
 };
 function source() {
-  const c = M.crestJS(), defs = ['TURB3D_OFF', 'OBS_CT vec2(' + (MODEL.TAIL ? M.OBS_CT_DEF.TAIL : M.OBS_CT_DEF.CUT).map(G).join(', ') + ')'];
-  if (c) defs.push('CREST vec4(' + [c.R, c.a, c.h, c.th].map(G).join(', ') + ')');
-  let src = M.DISKMAP_FS;
-  if (MODEL.R_OUT !== R_OUT_SPEC.def) {
-    defs.push('SIG_RC ' + G(MODEL.RC));
-    src = src.replace('const float R_OUT = ' + G(R_OUT_SPEC.def) + ',', 'const float R_OUT = ' + G(MODEL.R_OUT) + ',');
-  }
-  if (MODEL.RC < R_OUT_SPEC.def) {
-    defs.push('SHADE_LN ' + G(Math.log(2 * MODEL.RC)));
-    src = swapOnce(src, 'float dtau = 0.0, rPrev = 1.0;\n  for (int k = 1; k <= 5; k++) {',
-      'float dtau = 0.0, rPrev = 1.0, shade = 1.0 - smoothstep(SHADE_LN - 0.02 * LNR_SPAN, SHADE_LN, lnR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
-    src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
-  }
+  const defs = ['TURB3D_OFF', 'OBS_CT vec2(' + (MODEL.TAIL ? M.OBS_CT_DEF.TAIL : M.OBS_CT_DEF.CUT).map(G).join(', ') + ')', 'SIG_RC uEdge.y', 'CREST uCrest'];
+  let src = swapOnce(M.DISKMAP_FS, 'const float R_OUT = ' + G(R_OUT_SPEC.def) + ',', 'uniform vec3 uEdge;\nuniform vec4 uCrest;\n#define R_OUT uEdge.x\nconst float');
+  src = swapOnce(src, 'const vec4 CREST_V = CREST;', '#define CREST_V uCrest');
+  src = swapOnce(src, 'float dtau = 0.0, rPrev = 1.0;\n  for (int k = 1; k <= 5; k++) {',
+    'float dtau = 0.0, rPrev = 1.0, shade = 1.0 - smoothstep(uEdge.z - 0.02 * LNR_SPAN, uEdge.z, lnR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
+  src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
+  // (the second layer: in place of the accretion layers' streaks, which the old march drew only with ?acclayer=1 and this one does not)
+  src = swapOnce(src, 'void main(){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;\n  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;',
+    'uniform float uZFrom;\nvoid mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
+  src = swapOnce(src, 'fragAcc = accAmp(R) > 0.0 ? vec4(accTurb(lnR, phi, Om, fp, uAccK.x * hR, uSeed + 61.0, uAccC.x), accTurb(lnR, phi, Om, fp, uAccK.y * hR, uSeed + 83.0, uAccC.y), 0.0, 0.0) : vec4(1.0);', '');
+  src += `
+void main(){
+  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;
+  vec2 on = vec2(1.0);
+  if (LNR_MIN + (gl_FragCoord.x + 2.0) / uMapRes.x * LNR_SPAN > log(uZFrom)) { mapAt(phi + ${G(+GOLDEN.toFixed(6))}); on = fragColor.rg; }
+  mapAt(phi);
+  fragAcc = vec4(fragColor.rg, on);
+}`;
   return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
 }
 
@@ -63,7 +73,6 @@ export class DiskMap {
   constructor(gl) {
     this.gl = gl;
     this.p = program(gl, FULLSCREEN_VS, source(), 'diskmap');
-    this.rc = MODEL.RC;   // (the disk's radius the program was made for: made again when it changes, draw)
     this.t = null;
     this.gen = new Int32Array(16); this.res = new Float32Array(16);
     this.gapTD = new Float32Array(2 * GT_N);
@@ -80,32 +89,22 @@ export class DiskMap {
   size(canvasW) {
     const gl = this.gl, nx = Math.min(2048, Math.max(512, 2 ** Math.ceil(Math.log2(canvasW * 0.5 * 1.6))));
     if (this.t && this.t.w === nx) return;
-    if (this.t) { freeTarget(gl, this.t); }
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    const tex = [
-      texture(gl, { w: nx, h: 256, internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, wrapS: gl.CLAMP_TO_EDGE, wrapT: gl.REPEAT }),
-      texture(gl, { w: nx, h: 256, internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, wrapS: gl.CLAMP_TO_EDGE, wrapT: gl.REPEAT })   // (the accretion layers' streaks)
-    ];
-    tex.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t.tex, 0));
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (st !== gl.FRAMEBUFFER_COMPLETE) throw new GLError('disk map target incomplete');
-    this.t = { fbo, tex, w: nx, h: 256 };
+    freeTarget(gl, this.t);
+    // (two: the map, and the pattern's change with height)
+    const spec = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, wrapS: gl.CLAMP_TO_EDGE, wrapT: gl.REPEAT };
+    this.t = target(gl, nx, 256, [spec, spec]);
   }
 
   get tex() { return this.t ? this.t.tex[0].tex : null; }
+  get texZ() { return this.t ? this.t.tex[1].tex : null; }
 
   // Draw the map for the eye at cam.pos, a render pixel subtending pixA radians, at the model's clock time (the old frame's disk
   // map pass, L9966-9976, and planetUniforms, L7956-8000: the planets acting now first, their gap's depth, phase and wake)
   draw(cam, { pixA, time = 0, seed = 2.0, vao, wakeX = 0 }) {
-    const gl = this.gl;
-    // (with another disk's radius the program itself, whose constants have it: made again, a compile at the model's change)
-    if (this.rc !== MODEL.RC) { const p = program(gl, FULLSCREEN_VS, source(), 'diskmap'); gl.deleteProgram(this.p.prog); this.p = p; this.rc = MODEL.RC; }
-    const u = this.p.u;
+    const gl = this.gl, u = this.p.u, crest = M.crestJS();
     // (round 8: the wake's amplitude as the planet's mass in thermal masses, q / h_p^3, up to 1; in the model look weaker from afar)
-    const wakes = planets.map((p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.amp * wakeFor(cam.pos, p.a) * Math.min(1, p.q / (hp * hp * hp)); });
+    const thermal = (p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.q / (hp * hp * hp); };
+    const wakes = planets.map((p) => p.amp * wakeFor(cam.pos, p.a) * Math.min(1, thermal(p)));
     const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);
     const pl = new Float32Array(4 * MAXP);
     for (let i = 0; i < MAXP; i++) {
@@ -130,6 +129,9 @@ export class DiskMap {
     const on = act.filter((p) => p.d > 0);
     const gapR = on.length ? [Math.min(...on.map((p) => p.a - 1.02 * M.gapK(p.a, p.q).dR2)), Math.max(...on.map((p) => p.a + 1.02 * M.gapK(p.a, p.q).dR2))] : [1e9, 0];
     this.gapR = gapR;   // (the march reads the gaps' table too: the gas disk inside the dust's edge)
+    // from this radius out the pattern changes with height: the disk's outer third and beyond, but outside the wakes of the planets, which
+    // are waves of its whole height (they end at 2.5 times the orbit, wake1; a small planet's, too weak to see, does not count)
+    this.zFrom = Math.max(0.7 * Math.min(MODEL.R_OUT, R_OUT_SPEC.def), ...planets.map((p) => 2.5 * p.a * p.amp * Math.min(1, 2 * thermal(p))));
     phaseClock(time, this.gen, this.res);
     gl.bindVertexArray(vao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.t.fbo);
@@ -145,12 +147,10 @@ export class DiskMap {
     gl.uniform4fv(u.uPl, pl);
     gl.uniform2fv(u.uGapR, gapR);
     gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
-    // (the accretion layers' streaks, the map's second layer: the layers' inflow, upper and lower, and the streaks' contrast, as the
-    // old frame set them, L9974-9975: K_SYM c_s each and the faint C_SYM with the symmetric wind; with the one-sided wind K_ASYM
-    // below and C_ASYM, the clumps that Mori, Bai & Tomida 2025 find on the one-sided accreting surface. Nothing reads this layer
-    // here: the layers' own light, which the old march drew only with ?acclayer=1, is not drawn)
-    gl.uniform2fv(u.uAccK, accK());
-    { const c = ACC.C_SYM + (ACC.C_ASYM - ACC.C_SYM) * asymSm(); gl.uniform2f(u.uAccC, c, c); }
+    gl.uniform1f(u.uZFrom, this.zFrom);
+    // (the shadows to the map's edge and past it with a disk of 30 au or more)
+    gl.uniform3f(u.uEdge, MODEL.R_OUT, MODEL.RC, MODEL.RC < R_OUT_SPEC.def ? Math.log(2 * MODEL.RC) : 1e3);
+    gl.uniform4f(u.uCrest, crest.R, crest.a, crest.h, crest.th);
     if (u.uMP) gl.uniform4fv(u.uMP, this.mp);
     gl.uniform1iv(u.uFpGeneration, this.gen);
     gl.uniform1fv(u.uFpResidual, this.res);

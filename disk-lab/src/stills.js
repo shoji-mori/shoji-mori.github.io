@@ -1,8 +1,9 @@
 // The page without its live model (the first Disk Lab's still pictures, its round 10a): where the browser cannot draw it (no WebGL 2,
-// WebGL drawn in software, no float targets), where the start failed, or with ?still=1: the nine places as the first page's stills
-// (stills/, drawn by its own engine with their names in each language, 2400 x 1200 and 1200 x 1500: SOURCE.txt), each with its
-// caption, one after another (the buttons, the arrow keys), the language at the top, and why, small. The whole still is shown, in the
-// room above the caption (the old page's stage took the still's proportions, so that its scale bar and keys, near its edges, stay).
+// WebGL drawn in software, no float targets), where the start failed, or with ?still=1: the nine places as stills (stills/, drawn by
+// the engine as the page shows them at first, with their names and keys in each language, 2400 x 1200 and 1200 x 1500: SOURCE.txt),
+// each with its caption, one after another (the buttons, the arrow keys), the language at the top, and why, small. The whole still is
+// shown, in the room above the caption (the old page's stage took the still's proportions, so that its scale bar and keys, near its
+// edges, stay).
 
 import { PLACES } from './places.js';
 import { versionText, openNews } from './changelog.js';
@@ -37,30 +38,39 @@ export function glWhy() {
 // The stills, from the link's place (else the whole disk); why: a key of the words' still, detail: the error, small
 export function showStills(app, why, detail = '') {
   const $ = (s) => document.querySelector(s), root = $('#app'), cap = $('#caption'), nav = $('.tourNav', cap), img = $('#still');
+  const text = $('p', cap), reason = $('#stillWhy'), label = document.createElement('small');
   root.dataset.state = 'stills';
   let i = Math.max(0, PLACES.findIndex((p) => p.id === app.state.place));
   // (the address is the visitor's link until they step or change the language here: a start that failed for a while, reloaded,
   // finds its view, planets or scenes still there)
   const show = (write = false) => {
-    const w = app.words, p = PLACES[i], t = w.places[p.id].text, lang = app.state.lang;
-    img.alt = w.places[p.id].title;
+    const w = app.words, p = PLACES[i], place = w.places[p.id], lang = app.state.lang;
+    img.alt = place.title;
     document.documentElement.lang = lang;
-    $('#placeTitle').textContent = w.places[p.id].title;
-    $('h2', cap).textContent = w.places[p.id].title;
-    $('p', cap).textContent = typeof t === 'function' ? t(app.numbers()) : t;
+    $('#placeTitle').textContent = place.title;
+    label.textContent = w.still.label;
+    $('h2', cap).replaceChildren(place.title, label);
+    // (of the model as the page starts it, whose numbers the words quote; a link's own planets or values do not reach the stills.
+    // The reason is in the same scroll area)
+    reason.textContent = w.still[why] + (detail ? ` (${detail})` : '');
+    const words = place.still ?? place.text;
+    text.replaceChildren(typeof words === 'function' ? words(app.numbers()) : words, reason);
+    if (write) text.scrollTop = 0;
     $('.count', nav).textContent = w.tour.of(i + 1, PLACES.length);
     $('.prev', nav).textContent = w.tour.prev;
     $('.prev', nav).disabled = i === 0;
     $('.next', nav).textContent = w.tour.next;
     $('.next', nav).disabled = i === PLACES.length - 1;
-    $('#stillWhy').textContent = w.still[why] + (detail ? ` (${detail})` : '');
     $('#langBtn').textContent = lang === 'ja' ? 'English' : '日本語';
+    $('#aboutBtn').setAttribute('aria-label', w.about.title);
     $('#about h2').textContent = w.about.title;
     $('#about p').textContent = w.about.text;
     versionText(w, lang);
-    // (the room above the caption as tall as the caption leaves, then the frame for its shape)
+    // CSS puts the picture beside the text on short landscape screens.
+    // Otherwise leave room for the caption before choosing the source image.
     const room = $('#stillRoom');
-    room.style.bottom = `${Math.max(0, innerHeight - cap.getBoundingClientRect().top) + 12}px`;
+    room.style.setProperty('--caption-space', `${Math.max(0, innerHeight - cap.getBoundingClientRect().top) + 12}px`);
+    text.tabIndex = text.scrollHeight > text.clientHeight ? 0 : -1;
     const r = room.getBoundingClientRect(), frame = r.width / Math.max(1, r.height) >= 1.2 ? 'wide' : 'tall';
     img.src = `stills/${p.id}-${lang}-${frame}.webp`;
     app.state.place = p.id;
@@ -78,6 +88,7 @@ export function showStills(app, why, detail = '') {
   $('#newsBtn').addEventListener('click', openNews);
   window.addEventListener('keydown', (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || $('#about').open || $('#news').open) return;
+    if (ev.target === text && (ev.key === 'PageDown' || ev.key === 'PageUp')) return;
     if (ev.key === 'ArrowRight' || ev.key === 'PageDown') { step(1); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') { step(-1); ev.preventDefault(); }
   });

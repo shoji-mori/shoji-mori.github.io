@@ -17,12 +17,37 @@
 <meta property="og:image" content="https://shoji-mori.github.io/disk-lab/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Disk Lab’s model of a protoplanetary disk, seen from above its plane: a bright star, the disk, and a magnetic wind rising from it.">
+<meta property="og:image:alt" content="Disk Lab’s model of a protoplanetary disk, seen from above its plane: a bright star, the disk with the dark gap of a planet, and a narrow jet along its axis.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-wave-32.png?v=a5-bold-20261015">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/images/favicon-wave.svg?v=a5-bold-20261015">
 <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-wave.png?v=a5-bold-20261015">
 <link rel="stylesheet" href="style.css">
+<!-- the faces the first words are set in, and the page's modules, asked for at once rather than each when another is found to want
+     it, four deep (tools/checks.test.mjs keeps the list whole); the opening's, where it plays (opening.js openingWanted) -->
+<link rel="preload" href="/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="src/main.js"><link rel="modulepreload" href="src/changelog.js"><link rel="modulepreload" href="src/glass.js">
+<link rel="modulepreload" href="src/layout.js"><link rel="modulepreload" href="src/lettering.js"><link rel="modulepreload" href="src/mp4.js">
+<link rel="modulepreload" href="src/names.js"><link rel="modulepreload" href="src/oldscenes.js"><link rel="modulepreload" href="src/opening.js">
+<link rel="modulepreload" href="src/palette.js"><link rel="modulepreload" href="src/params.js"><link rel="modulepreload" href="src/places.js">
+<link rel="modulepreload" href="src/planets.js"><link rel="modulepreload" href="src/qr.js"><link rel="modulepreload" href="src/share.js">
+<link rel="modulepreload" href="src/sheet.js">
+<link rel="modulepreload" href="src/state.js"><link rel="modulepreload" href="src/stills.js"><link rel="modulepreload" href="src/talk.js">
+<link rel="modulepreload" href="src/ui.js"><link rel="modulepreload" href="src/video.js"><link rel="modulepreload" href="src/view.js">
+<link rel="modulepreload" href="src/words.js"><link rel="modulepreload" href="src/engine/beam.js">
+<link rel="modulepreload" href="src/engine/camera.js"><link rel="modulepreload" href="src/engine/diskmap.js">
+<link rel="modulepreload" href="src/engine/engine.js"><link rel="modulepreload" href="src/engine/expose.js">
+<link rel="modulepreload" href="src/engine/face.js">
+<link rel="modulepreload" href="src/engine/fields.js"><link rel="modulepreload" href="src/engine/gl.js">
+<link rel="modulepreload" href="src/engine/grid.js"><link rel="modulepreload" href="src/engine/lines.js">
+<link rel="modulepreload" href="src/engine/renderer.js"><link rel="modulepreload" href="src/engine/shaders.js">
+<link rel="modulepreload" href="src/engine/tables.js"><link rel="modulepreload" href="src/engine/work.js">
+<link rel="modulepreload" href="src/model/disk.js"><link rel="modulepreload" href="src/model/disk3d-model.js">
+<link rel="modulepreload" href="src/model/flux.js"><link rel="modulepreload" href="src/engine/looks/co.js">
+<link rel="modulepreload" href="src/engine/looks/continuum.js"><link rel="modulepreload" href="src/engine/looks/index.js">
+<link rel="modulepreload" href="src/engine/looks/mm.js"><link rel="modulepreload" href="src/engine/looks/model.js">
+<script>if (location.hash.length < 2 && location.search.length < 2 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  for (const m of 'coast path player render shaders stars'.split(' ')) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: `src/opening/${m}.js` }));</script>
 </head>
 <body>
 <main id="app" data-state="loading">
@@ -49,16 +74,16 @@
     <div class="tools lg clear">
       <button id="langBtn" class="chip" type="button"></button>
       <button id="newsBtn" class="chip" type="button" aria-haspopup="dialog"><span class="long"></span><span class="short"></span></button>
-      <button id="aboutBtn" class="chip round" type="button" aria-label="About">?</button>
+      <button id="aboutBtn" class="chip round" type="button" aria-haspopup="dialog" aria-label="About">?</button>
     </div>
   </header>
 
-  <aside id="key" class="lg" hidden><div class="t"></div><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></aside>
+  <details id="key" class="lg" hidden open><summary class="t"></summary><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></details>
   <aside id="rail" aria-label="Scale">
     <div class="track"></div>
     <div class="ticks"></div>
     <div class="marks"></div>
-    <div class="now" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100"><span></span></div>
+    <div class="now" role="slider" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"><span></span></div>
   </aside>
   <div id="beam" aria-hidden="true" hidden><i></i><span></span></div>
 
@@ -77,22 +102,19 @@
   </section>
 
   <div id="probe" hidden><i class="dot"></i><div class="card lg" role="status" aria-live="polite"></div></div>
+  <div id="pickHint"><span role="status"></span><button type="button" class="chip small"></button></div>
   <button id="home" class="chip floating lg clear" type="button" hidden></button>
-  <div id="hint"></div>
+  <!-- the first view's one line: how the picture is moved and, on a first visit, the tour offered (ui.js maybeIntro) -->
+  <div id="hint" class="gone"><span class="t"></span><span class="touch"></span><button type="button" class="tour chip small"></button></div>
 
-  <section id="panel" class="lg" hidden><div class="body"></div></section>
+  <section id="panel" class="lg" hidden><h3></h3><button type="button" class="close" aria-label="Close">×</button><div class="body"></div></section>
   <nav id="dock" class="lg clear" aria-label="Controls"></nav>
 
-  <section id="intro" class="lg" hidden>
-    <h1></h1>
-    <p></p>
-    <div class="row">
-      <button type="button" class="tour chip primary"></button>
-      <button type="button" class="free chip"></button>
-    </div>
-  </section>
-
-  <dialog id="about" class="lg"><h2></h2><p></p><p class="ver"></p><form method="dialog"><button class="chip">OK</button></form></dialog>
+  <dialog id="about" class="lg" aria-labelledby="aboutT">
+    <h2 id="aboutT" tabindex="-1" autofocus></h2>
+    <div class="info"><dl></dl><p></p><p class="ver"></p></div>
+    <form method="dialog"><button class="chip">OK</button></form>
+  </dialog>
   <!-- the record of updates (changelog.js), from the header's What's new; the first Disk Lab's own record at its page -->
   <dialog id="news" class="lg" aria-labelledby="newsT"><h2 id="newsT" tabindex="-1" autofocus></h2><p class="ver"></p><div class="log"></div>
     <p class="old"><a href="/disk-lab-old/changelog.html" target="_blank" rel="noopener"></a></p>
@@ -115,7 +137,15 @@
       <button type="button" class="chip"></button>
     </div>
   </div>
-  <div id="loading"><span></span></div>
+  <!-- while the worker makes the model again (ui.js modelShown): a line along the top edge, after a moment -->
+  <div id="busy" aria-hidden="true"></div>
+  <!-- the start: a dot that breathes; words when it takes long, or never comes in a browser too old for the page (style.css, by itself) -->
+  <div id="loading"><span></span><p><b lang="ja">読み込みに時間がかかっています。始まらないときは、再読み込みするか、別のブラウザーでお試しください。</b><b lang="en">Still loading. If nothing appears, reload the page or try another browser.</b></p></div>
+  <noscript>
+    <style>#loading,#mark{display:none}</style>
+    <picture id="plain"><source media="(max-aspect-ratio:1/1)" srcset="stills/whole-en-tall.webp"><img src="stills/whole-en-wide.webp" alt="A protoplanetary disk seen from above its plane, with the dark gap of a planet and a narrow jet along its axis"></picture>
+    <p id="plainWhy"><b lang="ja">Disk Lab は、若い星を囲む円盤を動かしながら調べられる模型です。動かすには JavaScript が必要です。</b><b lang="en">Disk Lab is an interactive model of a protoplanetary disk. It needs JavaScript to run.</b></p>
+  </noscript>
 </main>
 <script type="module" src="src/main.js"></script>
 </body>

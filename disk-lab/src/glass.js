@@ -62,7 +62,7 @@ function cornersOf(el, w, h) {
 function lensMap(cv, w, h, R, b) {
   const W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
   cv.width = W; cv.height = H;
-  const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  const g = cv.getContext('2d', { willReadFrequently: true }), img = g.createImageData(W, H), d = img.data;   // (kept by the CPU: the GPU's would be read back, below, only once it has done all it was sent, 0.6 s in a first visit)
   for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = 128; d[i + 3] = 255; }
   const span = Math.ceil(Math.max(...R) + b), hw = W / 2, hh = H / 2;
   for (let y = 0; y < H; y++) {

@@ -57,7 +57,7 @@ import * as D from '../model/disk.js';
 const M = D.M, AU = 1.496e13, SIG1 = 1700, RHO_U = SIG1 / AU;   // the model's unit of density (its Sigma(1 au) = 1 over an au), in g cm^-3
 export const MODEL_UNITS = { AU, SIG1, RHO_U };
 const ss = M.ss;
-const PEB_H = 0.1;                                  // the pebbles' layer: H_peb / H (the old PEB_H)
+export const PEB_H = 0.1;                           // the pebbles' layer: H_peb / H (the old PEB_H)
 // the old ENV_RHO: the envelope's density as drawn, per e^envLnRho (the old engine's product with r_c, so that it follows ENV.RC,
 // the disk's radius: model/disk.js)
 export const envRhoDrawn = () => 3.21e-3 / M.ENV.RC;
@@ -66,6 +66,10 @@ const WIND_RISE = 0.15;
 // of small radius tapers a line's gas below about e^-590 of its base (feet beyond 40 au with a 10 au disk); there no gas is left to
 // take it (the gas, a float too, is 0), and it is stored as 1. Elsewhere, at the old engine's radius everywhere, the factor itself.
 const riseOf = (w) => { const x = Math.fround(w.rise); return x < Infinity ? x : 1; };
+
+// At the directly heated surface the temperature law is T^5 = KDS5 L / r^2.
+// This is the outer end of the cut's snow surface, in au.
+export const surfaceIceRadius = lum => Math.sqrt(M.THERMO.KDS5 * lum / M.MODEL.TICE ** 5);
 
 export function buildFields(grid, { lum = D.state.lum } = {}) {
   const { NR, NV, r, LAM } = grid, N = NR * NV;
@@ -81,7 +85,7 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
   const snow = D.snowLine();
   // (the wind's lines: the upper side's for the asymmetry's share, 0 with the symmetric wind; the lower side's below, lowerFields)
   const sA = D.asymS(), aA = sA / M.ASYM_F_JS;
-  const W = windLines(sA, aA);
+  const { fine = 1 } = grid, W = windLines(sA, aA, 1, 0, fine);
   const wsUp = sA > 0 ? new Float32Array(N) : null;   // (the wind's share of the place above, kept for the lower side's envelope)
   const t0 = performance.now();
   for (let j = 0; j < NV; j++) {
@@ -94,8 +98,8 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
       F.x[k] = x;
       F.tau[k] = Math.exp(Math.min(x, 40));
       F.temp[k] = R > 0.01 && zh < 30 ? M.tempJS(R, zh, x, lum) : 0;
-      // the pebbles (as the old pebLayer: R_IN to RB)
-      if (zh < 6 * PEB_H && R > MODEL.R_IN && R < M.RB_JS) pebbles(F, k, R, z, H, snow);
+      // the pebbles (as the old pebLayer, to RB; from where the looks begin to draw them, pebInner)
+      if (zh < 6 * PEB_H && R > PEB_IN[0] * MODEL.R_IN && R < M.RB_JS) pebbles(F, k, R, z, H, snow);
       // the wind and the envelope
       const w = W.at(R, Math.abs(z), r[i]);
       F.wind[k] = w.rho * RHO_U;
@@ -124,7 +128,7 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
 // more. The rest is the upper side's.
 function lowerFields(grid, F, sA, aA, wsUp) {
   const { NR, NV, r, LAM } = grid, N = NR * NV, t0 = performance.now();
-  const W = windLines(-sA, aA, D.windLow(), Math.log(Math.max(1 - (1 - M.WIND_LOW_JS) * aA, 1e-6)));
+  const W = windLines(-sA, aA, D.windLow(), Math.log(Math.max(1 - (1 - M.WIND_LOW_JS) * aA, 1e-6)), grid.fine);
   const L = { ...F };
   for (const n of ['wind', 'windRise', 'env', 'envN', 'ex', 'wind0', 'foot', 'r0', 'wvR', 'wvP', 'wvZ']) L[n] = new Float32Array(N);
   for (let j = 0; j < NV; j++) {
@@ -163,6 +167,17 @@ function pebbles(F, k, R, z, H, snow) {
   F.pebS[k] = G_DUST * eabs(R) * (1 - Math.exp(-K_MM * sd / 0.5)) * (1 + PILE * (pile - 1));
   F.pebC[k] = ice;
 }
+// How much of their layer is drawn about its inner end, where rock sublimates (MODEL.R_IN), of a layer whose vertical optical depth
+// in the look is tau: it covers what is behind it by degrees, over the radii where the dust-free gas inside it fades (shaders.js
+// magGasDisk). Ended at a radius, as the old pebLayer was, it showed as a circle cut out with a knife in every view from above close
+// to the star.
+export const PEB_IN = [0.85, 1.25];
+export function pebInner(R, tau) {
+  const s = ss(PEB_IN[0] * M.MODEL.R_IN, PEB_IN[1] * M.MODEL.R_IN, R);
+  return s < 1 && tau > 0 ? -Math.log(1 - s * (1 - Math.exp(-tau))) / tau : 1;
+}
+// their layer's surface density at a midplane node's density, as pebbles() lays it (g cm^-2)
+export const pebColumn = (R, rho0) => rho0 * Math.sqrt(2 * Math.PI) * PEB_H * M.Hof(R) * AU;
 export const pebbleColour = (ice) => [0, 1, 2].map((c) => MAT_ROCK[c] * 0.25 * (1 - ice) + 0.9 * MAT_ICE[c] * ice);
 // its two ends, the rock's colour and the ice's with their factors, for a rock and an ice of the colours given (linear; none: the
 // model's): pebbleColour(ice) = rock (1 - ice) + ice ice. The colours a visitor chooses (the old MAT's 'rock' and 'ice', round 13a:
@@ -184,10 +199,11 @@ function lin(hex) { return [1, 3, 5].map((i) => Math.pow(parseInt(hex.slice(i, i
 // For a side of the one-sided wind: s, the asymmetry's signed share of the dead zone's field (the old WINDMAP_FS's s: + above the
 // midplane, - below, 0 the symmetric wind) and a, the share from 0 to 1 (uAsymS / ASYM_F: the mass budget's split, windLine); for
 // the lower side, lowK, its gas relative to the map's (the old uWindLow), and lowP, the ln that its pressure in the exclusion is
-// lower by (L1375). For the upper side and the symmetric wind 1 and 0, which change no number.
-function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
+// lower by (L1375). For the upper side and the symmetric wind 1 and 0, which change no number. (fine: 1, or a draft's share of the
+// lines and heights, grid.js DRAFT_DEF)
+function windLines(s = 0, a = 0, lowK = 1, lowP = 0, fine = 1) {
   const t0 = performance.now();
-  const NF = 640, NHt = 420, RB = M.RB_JS, ZB = M.ZB_JS, F0 = Math.log(0.05), F1 = Math.log(RB), H0l = Math.log(1e-4), H1l = Math.log(ZB);
+  const NF = Math.round(640 * fine), NHt = Math.round(420 * fine), RB = M.RB_JS, ZB = M.ZB_JS, F0 = Math.log(0.05), F1 = Math.log(RB), H0l = Math.log(1e-4), H1l = Math.log(ZB);
   const dF = (F1 - F0) / (NF - 1), dH = (H1l - H0l) / (NHt - 1);
   // (the lines' radius and pressure go on above the cylinder's top, at the same spacing of heights, to the old wind map's reach,
   // REACH: what the envelope's share of the place there takes, exOut below; their gas and velocities stop at the top)
@@ -292,7 +308,7 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0) {
 // nearly linear between neighbouring rays).
 const K_OCC_CGS = 369.6 / SIG1;
 function starRays(grid, F) {
-  const { NR, NV, r, LAM } = grid, NA = 512, HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1);
+  const { NR, NV, r, LAM, fine = 1 } = grid, NA = Math.round(512 * fine), HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1);
   const H0 = M.MODEL.H0, rhoK = RHO_U / (Math.sqrt(2 * Math.PI) * H0), kA = K_OCC_CGS * AU * dl;
   const lnR = new Float32Array(NA * NR), lnS = new Float32Array(NA * NR);
   for (let a = 0; a < NA; a++) {
@@ -319,7 +335,7 @@ function starRays(grid, F) {
 // The envelope's column from 0.5 au toward the star with its share of the place (the old map's N times its share, cf), and without
 // it (envN0), along rays of constant latitude (crowded toward the midplane), read back at the nodes.
 function envColumn(grid, F, W) {
-  const { NR, NV, r, LAM } = grid, NA = 192, HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1), ENV_RHO = envRhoDrawn();
+  const { NR, NV, r, LAM, fine = 1 } = grid, NA = Math.round(192 * fine), HALF_PI = Math.PI / 2, dl = (grid.L1 - grid.L0) / (NR - 1), ENV_RHO = envRhoDrawn();
   const col = new Float32Array(NA * NR), col0 = new Float32Array(NA * NR);
   for (let a = 0; a < NA; a++) {
     const s = a / (NA - 1), lam = HALF_PI * s * s, c = Math.cos(lam), sn = Math.sin(lam);

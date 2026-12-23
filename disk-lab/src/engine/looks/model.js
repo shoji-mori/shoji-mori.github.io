@@ -30,8 +30,9 @@
 // the skin the same on both.
 
 import { makeTable, lin } from '../tables.js';
-import { pebbleColour, pebbleEnds } from '../fields.js';
-import { M } from '../../model/disk.js';
+import { pebbleColour, pebbleEnds, pebColumn, pebInner, surfaceIceRadius } from '../fields.js';
+import { M, snowLine, state } from '../../model/disk.js';
+import { COL_DEF } from '../../palette.js';
 
 const betaIrr = (R) => M.betaIrrJS(R);
 
@@ -42,24 +43,28 @@ const SIG1 = 1700;
 export const MODEL_LOOK = {
   kSoft: 0.8 / SIG1,    // cm^2 g^-1: the body's opacity as drawn (K_G = 0.8 in the old engine's units)
   kTrue: 369.6 / SIG1,  // cm^2 g^-1: the visible opacity of the gas (K_OCC = e^LNTAU1 sqrt(2 pi) H0 = 369.6)
-  glow: 0.3,        // the body's own light per unit soft extinction (0.5 x the gas colour's 0.6)
+  glow: 0.16,       // the body's own light per unit soft extinction
   dark: [0.6, 0.4, 0.04],   // the glow lost where the direct light (0.6) and the diffuse light (0.4, at 0.04 of the opacity) are gone
-  skin: 1.527,      // the skin's brightness: G_SKIN x G_LIT x 2.7994 / 0.022 (the old Es(R) per unit grazing angle beta)
-  diffuse: 0.5,     // the diffuse light's share of the skin's
+  star: 5,          // make the unresolved star visible against the brighter dust (renderer.js starOn)
+  skin: 6.0,        // the skin's brightness per unit grazing angle beta
+  diffuse: 0.25,    // the diffuse light's share of the skin's
+  scatter: [0.68, 1.32], // relative brightness of warm and icy grains in the illustration
   msC: 0.04,        // ... and its opacity's share
-  outerQ: 0.7,      // beyond 6 au (fully from 12 au) the skin's brightness goes as beta^outerP R^-(0.5 + outerQ), normalised at 6 au,
+  outerQ: 0.48,     // beyond 6 au (fully from 12 au) the skin's brightness goes as beta^outerP R^-(0.5 + outerQ), normalised at 6 au,
   outerP: 0.6,      // where beta is the share of the star's light the column takes (the old engine's LIT_P and its round 18c knee)
   kPeb: 1200 / SIG1,    // cm^2 g^-1 of pebbles (K_D: opaque out to the edge of the disk)
-  wind: 450,        // G_WIND: the wind's light per unit of its soft extinction and of the starlight reaching it
+  pebOuter: 32,     // boost the light of existing concentrations of pebbles as the starlight falls off
+  wind: 570,        // G_WIND: the wind's light per unit of its soft extinction and of the starlight reaching it
+  windSpread: 0.75, // extra light away from the axis, weighted by sin² of the polar angle
   windSoft: 1.5,    // ... falling with distance as 1 / (1 + (r / 15 au)^windSoft) (WIND_SOFT)
-  env: [120, 8, 1, 110],        // ENV_M: the envelope's lit light, its dimming by its own column (8 / r_c per au of it, r_c the
+  env: [64, 8, 1.45, 110],      // ENV_M: the envelope's lit light, its dimming by its own column (8 / r_c per au of it, r_c the
                                 // disk's radius: model/disk.js), its own glow, its fall (au)
-  envGain: 0.5,                 // the envelope's light, lit and its own, as drawn over ENV_M's: the owner, "too bright" (from afar the
-                                // envelope, uniformly lit, filled the picture; at a half its cavity's lit walls still read, a visual review)
+  envGain: 0.7,                 // the envelope's overall brightness. (0.5, half the first, was the owner's choice; the finish's darker dark
+                                // tones, shaders.js TONED, took the cavity's walls below it, and 0.7 shows them as bright as they were)
   ext: [0.90, 0.97, 1.08],      // EXT: the small grains' extinction by colour (the march's)
-  colors: { gas: '#ffffff', wind: '#a8c6fe', env: '#ad89d6', jet: '#ffe4a8' },
+  colors: { gas: COL_DEF.disk, wind: COL_DEF.wind, env: COL_DEF.env, jet: COL_DEF.jet },
   lit: [1.0, 0.935, 0.86],      // the scattered light's colour (the gas's, half way to the 4300 K star's)
-  g: 0.55                        // Henyey-Greenstein asymmetry of the skin's scattering
+  g: 0.48                        // Henyey-Greenstein asymmetry of the skin's scattering
 };
 
 // What the smooth disk's column at each radius (constant r, over its latitude) takes of the starlight, kappa rho e^-tau at the true
@@ -86,7 +91,7 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
   const body = new Float32Array(4 * N), skin = new Float32Array(4 * N), flow = new Float32Array(4 * N);
   const [d1, d2, dc] = look.dark;
   // The skin's light, as the old engine's star table lays it: at each radius the starlight on the skin per unit area, Es(R)
-  // (the old law: round 8's R^-1/2 eased fall inside 6 au, the absorbed starlight beta / R^2 to the power 0.6 beyond, reached by
+  // (round 8's R^-1/2 eased fall inside 6 au and a separate outer slope for the illustration, reached by
   // 12 au; beta the irradiated surface's grazing angle, betaIrrJS), spread over the column where the gas takes the light,
   // kappa rho e^-tau, normalised so that the smooth disk's column takes Es exactly (skinColumns). With a gap the traced depth puts
   // the light where it lands (the gap in the rim's shadow, the far wall lit) and the column takes more or less than Es: the old
@@ -96,11 +101,17 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
   const Es = (R) => {
     const beta = betaIrr(R), sR = ss(0.08 * 0.85, 0.08 * 1.5, R);
     let lnEs = Math.log(look.skin * beta * Math.max(sR, 1e-30)) - 0.5 * Math.log(Math.max(R, 0.1));
-    if (R > 6) lnEs += ss(Math.log(6), Math.log(12), Math.log(R)) * ((look.outerP - 1) * Math.log(beta * sR / bn) + (0.5 - 2 * look.outerP) * Math.log(R / 6));
+    if (R > 6) lnEs += ss(Math.log(6), Math.log(12), Math.log(R)) * ((look.outerP - 1) * Math.log(beta * sR / bn) - look.outerQ * Math.log(R / 6));
     return Math.exp(lnEs);
   };
-  const esCol = new Float64Array(NR);
-  for (let i = 0; i < NR; i++) esCol[i] = Es(r[i]);
+  const esCol = new Float64Array(NR), pebGain = new Float64Array(NR), pebIn = new Float64Array(NR), [warm, icy] = look.scatter;
+  for (let i = 0; i < NR; i++) {
+    esCol[i] = Es(r[i]);
+    // Compress the radial contrast out to the skin's outer slope. Only the model's pebble light
+    // changes here. Fields still determines the location of any pile-up, including when a planet moves.
+    pebGain[i] = 1 + (look.pebOuter - 1) * ss(0, 12, r[i]);
+    pebIn[i] = pebInner(r[i], look.kPeb * pebColumn(r[i], F.peb[i]));
+  }
   const [eLit0, eDimC, eSelf0, eFall] = look.env, eK = look.envGain ?? 1, eLit = eLit0 * eK, eSelf = eSelf0 * eK, eDim = eDimC / M.ENV.RC;
   // (apart: the pebbles' two lights are held at the levels of their own colours' ends, pebK, which the march takes back out of the
   // colours it draws them in. Held per unit colour they were some 300 times the plain table's, and the three channels share one law
@@ -116,20 +127,24 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
         // body: the glow, darkened where the starlight does not reach; the pebbles' light (per unit of their opacity, in their colour)
         const kS = look.kSoft * rho * AU;
         const glow = look.glow * kS * (1 - d1 * (1 - lit) - d2 * (1 - Math.exp(-dc * tau)));
-        const kP = look.kPeb * F.peb[k] * AU, pl = kP * F.pebS[k], pc = pebbleColour(F.pebC[k]);
+        const kP = look.kPeb * F.peb[k] * pebIn[i] * AU, pl = kP * F.pebS[k] * pebGain[i], pc = pebbleColour(F.pebC[k]);
         const kW = look.kSoft * F.wind[k] * AU;
         for (let c = 0; c < 3; c++) body[k4 + c] = glow * cGas[c] + pl * pc[c];
         body[k4 + 3] = kS + kP + kW;
         if (apart) { body[k4] = glow; body[k4 + 1] = pl * (1 - F.pebC[k]) * pebK[0]; body[k4 + 2] = pl * F.pebC[k] * pebK[1]; body[k4 + 3] = kP; }
-        // skin: its column's light Es laid where the gas takes the starlight (see above)
+        // Weight the skin by the grains' local temperature. The illuminated surface can be warm above icy
+        // pebbles. These display weights leave the physical optical depths and all observed looks alone.
+        const ice = 1 - ss(M.MODEL.TICE - 12, M.MODEL.TICE + 12, F.temp[k]);
+        const light = esCol[i] * (warm + (icy - warm) * ice);
         const kT = look.kTrue * rho * AU;
-        skin[k4] = bt[i] > 0 ? esCol[i] * kT * lit / bt[i] : 0;
-        skin[k4 + 1] = bd[i] > 0 ? look.diffuse * esCol[i] * look.msC * kT * Math.exp(-look.msC * tau) / bd[i] : 0;
+        skin[k4] = bt[i] > 0 ? light * kT * lit / bt[i] : 0;
+        skin[k4 + 1] = bd[i] > 0 ? look.diffuse * light * look.msC * kT * Math.exp(-look.msC * tau) / bd[i] : 0;
         const kE = look.kSoft * F.env[k] * AU;
         skin[k4 + 2] = eSelf * kE;
         skin[k4 + 3] = apart ? kT : kT + kP;
         // flow: the wind (G_WIND K_G rho, its softened fall with distance, the starlight reaching it, its slower fall with height)
-        flow[k4] = kW > 0 ? look.wind * kW / (1 + Math.pow(r[i] / 15, look.windSoft)) * litW * F.windRise[k] : 0;
+        const wind = look.wind * (1 + look.windSpread * (R / r[i]) ** 2);
+        flow[k4] = kW > 0 ? wind * kW / (1 + Math.pow(r[i] / 15, look.windSoft)) * litW * F.windRise[k] : 0;
         // the envelope's lit part: outside the disk's shadow cone, dimmed by its own column toward the star, falling with distance
         flow[k4 + 1] = kE > 0 ? eLit * ss(0.13, 0.2, Math.abs(z) / R) * Math.exp(-eDim * F.envN[k]) / (1 + (r[i] / eFall) * (r[i] / eFall)) * kE : 0;
         flow[k4 + 2] = kE;
@@ -142,7 +157,11 @@ export function bakeModelLook(F, look = MODEL_LOOK, comp = null, apart = false) 
   if (low) nodes(F.low, ...low);
   return {
     tables: { body: makeTable(grid, body, low && low[0]), skin: makeTable(grid, skin, low && low[1]), flow: makeTable(grid, flow, low && low[2]) },
-    uniforms: { lit: look.lit, g: look.g, envCol: lin(look.colors.env), windCol: lin(look.colors.wind), jetCol: lin(look.colors.jet), ext: look.ext,
+    // Warm-to-cool illustration between the model's two ice radii, in ln au.
+    // Only the scatter weight above uses the local temperature. The tint is
+    // a broad cue for distance, never a contour of the ice surface.
+    uniforms: { lit: look.lit, g: look.g, star: look.star, tint: [Math.log(snowLine()), Math.log(surfaceIceRadius(state.lum))],
+      envCol: lin(look.colors.env), windCol: lin(look.colors.wind), jetCol: lin(look.colors.jet), ext: look.ext,
       occK: look.kTrue / look.kSoft - 1,
       // (apart: the gas's soft opacity over its true one, and the colours the march puts back: the gas's, the pebbles' two ends,
       // and the levels their lights are held at)
@@ -164,10 +183,11 @@ const gridAt = (g, T, lnr, lam) => {
 export function bakeProtoEnv(F, look = MODEL_LOOK) {
   const g = F.grid, W = 128, H = 128, L0 = Math.log(1.5), LS = Math.log(560 / 1.5), data = new Float32Array(W * H * 4);
   const eLit = look.env[0] * (look.envGain ?? 1), eFall = look.env[3], eDim = look.env[1] / M.ENV.RC;
-  const kSoft = look.kSoft * AU, wGain = look.wind, wSoft = look.windSoft;
+  const kSoft = look.kSoft * AU, wSoft = look.windSoft;
   for (let j = 0; j < H; j++) {
     const s = (j / (H - 1)) * 2 - 1, mu = s * Math.abs(s), amu = Math.abs(mu), lam = Math.asin(Math.min(amu, 1));
     const S = mu < 0 && F.low ? F.low : F;
+    const wGain = look.wind * (1 + look.windSpread * (1 - mu * mu));
     const zr = amu / Math.sqrt(Math.max(1 - amu * amu, 1e-6)), cone = ss(0.13, 0.2, zr);
     for (let i = 0; i < W; i++) {
       const lnr = L0 + (i / (W - 1)) * LS, r = Math.exp(lnr), k4 = (j * W + i) * 4;

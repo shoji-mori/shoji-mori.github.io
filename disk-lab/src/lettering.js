@@ -7,6 +7,8 @@
 // (ui.js updateLabels: their scales, the gas between them and the eye, the looks that draw what they name), for the view and the shape
 // of the picture, and kept off the key.
 
+import { labelPosition, tickSide } from './layout.js';
+import { nameShown } from './names.js';
 import { stamp } from './share.js';
 import { beamAu, beamAuText } from './engine/beam.js';
 
@@ -22,13 +24,16 @@ function rounded(g, x, y, w, h, r) {
   g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r);
   g.closePath();
 }
-// text with the page's dark halo (its text-shadow: 6 and 2 px of black at 0.9)
+// text with the page's dark edge (style.css --halo: how far down each layer lies, and its blur). The layers alone come first, cast by
+// the words drawn off the canvas, so that the letters themselves are drawn once and stay as thin as the page's
+const HALO = [[1, 2], [0, 2], [0, 6], [0, 3], [0, 10]];
 function halo(g, text, x, y, u) {
+  const off = 2 * g.canvas.width;
   g.save();
-  g.shadowColor = 'rgba(0,0,0,.9)';
-  g.shadowBlur = 6 * u; g.fillText(text, x, y);
-  g.shadowBlur = 2 * u; g.fillText(text, x, y);
+  g.shadowColor = '#060911'; g.shadowOffsetX = off;
+  for (const [down, blur] of HALO) { g.shadowOffsetY = down * u; g.shadowBlur = blur * u; g.fillText(text, x - off, y); }
   g.restore();
+  g.fillText(text, x, y);
 }
 
 // The lettering on the canvas c, whose picture is the engine's view now at the engine's size (k: its pixels per CSS px; s: the
@@ -37,41 +42,59 @@ export function letter(c, ui, { k = 1, s = 1, mark = null } = {}) {
   const g = c.getContext('2d'), u = k * s, pad = Math.min(22, Math.max(12, 0.022 * c.width / k)) * k, out = { names: [], key: false, scale: '', beam: '' };
   g.save();
   g.textBaseline = 'middle';
-  const box = ui.keySpec ? drawKey(g, ui.keySpec, pad, 52 * k, u) : null;
+  // (in the corner, as far in as the scale bar is in its own: a picture has no header for the key to lie under)
+  const box = ui.keySpec ? drawKey(g, ui.keySpec, pad, pad, u) : null;
   out.key = !!box;
-  out.names = drawNames(g, ui, k, u, box ? [box] : []);
+  const occupied = box ? [box] : [];
   const bar = drawScale(g, ui, pad, c.height - pad, k, u);
   out.scale = bar.name;
-  out.beam = drawBeam(g, ui, pad + bar.w + 18 * u, c.height - pad, k, u);
+  occupied.push({ left: 0, top: c.height - pad - 25 * u, right: pad + bar.w, bottom: c.height });
+  out.beam = drawBeam(g, ui, pad + bar.w + 18 * u, c.height - pad, k, u, occupied);
+  if (mark) occupied.push({ left: 0.925 * c.width, top: c.height - 0.037 * c.width, right: c.width, bottom: c.height });
+  out.names = drawNames(g, ui, k, u, occupied);
   g.restore();
   if (mark) stamp(c, mark);
   return out;
 }
 
 // the names, at the page's places for this view and shape (CSS px from the engine's projection, k picture px each), their type u
-function drawNames(g, ui, k, u, out) {
-  const e = ui.e, st = ui.app.state, v = e.view, cam = e.camera(), { w, h: H } = e.size.css, off = ui.notDrawn(), pl = e.model.planets, drawn = [];
+function drawNames(g, ui, k, u, occupied) {
+  const e = ui.e, st = ui.app.state, v = e.view, cam = e.camera(), { w, h: H } = e.size.css, drawn = [];
   if (!st.show.labels) return drawn;
+  const size = { w: w * k, h: H * k };
   g.font = font(12 * u);
   for (const L of ui.labels) {
     const fade = ui.labelFade(L, v);
-    if (!(fade > 0) || (L.i != null && !(pl[L.i] && pl[L.i].on)) || (L.needs && off.includes(L.needs))) continue;
+    if (!(fade > 0)) continue;
     const P = L.at(v), q = e.project(P, cam);
-    if (!q.front || q.x < -40 || q.x > w + 40 || q.y < -20 || q.y > H + 20) continue;
-    const a = fade * Math.min(1, Math.max(0, (e.seen(P, cam, 48, L.body) - 0.15) / 0.5));
+    if (!q.front || q.x < 0 || q.x > w || q.y < 0 || q.y > H) continue;
+    const a = fade * nameShown(e.seen(P, cam, 48, L.body));
     if (!(a > 0.01)) continue;
-    const kk = L.off ? L.off() : 0, x = (q.x + L.dx + kk) * k, y = (q.y + L.dy - kk) * k, text = L.el.textContent, tw = g.measureText(text).width;
-    // (kept off the key, as the page keeps them off its boxes)
-    if (out.some((b) => x - 9 * u < b.x + b.w && x + tw > b.x && y - 10 * u < b.y + b.h && y + 10 * u > b.y)) continue;
+    const text = L.el.textContent, tw = g.measureText(text).width;
+    const pos = labelPosition({ x: q.x * k, y: q.y * k }, L, tw, size, occupied, u, L.off ? L.off() * k : 0);
+    if (!pos) continue;
+    const { x, y, lead } = pos;
+    occupied.push(pos);
     g.globalAlpha = a;
-    g.fillStyle = 'rgba(236,240,246,.85)';
-    g.beginPath(); g.arc(x - 7 * u, y, 2 * u, 0, 2 * Math.PI); g.fill();
-    g.fillStyle = 'rgba(236,240,246,.92)';
+    if (lead) drawLead(g, lead, L.mark, u);
+    g.fillStyle = 'rgba(245,248,254,.96)';
     halo(g, text, x, y, u);
     drawn.push(text);
   }
   g.globalAlpha = 1;
   return drawn;
+}
+
+// the line from a name to its place, and the dot on a place without a mark of its own (style.css .lbl)
+function drawLead(g, [x1, y1, x2, y2], mark, u) {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,.8)'; g.shadowBlur = 2 * u;
+  const fade = g.createLinearGradient(x2, y2, x1, y1);
+  fade.addColorStop(0, 'rgba(236,240,246,.4)'); fade.addColorStop(1, 'rgba(236,240,246,.85)');
+  g.strokeStyle = fade; g.lineWidth = u;
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+  if (mark === 'dot') { g.fillStyle = 'rgba(236,240,246,.9)'; g.beginPath(); g.arc(x1, y1, 2.25 * u, 0, 2 * Math.PI); g.fill(); }
+  g.restore();
 }
 
 // The key as the page draws it (style.css #key: 250 px wide, its padding, its rows), from the page's own spec of it (ui.js keySpec:
@@ -105,20 +128,25 @@ function drawKey(g, spec, x, y, u) {
     const ry = y + r.y;
     if (r.kind === 'title') {
       g.font = font(11.5 * u, 500); g.fillStyle = TEXT; g.fillText(spec.title, x + px, ry);
-      if (spec.rng) { g.font = font(11.5 * u); g.fillStyle = TEXT3; g.fillText(spec.rng, r.rngLine ? x + px : x + px + titleW, r.rngLine ? ry + 16 * u : ry); }
+      if (spec.rng) { g.font = font(11.5 * u); g.fillStyle = TEXT3; g.fillText(r.rngLine ? spec.rng.replace(/^[\s\u30fb\u00b7]+/, '') : spec.rng, r.rngLine ? x + px : x + px + titleW, r.rngLine ? ry + 16 * u : ry); }
     } else if (r.kind === 'bar') {
       const grad = g.createLinearGradient(x + px, 0, x + px + inner, 0);
       for (const [p, col] of spec.stops) grad.addColorStop(Math.min(1, Math.max(0, p)), col);
       g.fillStyle = grad; rounded(g, x + px, ry - 4 * u, inner, 9 * u, 2 * u); g.fill();
     } else if (r.kind === 'ticks') {
-      g.font = font(10.5 * u); g.fillStyle = TEXT3; g.textAlign = 'center';
-      for (const [p, t] of spec.ticks) g.fillText(t, x + px + Math.min(1, Math.max(0, p)) * inner, ry);
+      g.font = font(10.5 * u); g.fillStyle = TEXT2;
+      for (const [p, t] of spec.ticks) {
+        const s = tickSide(p);
+        g.textAlign = ['left', 'center', 'right'][s + 1];
+        g.fillText(t, x + px + (s ? (s + 1) / 2 : p) * inner, ry);
+      }
       g.textAlign = 'left';
     } else if (r.kind === 'sw') {
       g.font = font(11.5 * u);
       for (const it of r.items) {
         const iy = ry + it.line * 18 * u + 9 * u, ix = x + px + it.x;
         g.fillStyle = it.col; g.fillRect(ix, iy - 5.5 * u, 11 * u, 11 * u);
+        g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = u; g.strokeRect(ix + 0.5 * u, iy - 5 * u, 10 * u, 10 * u);
         g.fillStyle = TEXT2; g.fillText(it.name, ix + 17 * u, iy);
       }
     } else if (r.kind === 'lines') {
@@ -133,7 +161,7 @@ function drawKey(g, spec, x, y, u) {
       g.fillStyle = TEXT; g.textAlign = 'right'; g.fillText(spec.vel[1], x + px + inner, ry); g.textAlign = 'left';
     }
   }
-  return { x, y, w: W, h: hgt };
+  return { left: x, top: y, right: x + W, bottom: y + hgt };
 }
 // the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the pebbles' two colours, the field)
 function line(g, kind, x, y, w, u) {
@@ -173,13 +201,14 @@ function drawScale(g, ui, x, y, k, u) {
 // The telescope's beam (ui.js beamShown, as the page draws it): a circle of its FWHM at the point looked at, at its true size, its
 // foot on the scale bar's line, up to the scale bar's own longest (150 CSS px; beyond, its size alone), and its size in au on the
 // scale bar's baseline; while the beam is on in an observed look.
-function drawBeam(g, ui, x, y, k, u) {
+function drawBeam(g, ui, x, y, k, u, occupied) {
   const st = ui.app.state, au = st.beam ? beamAu(st.look) : 0;
   if (!au) return '';
   const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look)} au`;
   g.save();
   if (d <= 150 * u) {
     const r = Math.max(d, k) / 2;
+    occupied.push({ left: x, top: y - 2 * r, right: x + 2 * r, bottom: y });
     g.beginPath(); g.arc(x + r, y - r, r, 0, 2 * Math.PI);
     g.fillStyle = 'rgba(236,240,246,.18)'; g.fill();
     g.strokeStyle = 'rgba(236,240,246,.85)'; g.lineWidth = k; g.stroke();
@@ -187,6 +216,7 @@ function drawBeam(g, ui, x, y, k, u) {
   }
   g.font = font(12 * u, 500); g.fillStyle = 'rgba(236,240,246,.92)'; g.textBaseline = 'alphabetic';
   halo(g, name, x, y - 9 * u, u);
+  occupied.push({ left: x, top: y - 25 * u, right: x + g.measureText(name).width, bottom: y });
   g.restore();
   return name;
 }

@@ -14,10 +14,13 @@ import { flightPath } from './view.js';
 import { turned } from './engine/camera.js';
 import { PLACES, placeView } from './places.js';
 import { MOVES, TIMELAPSE, LOOK_MS, LOOK_TOUR } from './talk.js';
-import { QUALITY, BAND_MS, DIP_MS } from './engine/engine.js';
+import { QUALITY, BAND_MS } from './engine/engine.js';
 import { mp4Parts } from './mp4.js';
 import { markShown, markPicture } from './share.js';
 import { letter, bigLettering } from './lettering.js';
+
+// Offline export can take minutes with the tab in front. Keep it opt-in while the reported stalls are unresolved.
+export const videoOffered = () => new URLSearchParams(location.search).get('video') === '1';
 
 export const EX_SIZE = { 720: [1280, 720], 1080: [1920, 1080], 2160: [3840, 2160] }, EX_FPS = [30, 60], EX_HOLD = [2, 3, 5];
 // (the frame's stage, CSS px high: the lettering and the lines as on a laptop's stage, at 1, 1.5 and 3 pixels a CSS pixel)
@@ -103,12 +106,12 @@ export function planVideo(app, o = videoOpt()) {
   // bands of BAND_MS of the GPU's work at most, one let through an animation frame (a band's fence is seen signalled only at a frame:
   // longer bands, 48 ms, made no frame quicker), nb of them a pass; a picture's second pass sent alone, each band once the one before
   // is seen drawn (engine.js bandReady: their times measured); the read back, the lettering and the encoder some three frames after
-  // passes, half a frame after none. A picture is drawn anew at a flight's frames, a running clock's and a new look's darkest (its
-  // dip's middle); a hold refines it by two passes a frame up to the still's own (makeVideo). Measured in the test Chrome: a look's
+  // passes, half a frame after none. A picture is drawn anew at a flight's frames, a running clock's and a new look's first; a hold
+  // refines it by two passes a frame up to the still's own (makeVideo). Measured in the test Chrome: a look's
   // change 0.53 s planned 0.52, a refining frame 80 ms planned 83, a running clock's 305 ms planned 367. (The march's cost changes
   // with the view several times over, near the star and in the cuts, where these times are the view's now: the progress takes them
   // as shares and scales them by the frames' own, ui.js videoProgress.)
-  const nb = (k) => Math.max(1, Math.ceil(passMs(e, k, w * h * scale * scale) / BAND_MS)), dipAt = Math.ceil(DIP_MS / 2 / (1000 / fps));
+  const nb = (k) => Math.max(1, Math.ceil(passMs(e, k, w * h * scale * scale) / BAND_MS));
   const per = [];
   let cur = { ...e.view }, look = kindNow(app), clock = e.clock.run, n = 0, sw = -1;
   const frame = (to, anew) => {
@@ -124,8 +127,8 @@ export function planVideo(app, o = videoOpt()) {
       const g = s.to(), late = !!s.look && s.look.startsWith('co') && !look.startsWith('co');
       if (s.look && !late) look = s.look;
       if (g) { const { P, f } = flightOf(cur, g, fps); for (let j = 0; j < f; j++) frame(spp, true); cur = P.to; }
-      if (late) { look = s.look; sw = dipAt; }
-    } else if (s.kind === 'at') { if (s.look && s.look !== look) { look = s.look; sw = dipAt; } if (s.run != null) clock = s.run; }
+      if (late) { look = s.look; sw = 0; }
+    } else if (s.kind === 'at') { if (s.look && s.look !== look) { look = s.look; sw = 0; } if (s.run != null) clock = s.run; }
     else if (s.kind === 'hold') {
       const f = Math.round(s.s * fps);
       for (let j = 0; j < f; j++) frame(clock ? spp : Math.min(full, spp + 2 * j), clock || j === sw);
@@ -164,7 +167,12 @@ export async function videoConfig(size, fps) {
     outer: for (const prof of ['6400', '4d00', '42e0']) {
       for (const more of [{ bitrateMode: 'variable', latencyMode: 'quality' }, {}]) {
         const c = { codec: 'avc1.' + prof + lv, width: w, height: h, bitrate, framerate: fps, avc: { format: 'avc' }, ...more };
-        try { const r = await VideoEncoder.isConfigSupported(c); if (r && r.supported) { got = c; break outer; } } catch { /* the next */ }
+        try {
+          const r = await encoderWait(VideoEncoder.isConfigSupported(c), null, 'Encoder support check timed out', 5000);
+          if (r?.supported) { got = c; break outer; }
+        } catch (err) {
+          if (err.name !== 'TypeError' && err.name !== 'NotSupportedError') { console.warn(err); break outer; }
+        }
       }
     }
   }
@@ -175,25 +183,42 @@ export async function videoConfig(size, fps) {
 // ---- the making ----
 let making = null;
 export const videoBusy = () => !!making;
-export function cancelVideo() { if (!making) return false; making.cancelled = true; return true; }
+export function cancelVideo() { if (!making) return false; making.cancelled = true; making.abort.abort(); return true; }
 const CANCEL = { cancelled: true };
+
+// Dropped codec callbacks must not keep the export overlay or its buffers alive.
+// Unsubscribe after every wait, including a successful flush.
+export function encoderWait(promise, signal, message, ms = 60000) {
+  return new Promise((resolve, reject) => {
+    const finish = (done, value) => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      done(value);
+    };
+    const cancel = () => finish(reject, CANCEL);
+    const timer = setTimeout(() => finish(reject, new Error(message)), ms);
+    promise.then(value => finish(resolve, value), error => finish(reject, error));
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
+  });
+}
 
 // Makes the video. o: the choices (what, size, fps, hold), with download (false: not saved, for checks) and keep (the Blob returned).
 // Resolves { ok, frames, bytes, name, ms, perFrame, blob? }, { ok: false, cancelled }, or { ok: false, why | error }.
 export async function makeVideo(app, o = {}) {
-  if (making) return { ok: false, why: 'busy' };
+  if (making || app.pictureClock) return { ok: false, why: 'busy' };
   const opts = { ...videoOpt(), ...o }, plan = planVideo(app, opts);
   if (plan.why) return { ok: false, why: plan.why, plan };
   const cfg = await videoConfig(opts.size, opts.fps);
   if (!cfg) return { ok: false, why: 'codec', plan };
-  if (making) return { ok: false, why: 'busy' };
+  if (making || app.pictureClock) return { ok: false, why: 'busy' };
   const e = app.engine, t = app.talk, ui = app.ui, { w, h, fps } = plan;
-  const ex = making = { plan, i: 0, n: plan.frames, phase: 'prepare', cancelled: false, error: null, t0: performance.now(), times: [], bytes: 0, chunks: [], desc: null };
+  const ex = making = { plan, i: 0, n: plan.frames, phase: 'prepare', abort: new AbortController(), cancelled: false, error: null, t0: performance.now(), times: [], bytes: 0, chunks: [], desc: null };
   t.stop();
   // (the page as it was: what a scene keeps, with the model's values, the view and the clock exactly as they were, and the place)
   const was = { h: t.hashNow(), par: { ...app.state.par }, planets: JSON.parse(JSON.stringify(app.state.planets)), view: { ...e.view },
     clock: { t: e.clock.t, speed: e.clock.speed, run: e.clock.run }, place: app.state.place, co: { ...app.state.co }, cutQ: app.state.cut.q,
-    turn: e.turn };
+    turn: e.turn, beam: app.state.beam };
   ui.videoShown(true);
   let enc = null, res, back = false;
   const putBack = () => {
@@ -207,6 +232,7 @@ export async function makeVideo(app, o = {}) {
     if (late) late();
     // (the gas line's map and channel, and the cut's quantity, are in the link only while they are shown: put back as they were)
     app.setCo(was.co);
+    if (app.state.beam !== was.beam) app.setBeam(was.beam);
     if (app.state.cut.q !== was.cutQ) app.setCut(app.state.cut.kind, was.cutQ);
     app.control.stop();
     // (the eye's turn with the clock too, which the clock's run in the video carried on: so that the sky behind is turned as it was
@@ -218,8 +244,10 @@ export async function makeVideo(app, o = {}) {
     app.writeHash();
   };
   try {
-    const mark = markShown() ? await markPicture() : null;
-    try { if (document.fonts && document.fonts.load) await Promise.all([document.fonts.load('400 20px Inter'), document.fonts.load('500 20px Inter')]); } catch { /* another font */ }
+    const { signal } = ex.abort;
+    const wait = p => encoderWait(p, signal, app.words.video.timeout);
+    const mark = markShown() ? await wait(markPicture()) : null;
+    if (document.fonts?.load) await wait(Promise.allSettled([document.fonts.load('400 20px Inter'), document.fonts.load('500 20px Inter')]));
     enc = new VideoEncoder({
       output: (chunk, meta) => {
         if (making !== ex) return;
@@ -258,8 +286,8 @@ export async function makeVideo(app, o = {}) {
     const frame = async () => {
       const i = ex.i;
       if (i >= EX_MAX_FRAMES) throw new Error(app.words.video.long(i, EX_MAX_FRAMES, EX_MAX_FRAMES / 30 / 60));
-      if (!(await e.idle())) throw ex.cancelled ? CANCEL : new Error(e.lost ? app.words.video.lost : app.words.video.worker);
-      const img = await e.shot(T(i), () => ex.cancelled);
+      if (!(await e.idle(60000, () => ex.cancelled))) throw ex.cancelled ? CANCEL : new Error(e.lost ? app.words.video.lost : app.words.video.worker);
+      const img = await e.shot(T(i), () => ex.cancelled, signal);
       if (ex.cancelled) throw CANCEL;
       if (!img) throw new Error(e.lost ? app.words.video.lost : app.words.video.noPicture);
       if (ex.error) throw new Error(ex.error);
@@ -267,10 +295,16 @@ export async function makeVideo(app, o = {}) {
       const lc = e.lines && e.lines.canvas;
       if (lc && lc.width && e.lines.amp > 0) g2.drawImage(lc, 0, 0, w, h);
       letter(c, ui, { k: h / EX_CSS_H, s, mark });
-      while (enc.encodeQueueSize > 2 && !ex.error && !ex.cancelled) await new Promise((ok) => setTimeout(ok, 5));
+      const queued = performance.now();
+      while (enc.encodeQueueSize > 2 && !ex.error && !ex.cancelled) {
+        if (performance.now() - queued > 60000) throw new Error(app.words.video.timeout);
+        await new Promise(ok => setTimeout(ok, 10));
+      }
+      if (ex.cancelled) throw CANCEL;
+      if (ex.error) throw new Error(ex.error);
       const vf = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps), alpha: 'discard' });
-      enc.encode(vf, { keyFrame: i % (EX_KEY_S * fps) === 0 });
-      vf.close();
+      try { enc.encode(vf, { keyFrame: i % (EX_KEY_S * fps) === 0 }); }
+      finally { vf.close(); }
       ex.times.push(performance.now());
       ex.i = i + 1;
       ui.videoProgress(ex, c);
@@ -289,7 +323,7 @@ export async function makeVideo(app, o = {}) {
       }
       else if (st.kind === 'fly') {
         const late = st.set();
-        if (!(await e.idle())) throw ex.cancelled ? CANCEL : new Error(e.lost ? app.words.video.lost : app.words.video.worker);
+        if (!(await e.idle(60000, () => ex.cancelled))) throw ex.cancelled ? CANCEL : new Error(e.lost ? app.words.video.lost : app.words.video.worker);
         const g = st.to();
         if (g) {
           // (its path turned as far as the eye turns with a planet followed meanwhile, as the page's flights: view.js along)
@@ -301,7 +335,7 @@ export async function makeVideo(app, o = {}) {
     }
     putBack();
     ex.phase = 'file'; ui.videoProgress(ex);
-    await enc.flush();
+    await wait(enc.flush());
     if (ex.cancelled) throw CANCEL;
     if (ex.error) throw new Error(ex.error);
     if (ex.chunks.length !== ex.i) throw new Error(ex.chunks.length + ' frames encoded of ' + ex.i);
@@ -332,7 +366,7 @@ export async function makeVideo(app, o = {}) {
   return res;
 }
 
-// the first frame's state settled on the wall clock (its still drawn, the exposure, the dip and the fades over, nothing on its way
+// the first frame's state settled on the wall clock (its still drawn, the exposure, a dissolve and the fades over, nothing on its way
 // from the worker); false when stopped, lost, or after 30 s with the tab in front (behind, the browser draws nothing: the time there
 // is not counted, as the page's own note asks the tab kept in front)
 function settle(e, stop) {
@@ -342,8 +376,8 @@ function settle(e, stop) {
       const n = performance.now();
       if (!document.hidden) waited += Math.min(n - last, 300);
       last = n;
-      if (stop() || e.lost || waited > 30000) { off(); clearInterval(tick); done(false); return; }
-      if (kind === 'still' && !e.awaited() && !e.moving && !e.lookGo) { off(); clearInterval(tick); done(true); }
+      if (stop() || e.lost || e.exportError() || kind === 'rendererror' || waited > 30000) { off(); clearInterval(tick); done(false); return; }
+      if (kind === 'still' && !e.awaited() && !e.moving && !e.lookGo && !e.cutGo && !e.over) { off(); clearInterval(tick); done(true); }
     };
     const off = e.on((kind) => check(kind));
     const tick = setInterval(() => check(''), 250);

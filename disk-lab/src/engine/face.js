@@ -31,8 +31,11 @@
 //      EXCL; its share passes one half where this passes 0), without the disk's inner edge at the line's base (fields.js: ex), which
 //      the display pass adds back per pixel from flux's b: so smooth between the nodes, where the wind's inner lines give out
 // flux (RGBA):
-//   r  ln of the foot's radius (au) of the field line through the point (fields.js: foot): the field lines in the plane (the old
-//      face's, 12 feet from 0.12 to 25 au) are its contours
+//   r  ln of the foot's radius (au) of the field line through the point (fields.js: foot), less footRef: the field lines in the plane
+//      (the old face's, 12 feet from 0.12 to 25 au) are its contours. footRef, near it from the midplane to the axis, keeps the
+//      value small and so a half float's steps fine: the foot alone, ln R_f near 2.7, steps by 0.002, 0.03 au at 15 au, and its
+//      contours came out ragged in the outer disk's accretion layer. The display pass adds it back per pixel (footLine), which
+//      changes nothing between the nodes: it is linear along the grid's rows and along its columns, as the table's own reading is
 //   g  log10 of the wind's gas relative to the midplane's at 1 au, without the disk's inner edge at the line's base and without its
 //      share of the place (fields.js: wind0), which the display pass puts back per pixel; the wind's tint on the regions' face
 //      fades with it (the old face's q.w: the disk's gas and the wind's, with its share), its edge against the envelope drawn from
@@ -40,7 +43,7 @@
 //   b  ln of the radius (au) where that line leaves the disk's base (fields.js: r0): the disk's inner edge there, ss(0.8 R_IN,
 //      1.3 R_IN), goes with the line's gas and its pressure (the old wind map's; the march's grains, none inside 2.5 R_IN, are
 //      not the face's)
-// mid: on PEB_N points even in ln R from 0.05 to 40 au, the pebbles along the midplane relative to the smooth disk's, with their
+// mid: on PEB_N points even in ln R from 0.05 to 100 au, the pebbles along the midplane relative to the smooth disk's, with their
 // own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock inside the snow line, ice outside, thick where they pile up,
 // where this is above 0.3 and inside 31 au), and the snow surface's height (au; the old zIce, held at its ends beyond them): the
 // snow line is drawn where it equals |z|, smooth between the points, where the temperature's own contour, steep across the grid's
@@ -51,10 +54,16 @@
 // middle of R_OT (outerAmp > 0.5).
 
 import { M as MODEL_M } from '../model/disk.js';
+import { surfaceIceRadius } from './fields.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
 const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
+
+// what flux's red has taken off (the display pass's footRef, shaders.js, adds it back): lnr, a node's ln r, and v, its row from 0 at
+// the midplane to 1 on the axis, where the feet of the lines that pass are near half an au
+export const FOOT_AXIS = -0.7;
+const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
@@ -67,14 +76,18 @@ export function buildFace(F, D) {
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
       const k = j * NR + i, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam);
-      const H = M.Hof(R), zh = z / H;
+      const H = M.Hof(R);
+      // Only signed distances to layer edges are stored. Keep z/H linear through
+      // the disk, then compress the polar tail where H tends to zero. A continuous
+      // first derivative preserves the edge widths and avoids infinities in RGBA16F.
+      const u = z / H, zh = u <= 32 ? u : 32 + Math.log1p(u - 32);
       // the wind with its grains and its share; the envelope's gas, Ulrich's at the infall rate, where it holds the place
       const rr = Math.hypot(R, z), env = D.exclOn ? Math.exp(D.envLnRho0 + M.envLnRhoJS(Math.max(rr, 0.5), z / Math.max(rr, 1e-9))) * ENV1 : 0;
       data[4 * k] = Math.log10(Math.max(F.temp[k], 1) / 160);
       data[4 * k + 1] = Math.max(R > 1e-4 ? D.lnTauLocJS(R, z) / Math.LN10 : -12, -12);
       data[4 * k + 2] = Math.log10(Math.max(env, 1e-40));
       data[4 * k + 3] = Math.log10(Math.max(F.rho[k] / RHO1, 1e-40));
-      flux[4 * k] = F.foot[k];
+      flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
       flux[4 * k + 2] = F.r0[k];
       lay[4 * k] = zh - M.zBase(R) / H;
@@ -83,7 +96,7 @@ export function buildFace(F, D) {
       lay[4 * k + 3] = D.exclOn ? Math.min(Math.max(F.ex[k], -30), 30) : 3e4;   // (without the exclusion the wind's everywhere)
       if (low) {
         const o = 4 * (N + k), za = M.zAccLowJS(R, fA);
-        flux[o] = low.foot[k];
+        flux[o] = low.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
         flux[o + 1] = Math.log10(Math.max(low.wind0[k] / RHO1, 1e-40));
         flux[o + 2] = low.r0[k];
         flux[o + 3] = zh - za;
@@ -112,7 +125,7 @@ export function buildFace(F, D) {
   // path then straight across) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
   // rIceS, where even the lit surface is colder. The display pass draws the straight parts as segments and the surface as the
   // contour of its height, so that no steep ramp between the table's points stands in for a straight part (its ends overshot)
-  const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = Math.sqrt(M.THERMO.KDS5 * lum / Math.pow(TICE, 5));
+  const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = surfaceIceRadius(lum);
   const zIce = (R) => {
     const top = D.zOfTau(R, -4.6), H = M.Hof(R), f = (zz) => M.tempJS(R, zz / H, D.lnTauJS(R, zz), lum) - TICE;
     if (isNaN(top) || f(0) >= 0 || f(top) < 0) return NaN;
@@ -140,7 +153,9 @@ export function buildFace(F, D) {
   }
   return { data, lay, flux, mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
 }
-export const PEB_N = 512, PEB_L = [Math.log(0.05), Math.log(40 / 0.05)];
+// The snow surface can reach 70.2 au at 20 solar luminosities. Preserve at least
+// the previous log resolution of the pebble channel (512 nodes up to 40 au).
+export const PEB_N = 1024, PEB_L = [Math.log(0.05), Math.log(100 / 0.05)];
 
 // The face's opacity at a point C on it, as the display pass draws it (face in shaders.js, without the smoothing of its edges and the
 // magnetosphere's regions close up): what hides the field lines behind it (engine.js). q: 1 the temperature, 2 the density, 3 the

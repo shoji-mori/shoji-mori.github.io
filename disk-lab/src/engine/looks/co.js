@@ -64,6 +64,7 @@ export const CO_LOOK = {
   mode: 4,
   tb: 220,          // CO_TB: the channel map's colours reach the top at 220 K (times the automatic range)
   m0: 730,          // CO_M0_JS: moment 0's, K km/s
+  vmax: 24,         // the farthest channel, km/s either way (the page's slider spans half of it until a faster one is looked at)
   mask: 0.02,       // CO_MASK: moment 1 left out where moment 0 is under this share of its base
   rmax: 50,         // the sphere marched: the ellipsoid of the line's gas lies inside it
   draws: ['gas', 'wind', 'env']   // the show panel's switches that act in this look: the line's components
@@ -98,7 +99,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
     tab.gl[q] = gapLnAll(R); tab.cut[q] = M.cutOut(R);
     tab.pg[q] = 1 + 0.5 * h * h * (-1 - M.cutSlope(R) + gapSlope(R) - 1.75);
     tab.acc[q] = M.accAmpJS(R); tab.zu[q] = M.zAccHJS(R); tab.zl[q] = M.zAccLowJS(R, fA);
-    tab.sheet[q] = MF.on ? MFLUX.K * MF.mdot * Math.exp(M.mfHerm(MF.tabV, MFLUX.NV, R)) / (39.478418 * Math.max(ks, 1e-3) * h * Math.sqrt(R)) / (2.5066 * ACC.W * H) : 0;
+    tab.sheet[q] = MF.on ? MFLUX.K * M.mdotAccJS(R) / (39.478418 * Math.max(ks, 1e-3) * h * Math.sqrt(R)) / (2.5066 * ACC.W * H) : 0;
     tab.edge[q] = ss(0.95 * RT, 1.08 * RT, R);
     tab.m[q] = M.mriAmpJS(R); tab.zk[q] = M.zKinkHJS(R); tab.zb[q] = M.zBase(R) / H; tab.ot[q] = ss(NONIDEAL.R_OT[0], NONIDEAL.R_OT[1], R);
   }
@@ -190,7 +191,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
       skin: { data: sheet, norm: [0, 0, 0, 0], w: NR, h: 1 },
       flow: { data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 } },   // (none: the renderer binds a table to every slot)
     uniforms: { mode: 4, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: [1, 1, 1], occK: 0,
-      star: 0, gain: 1, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax },
+      star: 0, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax },
     comp,
     ...(S === 2 ? { sides: 2 } : {}),
     ms: Math.round(performance.now() - t0)

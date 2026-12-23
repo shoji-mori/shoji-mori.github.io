@@ -17,8 +17,13 @@
 // outside the disk's shadow cone, dimmed by its whole column toward the star (ENV_KSTAR; the model look dims it by the column of
 // its own share of the place), falling as 1 / (1 + r^2 / 3164), in ENV_COL; both absorbing at the visible opacity (OPT_W: the same
 // per mass as the disk's). In the mid-infrared neither is drawn (the old windOn and envOn). The rest as the old: the star's glow
-// (LOOK_STAR 1 and 0.4), the jet (JET.LOOK 0.3, in its red; none), the gain from afar (LOOK_GAIN 4 and 32) with no automatic
-// exposure, the stars behind, no finish (the old observed looks' plain stretch).
+// (LOOK_STAR 1 and 0.4), the jet (JET.LOOK 0.3, in its red; none), the stars behind.
+//
+// The exposure is each look's own by the eye's distance (expo; engine.js gain). The old engine's fixed gain, reached between 8 and 60 au
+// from the star and let go again from 120 au (LOOK_GAIN 4 and 32), left the disk 10 to 100 times too bright from 0.2 to 3 au, all of it
+// white, and nearly black from afar. The table is set from the exposures at which the picture is well filled at its distance with its
+// bright parts not yet white, measured at elevations of 14 to 45 degrees with the default star; around the whole disk (54 to 100 au) it
+// is the old gain. With it goes 0.6 of the finish, where the old engine kept a plain stretch: the waves and the gaps read better.
 //
 // The tables (the march's, shaders.js). Visible light, body a: the extinction (the gas, the wind, the pebbles); skin r, g: the
 // single and the diffuse scattered light (the phase function and SCAT_COL the march's), a: the same extinction (what dims the star,
@@ -59,7 +64,10 @@ export const OPTICAL_LOOK = {
   windCol: [0.30, 0.56, 1.0],
   env: 70, envK: 3.99, envCol: [0.55, 0.66, 0.95],   // G_ENV, ENV_KSTAR (envK / r_c, r_c the disk's radius: model/disk.js), ENV_COL
   jetCol: [1.0, 0.22, 0.28],
-  star: 1, gain: 4, jet: 0.3,
+  star: 1, jet: 0.3,
+  expo: [[0.1, 0.06], [0.2, 0.037], [0.35, 0.034], [0.7, 0.04], [1.4, 0.105], [2.8, 0.31], [6, 0.9], [10, 1.05], [16, 1.2], [30, 1.8], [54, 3.8],
+    [100, 4.5], [160, 7], [340, 18], [700, 35], [1200, 60]],
+  finish: 0.6,
   draws: ['skin', 'wind', 'jet', 'env', 'stars']   // what of the show panel it draws (the gas's own light and the field lines not)
 };
 export const MIR_LOOK = {
@@ -67,15 +75,19 @@ export const MIR_LOOK = {
   kGas: K_OCC / MIR_V / SIG1,   // MIR_K K_G
   kPeb: K_D / SIG1,
   skin: G_SKIN * 2.5,           // G_SKIN G_MIR
-  star: 0.4, gain: 32, jet: 0,
+  star: 0.4, jet: 0,
+  expo: [[0.1, 0.01], [0.2, 0.0075], [0.35, 0.005], [0.7, 0.0047], [1.2, 0.0098], [1.8, 0.021], [2.8, 0.04], [5, 0.1], [9, 0.36], [16, 1], [30, 3.8],
+    [54, 28], [160, 32], [340, 46], [700, 70], [1200, 100]],
+  finish: 0.6,
   draws: ['skin', 'stars']
 };
 
 // the superheated grains' temperature in full starlight (the old tSurf), and the mid-infrared's light at it: B_nu at 10 microns
-// relative to 300 K, softly capped (mirPlanck), in a colour from deep red to pale yellow between 150 and 700 K (mirColor)
+// relative to 300 K, softly capped (mirPlanck), in a colour from deep red to gold between 150 and 700 K (mirColor; the old engine's
+// hottest was a pale yellow, which at the middle tones of this exposure goes khaki)
 const tSurf = (R) => M.subCapJS(Math.pow(M.THERMO.KDS5 * state.lum / (R * R), 0.2));
 const mirPlanck = (T) => { const b = (Math.exp(1439 / 300) - 1) / (Math.exp(1439 / Math.max(T, 20)) - 1); return b / (1 + b / 6); };
-const mirColor = (T) => { const u = ss(150, 700, T); return [0.85 + 0.15 * u, 0.16 + 0.70 * u, 0.06 + 0.49 * u]; };
+const mirColor = (T) => { const u = ss(150, 700, T); return [0.85 + 0.15 * u, 0.16 + 0.48 * u, 0.06 + 0.20 * u]; };
 // the cylinder for the disk's radius: the lit tail it was fitted to is the taper's, whose shape goes with R_c = R_OUT (model/disk.js),
 // so in proportion to R_OUT over the old engine's 30 au, within the old page's own range for it (its ?obscyl=, OBS_CT_DEF: from 30
 // by 20 au to the wind's cylinder); at 30 au the old's
@@ -136,9 +148,9 @@ export function bakeContinuumLook(F, look, comp = null, apart = false) {
   if (low) nodes(F.low, ...low, N);
   const uniforms = vis
     ? { mode: 1, lit: look.lit, g: look.g, envCol: look.envCol, windCol: look.windCol, jetCol: look.jetCol, ext: EXT, occK: 0,
-      star: look.star, gain: look.gain, jet: look.jet, haze: 0, finish: 0 }
+      star: look.star, expo: look.expo, jet: look.jet, haze: 0, finish: look.finish }
     : { mode: 2, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: EXT, occK: 0,
-      star: look.star, gain: look.gain, jet: look.jet, haze: 0, finish: 0 };
+      star: look.star, expo: look.expo, jet: look.jet, haze: 0, finish: look.finish };
   return {
     tables: { body: makeTable(grid, body, low && low[0]), skin: skin ? makeTable(grid, skin, low && low[1]) : empty(), flow: vis ? makeTable(grid, flow, low && low[2]) : empty() },
     uniforms,
