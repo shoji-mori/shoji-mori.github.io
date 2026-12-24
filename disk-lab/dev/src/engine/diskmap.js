@@ -1,0 +1,163 @@
+// The disk map: the old engine's own shader (DISKMAP_FS, taken out of disk3d.js word for word with the model, see
+// tools/extract-model.mjs), drawn on (ln R, phi) for the moment and the view: the turbulent factors of the gas's density, of the
+// irradiated skin's brightness (the corrugated surface's slopes toward the star and the shadows its crests cast, the planets'
+// wakes) and of the pebbles' surface density, and the starlight on each gap (the fourth channel, the old gapLight). The march
+// reads it once a step (diskMap in shaders.js), as the old march did.
+//
+// Compiled with TURB3D_OFF: the map of before the old round 18m, one pattern for the whole height of the disk. In the outer disk,
+// which is what is seen from the side, such a pattern stands up in pillars, so there it changes with height (as the old round 18m made
+// it for the density alone, in planes of their own): in cells a scale height high, each plane between them the map a golden angle
+// further round (diskMapAt in shaders.js). Around the disk every plane has the same mean and the same spread as the map. The second
+// layer holds, for the march to read two planes at once, the gas's and the skin's factors here and a golden angle on.
+
+import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError } from './gl.js';
+import { M, planets, wakeFor, R_OUT_SPEC } from '../model/disk.js';
+
+const { MODEL, PLANET, PLANETS, G } = M;
+const MAXP = PLANETS.MAX, GT_N = 2048;
+export const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // the angle from a plane's pattern to the next one's
+
+// the old engine's header defines that touch this shader (L6341-6348): the crest of the irradiated surface (the tail's), the
+// continuum looks' cylinder (its default, L6313-6317: the shared constants require it) and the flat map. The disk's radius, a constant
+// of the old engine's 30 au there and a value of the model here (model/disk.js), comes as a uniform with what follows from it: uEdge,
+// its R_OUT, the taper's R_c (SIG_RC, as the old page's ?rc= set it) and the end of the shadows below; uCrest, the crest (crestJS). (Put
+// into the text as constants they had the program made again at every change of the radius: a quarter of a second.)
+// And with a disk smaller than 30 au, the skin's turbulent shadows (exp(-dtau)) out to twice R_c alone, fading to the neutral 1 over
+// the last 2 % of the map's span in ln R, as the march fades the map's edge (diskMap in shaders.js): what the map has at 30 au,
+// whose edge is at 60 au. The shadows' law takes the starlit surface's angle from ln tau* at the midplane, a(R) (theta^2 = 2 h^2 a),
+// a law for a > 0; past about 1.5 R_c, where a < 0 (the midplane itself thin to the starlight: no surface for it), its depth along
+// the ray, tau*(t R) / tau*(R) = t^-1.25 e^(-a (t^-1/2 - 1)), grows as e^(|a| ...), and the shadow's factor with it: up to 199 at
+// 60 au with R_c 30 au, past the half float's 65504 beyond some 3 R_c (at 10 au the map reaches 6 R_c, a down to -213), infinite in
+// the map and not a number in the march, the whole picture black. (With R_c from 30 au up, 2 R_c is at the map's edge or past it:
+// nothing changes.)
+const swapOnce = (src, a, b) => {
+  const i = src.indexOf(a);
+  if (i < 0 || src.indexOf(a, i + 1) >= 0) throw new GLError('disk map: the shader text to change is not there once: ' + a);
+  return src.slice(0, i) + b + src.slice(i + a.length);
+};
+function source() {
+  const defs = ['TURB3D_OFF', 'OBS_CT vec2(' + (MODEL.TAIL ? M.OBS_CT_DEF.TAIL : M.OBS_CT_DEF.CUT).map(G).join(', ') + ')', 'SIG_RC uEdge.y', 'CREST uCrest'];
+  let src = swapOnce(M.DISKMAP_FS, 'const float R_OUT = ' + G(R_OUT_SPEC.def) + ',', 'uniform vec3 uEdge;\nuniform vec4 uCrest;\n#define R_OUT uEdge.x\nconst float');
+  src = swapOnce(src, 'const vec4 CREST_V = CREST;', '#define CREST_V uCrest');
+  src = swapOnce(src, 'float dtau = 0.0, rPrev = 1.0;\n  for (int k = 1; k <= 5; k++) {',
+    'float dtau = 0.0, rPrev = 1.0, shade = 1.0 - smoothstep(uEdge.z - 0.02 * LNR_SPAN, uEdge.z, lnR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
+  src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
+  // (the second layer: in place of the accretion layers' streaks, which the old march drew only with ?acclayer=1 and this one does not)
+  src = swapOnce(src, 'void main(){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;\n  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;',
+    'uniform float uZFrom;\nvoid mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
+  src = swapOnce(src, 'fragAcc = accAmp(R) > 0.0 ? vec4(accTurb(lnR, phi, Om, fp, uAccK.x * hR, uSeed + 61.0, uAccC.x), accTurb(lnR, phi, Om, fp, uAccK.y * hR, uSeed + 83.0, uAccC.y), 0.0, 0.0) : vec4(1.0);', '');
+  src += `
+void main(){
+  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;
+  vec2 on = vec2(1.0);
+  if (LNR_MIN + (gl_FragCoord.x + 2.0) / uMapRes.x * LNR_SPAN > log(uZFrom)) { mapAt(phi + ${G(+GOLDEN.toFixed(6))}); on = fragColor.rg; }
+  mapAt(phi);
+  fragAcc = vec4(fragColor.rg, on);
+}`;
+  return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
+}
+
+// The turbulence's phase clock (the old engine's uploadPhaseClock, L6461-6488): per band of lifetimes 4^(i-5), the count of
+// lifetimes elapsed and the fraction of the current one, so that float32 keeps the phase exact however long the clock has run.
+const phasePeriods = Float32Array.from({ length: 16 }, (_, i) => 4 ** (i - 5));
+function phaseClock(time, gen, res) {
+  for (let i = 0; i < 16; i++) {
+    const band = i - 5, q = Math.floor(time / phasePeriods[i]);
+    const r = time / phasePeriods[i] - q + Math.fround(Math.fround(0.37) * band), carry = Math.floor(r);
+    const g = q + carry, m = 2 ** 30;
+    gen[i] = ((g % m) + m) % m; res[i] = r - carry;
+  }
+}
+
+export class DiskMap {
+  constructor(gl) {
+    this.gl = gl;
+    this.p = program(gl, FULLSCREEN_VS, source(), 'diskmap');
+    this.t = null;
+    this.gen = new Int32Array(16); this.res = new Float32Array(16);
+    this.gapTD = new Float32Array(2 * GT_N);
+    this.gapT = texture(gl, { w: GT_N, h: 1, internal: gl.RG32F, format: gl.RG, type: gl.FLOAT, data: this.gapTD, filter: gl.NEAREST });
+    this.lightD = new Float32Array(128 * MAXP).fill(1);
+    this.lightT = texture(gl, { w: 128, h: MAXP, internal: gl.R32F, format: gl.RED, type: gl.FLOAT, data: this.lightD, filter: gl.NEAREST });
+    this.rows = null;
+    this.gapR = [1e9, 0];
+    this.mp = M.mpValues(); this.mpGen = M.parGen;
+  }
+
+  // the map's size: as the old engine's (diskTarget, L6867-6874), from the canvas at a nominal render scale of one half, so that a
+  // change of the render scale does not make it again
+  size(canvasW) {
+    const gl = this.gl, nx = Math.min(2048, Math.max(512, 2 ** Math.ceil(Math.log2(canvasW * 0.5 * 1.6))));
+    if (this.t && this.t.w === nx) return;
+    freeTarget(gl, this.t);
+    // (two: the map, and the pattern's change with height)
+    const spec = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, wrapS: gl.CLAMP_TO_EDGE, wrapT: gl.REPEAT };
+    this.t = target(gl, nx, 256, [spec, spec]);
+  }
+
+  get tex() { return this.t ? this.t.tex[0].tex : null; }
+  get texZ() { return this.t ? this.t.tex[1].tex : null; }
+
+  // Draw the map for the eye at cam.pos, a render pixel subtending pixA radians, at the model's clock time (the old frame's disk
+  // map pass, L9966-9976, and planetUniforms, L7956-8000: the planets acting now first, their gap's depth, phase and wake)
+  draw(cam, { pixA, time = 0, seed = 2.0, vao, wakeX = 0 }) {
+    const gl = this.gl, u = this.p.u, crest = M.crestJS();
+    // (round 8: the wake's amplitude as the planet's mass in thermal masses, q / h_p^3, up to 1; in the model look weaker from afar)
+    const thermal = (p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.q / (hp * hp * hp); };
+    const wakes = planets.map((p) => p.amp * wakeFor(cam.pos, p.a) * Math.min(1, thermal(p)));
+    const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);
+    const pl = new Float32Array(4 * MAXP);
+    for (let i = 0; i < MAXP; i++) {
+      const p = act[i];
+      // (the planet's azimuth now, planetPhiOf, L7608: phi0 + Omega(a) t)
+      pl.set(p ? [p.a, p.d, (p.phi0 + 0.5236 * Math.pow(p.a, -1.5) * time) % (2 * Math.PI), wakes[planets.indexOf(p)]] : [PLANET.A, 0, 0, 0], 4 * i);
+    }
+    // (the model's parameters: R_TI, the eddies' span and the alphas, the old mpUpload's uMP)
+    if (this.mpGen !== M.parGen) { this.mp = M.mpValues(); this.mpGen = M.parGen; }
+    // the gap-light rows and the gaps' table, again when a gap changes (or the parameters: the gaps' shape follows their viscosity)
+    const key = act.map((p) => p.a + '/' + p.q + '/' + p.d).join(',') + ':' + M.parGen;
+    if (key !== this.rows) {
+      this.rows = key;
+      this.lightD.fill(1);
+      act.slice(0, MAXP).forEach((p, i) => this.lightD.set(p.light, 128 * i));
+      M.fillGapTable(act, this.gapTD);
+      gl.bindTexture(gl.TEXTURE_2D, this.lightT.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 128, MAXP, gl.RED, gl.FLOAT, this.lightD);
+      gl.bindTexture(gl.TEXTURE_2D, this.gapT.tex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GT_N, 1, gl.RG, gl.FLOAT, this.gapTD);
+    }
+    const on = act.filter((p) => p.d > 0);
+    const gapR = on.length ? [Math.min(...on.map((p) => p.a - 1.02 * M.gapK(p.a, p.q).dR2)), Math.max(...on.map((p) => p.a + 1.02 * M.gapK(p.a, p.q).dR2))] : [1e9, 0];
+    this.gapR = gapR;   // (the march reads the gaps' table too: the gas disk inside the dust's edge)
+    // from this radius out the pattern changes with height: the disk's outer third and beyond, but outside the wakes of the planets, which
+    // are waves of its whole height (they end at 2.5 times the orbit, wake1; a small planet's, too weak to see, does not count)
+    this.zFrom = Math.max(0.7 * Math.min(MODEL.R_OUT, R_OUT_SPEC.def), ...planets.map((p) => 2.5 * p.a * p.amp * Math.min(1, 2 * thermal(p))));
+    phaseClock(time, this.gen, this.res);
+    gl.bindVertexArray(vao);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.t.fbo);
+    gl.viewport(0, 0, this.t.w, this.t.h);
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.p.prog);
+    gl.uniform2f(u.uMapRes, this.t.w, this.t.h);
+    gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uSeed, seed);
+    gl.uniform3fv(u.uCam, cam.pos);
+    gl.uniform1f(u.uPixA, pixA);
+    gl.uniform1i(u.uNP, Math.min(act.length, MAXP));
+    gl.uniform4fv(u.uPl, pl);
+    gl.uniform2fv(u.uGapR, gapR);
+    gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
+    gl.uniform1f(u.uZFrom, this.zFrom);
+    // (the shadows to the map's edge and past it with a disk of 30 au or more)
+    gl.uniform3f(u.uEdge, MODEL.R_OUT, MODEL.RC, MODEL.RC < R_OUT_SPEC.def ? Math.log(2 * MODEL.RC) : 1e3);
+    gl.uniform4f(u.uCrest, crest.R, crest.a, crest.h, crest.th);
+    if (u.uMP) gl.uniform4fv(u.uMP, this.mp);
+    gl.uniform1iv(u.uFpGeneration, this.gen);
+    gl.uniform1fv(u.uFpResidual, this.res);
+    gl.uniform1fv(u.uFpPeriod, phasePeriods);
+    bindTex(gl, 6, this.lightT.tex, u.uPlLight);
+    bindTex(gl, 7, this.gapT.tex, u.uGapT);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+}

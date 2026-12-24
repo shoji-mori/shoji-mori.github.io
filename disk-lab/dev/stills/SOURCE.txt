@@ -1,0 +1,48 @@
+Disk Lab stills: the nine places as the page shows them at first, with their names and keys, in Japanese and English, wide (2400 x 1200)
+and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-24: snow, heat and deadzone by v2.5
+(commit f759b7a), the others by v2.4 (commit 4ca7f33; v2.5 draws them alike). src/stills.js shows them.
+
+To make them again (from the repository's root, in a browser with WebGL 2 on a screen with 2 device pixels a CSS pixel):
+  python3 ver2/tools/disk-lab-v2/serve.py --root . --port 8686 --save-dir DIR
+  a fresh page for each place and shape, which saves both languages:
+  http://127.0.0.1:8686/disk-lab/dev/frame.html?tag=T&w=1200&h=600&hash=lang=ja%26place=PLACE&steps=intro:off;eval:app.setQuality('max');still;save:PLACE-ja-wide,1.2;lang:en;save:PLACE-en-wide,1.2
+  (tall: w=600&h=750, save:PLACE-ja-tall,1.5 and save:PLACE-en-tall,1.5)
+  cwebp -q 86 -m 6 -sharp_yuv NAME.png -o disk-lab/stills/NAME.webp
+Then write the sums below anew (shasum -a 256 ./*.webp); to check them: grep webp SOURCE.txt | grep '^[0-9a-f]\{64\}' | shasum -a 256 -c
+
+0800a1a35c393de0bad6bcc9e1cceea470aa052f6d7566e006fcf8fbb1f81db4  ./afar-en-tall.webp
+0174880ca4ebc720463dbb8eff3960fad5af495edcfc765bed73dc3636ef3904  ./afar-en-wide.webp
+d73bebe7cd99972bdef08568eaeb5f76e031ec35760f3066000a3f1358084520  ./afar-ja-tall.webp
+ace9109515ef6f154d77d5d4e135ee74344ca6b2273738da98f3b3aa2686b0ac  ./afar-ja-wide.webp
+73ea4dd29305c5e8eb178b3e46141ce279ef8857c3c98800ec1e21834142431d  ./deadzone-en-tall.webp
+77f205e02181f74921f2ad2debc357dd8973597065a9925f6c7dc6d4e3aec256  ./deadzone-en-wide.webp
+377f443eb922fc08711c7160a5054492ec13c000c32f4808fd4e79f9b6859302  ./deadzone-ja-tall.webp
+a50f59db403ffac6b733aec7167bede38226a08ab3c9472fcb4a2b9ea2e52f9f  ./deadzone-ja-wide.webp
+88f2f5473f87def809b71deaa148ab9b86f6683a90f64d5926845f056f2687ce  ./heat-en-tall.webp
+32e6bee56780f59120c44591f44024c179fd10488e69de92d082361538385172  ./heat-en-wide.webp
+dded518ced5eb32b18d1341d825fb8a123187efcd53ce3faa617c0441de6591c  ./heat-ja-tall.webp
+52e9f5afd107322302bb19a7ec155847e2d7cea53d3fe300cb21c42ea0a9efd7  ./heat-ja-wide.webp
+95c0916ead849fb3ef65363f6d81a96fbeb7bdadb4ad2c47fd1fcde07de58e7b  ./mm-en-tall.webp
+989ee27d5d24d5a858156227d3592ccf7aa7711d478989d3cd0f0521663fc3ba  ./mm-en-wide.webp
+16271cb35f4742a19c5727d59a0c6e4e28c6e2843350914d68eac154a21441f5  ./mm-ja-tall.webp
+b8fb8412fdd0c180205106de49ac945bb475862adfb3c3362c15146766142cdf  ./mm-ja-wide.webp
+823e36410ce44d7df6737aace1491c4f52a80918309407521973f2aa09f2e602  ./planet-en-tall.webp
+ea6a728e39576a1905daf4aeef101867f34bd0256310bc07832deb2055fbd06a  ./planet-en-wide.webp
+81195382379d5024fbfb15964c52e34be1c7ee8d4b20c2238958777781114116  ./planet-ja-tall.webp
+77f9ce59356fb22fee7ff32f83f98a53ebf0f11209cfef9df8382bc5157cb18a  ./planet-ja-wide.webp
+cf624cefd380892c2044c79fa8d576f7f4cc885a2fc64899798b64d39f8a7507  ./snow-en-tall.webp
+80b56d618d721e9a7b70b9cbcae1903329af3fd8b7efab41bb8c50a8ef0f5b23  ./snow-en-wide.webp
+e5d664471dd6e100647e6ea4e86ef18d29f4f6bdeffc76474519e7ad5704b642  ./snow-ja-tall.webp
+23ee5101df7ba10c7e053f3400a7446c9f5fdf906676af79fa5a972af0408cdc  ./snow-ja-wide.webp
+3a3291e25f93466553743ed0a4689fbd679566fd907a0ed1437b54d010f2333b  ./star-en-tall.webp
+1bfa652dc74b715d48fe296842e6f5141af410983e47dc58063939db1acbe1f5  ./star-en-wide.webp
+0f6e9c2b5a5c8f84bd26353ac79ece6b39ae1e8eea858da7bd2919d5fa56cf6e  ./star-ja-tall.webp
+0b61cc8dc3c1de4aa28541a03cc0d30baea495328609da5aa1aa3001598f6b47  ./star-ja-wide.webp
+460a35f7c2acbc06bf96e5daaa37a1ad020f95c8e8203a8a2b9746fa2b0e3254  ./whole-en-tall.webp
+4120221192863ee2b10219ca11a696fddb772a2db48b427d2659c57b56dc83ce  ./whole-en-wide.webp
+2c325840af38f35d194647763294d0d32e7c4038c3dda44bc37b44e58e89d296  ./whole-ja-tall.webp
+e9eb9a19c88cc6efa28ed3a37ba1463366fd4da58ae954a13a16ea0dd13d6b89  ./whole-ja-wide.webp
+2099db78278e93e0184e07dbd614c056a6f27801597a174e1d67d62709b5702d  ./wind-en-tall.webp
+d16c484fc3a1c9ee940e2bd8d1c7c1e69d299e43b795e9a1f056daf9d39c4ad1  ./wind-en-wide.webp
+de2a7d62b406b722eedf0a70b2debdaff9b88d3c95ad363c596fd56383efa495  ./wind-ja-tall.webp
+2ea04c3eb61b051237c3b8261750e188678597d19b96c92f9e8b48f3b21342cf  ./wind-ja-wide.webp
