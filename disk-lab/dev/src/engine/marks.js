@@ -7,8 +7,10 @@
 //                 the scattered ones turn into the disk, as far down as the X-rays lead.
 //   26Al          small sparks where they lead or nearly: decays in the gas itself. Few, faint and near the map's own amber: the weakest
 //                 of the sources (the owner, 2026-12-24, of the first ones, large and white: "they stand out too much, perhaps").
-//   heat          grains that shake where the gas is hot enough (ionize.js heatT): atoms in thermal motion, the alkali metals among
-//                 them. Now and then one loses its electron, which flies off, and is a ring, the ion, until it has one again.
+//   heat          the hot gas itself, seething where it is hot enough (ionize.js heatT): dark and light patches that well up and go,
+//                 and flashes, an atom of an alkali metal hit hard enough: its electron flies off, the ion is left. (The owner, of
+//                 grains that shook in place and turned into rings: "perhaps not this animation". Of eight ways tried, short waves
+//                 that rise looked like the arrows, a swarm in flight like the rain; glowing patches were hot at once.)
 // On a cut painted by the sources they lie in its face; without a cut, in the ionization's look, over the disk's surface all around.
 // The places and the ends are the model's; the numbers, the sizes and the speeds are not: they are set in pixels, to be read (a mark
 // for each some 25 to 100 pixels at any scale). Cosmic rays come from every side: the rain is upright because that way in is the shortest.
@@ -21,15 +23,20 @@ import { columns, cosmicRays, ionization, fuvDepth, leading, PER_TAU, ION } from
 const { MODEL, Hof, zBase } = M;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 // lighter than the map's own colours (ionize.js ION_COLORS), to stand out on them
-export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#f8d08e', heat: '#ffdccf' };
+export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#f8d08e' };
 export const X_STOP = 1.7;    // (g cm^-2 along the ray: the scattered X-rays' column in Bai 2017's fit)
 const RAIN = { gap: 24, pitch: 62, len: 18, v: 95, tilt: 0.22 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
-const HEAT = { gap: 26, a: 0.8, beat: 2.8, shake: 2.4, fly: 21 };   // (the hot region is small: closer together than the others)
-const WAVE = { fuv: { len: 33, lam: 11, a: 3.6 }, x: { len: 27, lam: 5.4, a: 2.8 } };
-// (a wave's form: how far behind the arrow's tip, how far to its side)
+// (the heat's patches: one for each cell x cell pixels, as many as `max`, larger if that is too few, so that they grow as one comes
+// near; r, their half-height over the cell's side, flat, how much longer they are; the flashes the same, `fly` pixels the electron's way)
+const HEAT = { cell: 10, max: 420, r: 1.1, flat: 1.75, life: 1.9, dark: 0.55, light: 0.6 }, FLASH = { cell: 38, max: 90, r: 9, fly: 34, beat: 1.5, electron: '#d9f1ff', ion: '#ffd08a' };
+const PATCH = { dark: ['120,28,18', 1, 0.5, 0.5], light: ['255,176,84', 1, 0.45, 0.5], flash: ['255,232,180', 1, 0.3, 0.62] };
+const WAVE = { fuv: { len: 27.5, lam: 11, a: 3.8 }, x: { len: 21.6, lam: 5.4, a: 3 } };
+// (a wave's form: how far behind the arrow's tip, how far to its side. Its last stretch, under the head, is a straight shaft: a wave up to
+// the tip would make the head look bent; the owner, 2026-12-24)
+const SHAFT = 13;
 const FORM = Object.fromEntries(Object.entries(WAVE).map(([c, { len, lam, a }]) => [c, Array.from({ length: Math.round(len / 1.2) + 1 }, (_, i, n = Math.round(len / 1.2)) => {
   const s = len * i / n;
-  return [len + 3 - s, a * Math.sin(2 * Math.PI * s / lam) * Math.min(1, s / 3, (len - s) / 3)];
+  return [len + SHAFT - s, a * Math.sin(2 * Math.PI * s / lam) * ss(0, lam / 2, s) * ss(0, lam / 2, len - s)];
 })]));
 const FREE = [[24, 'x'], [38, 'fuv'], [56, 'x'], [74, 'fuv']];   // (light that leaves over the disk, through the wind: its angle from the midplane, degrees)
 const NB = 8;                 // (levels of opacity a colour is drawn in)
@@ -62,8 +69,10 @@ export function stops(R, tauAt) {
 export function heatTop(R, tauAt) {
   const H = Hof(R), hot = (z) => { const t = tauAt([R, 0, z]); return leading(ionization(R, z, t, 0), tempAt(R, z / H, Math.log(Math.max(t, 1e-30)))) === 'heat'; };
   if (!hot(0)) return 0;
-  let z = 0;
-  while (z < 5 * H && hot(z + 0.1 * H)) z += 0.1 * H;
+  let z = 0, hi;
+  while (z < 5 * H && hot(z + 0.2 * H)) z += 0.2 * H;
+  hi = z + 0.2 * H;
+  for (let i = 0; i < 5; i++) { const m = (z + hi) / 2; if (hot(m)) z = m; else hi = m; }
   return z;
 }
 
@@ -84,7 +93,7 @@ function radii(lo, hi, gap, pxPer, at) {
 }
 
 export class IonMarks {
-  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.sparks = []; this.grains = []; this.ink = {}; this.sight = new Map(); this.turn = 0; }
+  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.sparks = []; this.hot = []; this.ink = {}; this.dabs = {}; this.sight = new Map(); this.turn = 0; }
 
   // the strokes of a colour at an opacity, gathered by its levels
   pen(c, a) { const b = Math.min(NB - 1, Math.floor(a * NB)), s = this.ink[c] || (this.ink[c] = []); return s[b] || (s[b] = new Path2D()); }
@@ -105,8 +114,8 @@ export class IonMarks {
       }
     }
     for (const spark of this.sparks) spark(this.t);
-    for (const grain of this.grains) this.shake(grain, this.t);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const h of this.hot) this.seethe(g, h, this.t, W, H);   // (under the other marks)
     g.lineCap = 'round'; g.lineJoin = 'round';
     // (a dark edge under each, for the light parts of the picture)
     for (const [dark, width] of [[true, 3.2], [false, 1.4]]) for (const c of Object.keys(this.ink)) {
@@ -116,26 +125,52 @@ export class IonMarks {
     g.globalAlpha = 1;
   }
 
-  // a grain of the hot gas: q its place on the screen (x, y), how much of it is seen (s), its own numbers (p, f, id); its electron
-  // goes along the disk (out: that way on the screen), as far off it (free) as the hot layer is thick there, to stay in it
-  shake(q, t) {
-    const beat = t / HEAT.beat + q.p, turn = Math.floor(beat), e = beat - turn, f = q.f, A = HEAT.shake / 2;
-    const x = q.x + A * (Math.sin(9 * f * t + 7 * q.p) + Math.sin(17 * f * t + 23 * q.p)), y = q.y + A * (Math.sin(11 * f * t + 13 * q.p) + Math.sin(15 * f * t + 31 * q.p));
-    // (whole, a dot; without its electron, a ring)
-    const ring = 1.1 + 1.7 * ss(0.5, 0.54, e) * (1 - ss(0.88, 0.97, e)), a = HEAT.a * q.s, u = (e - 0.5) / 0.42;
-    if (a < 0.06) return;
-    const p = this.pen('heat', a);
-    p.moveTo(x + ring, y); p.arc(x, y, ring, 0, 2 * Math.PI);
-    if (!(u > 0 && u < 1)) return;
-    const v = Math.min(1, 1.2 * a) * (1 - ss(0.6, 1, u));
-    if (v < 0.06) return;
-    const way = q.out + (rnd(q.id, turn, 72) < 0.5 ? Math.PI : 0) + q.free * (2 * rnd(q.id, turn, 71) - 1), c = Math.cos(way), s = Math.sin(way), l = 3 + HEAT.fly * u * (2 - u), g = l - 1 - 8 * (1 - u), k = this.pen('heat', v);
-    k.moveTo(x + c * Math.max(g, 3), y + s * Math.max(g, 3)); k.lineTo(x + c * l, y + s * l);
+  // a soft round patch, drawn once: PATCH's colour and how it falls off
+  dab(k) {
+    if (this.dabs[k]) return this.dabs[k];
+    const c = document.createElement('canvas'), n = c.width = c.height = 64, g = c.getContext('2d'), f = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2), [rgb, a, at, b] = PATCH[k];
+    f.addColorStop(0, `rgba(${rgb},${a})`); f.addColorStop(at, `rgba(${rgb},${b})`); f.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = f; g.fillRect(0, 0, n, n);
+    return this.dabs[k] = c;
   }
 
-  // the ways of the marks and the places of the sparks and the grains on a screen of W x H CSS pixels
+  // the hot gas of a face at the time t: h, its outline on the screen (hotOf)
+  seethe(g, h, t, W, H) {
+    const num = (i, a, b) => rnd(i + 1024 * h.id, a, b);   // (each face its own: the two would flash as in a mirror)
+    const amp = this.amp * h.s, off = (x, y, r) => x < -r || x > W + r || y < -r || y > H + r;
+    // (as many as its area asks for, the last of them faint: none comes or goes at once as the picture is zoomed)
+    const count = (o) => { const n = Math.min(o.max, h.area / o.cell ** 2); return [Math.ceil(n), (i) => Math.min(1, (n - i) / Math.max(1, 0.15 * n)), Math.max(o.cell, Math.sqrt(h.area / o.max))]; };
+    const [n, part, cell] = count(HEAT), dabs = [this.dab('dark'), this.dab('light')];
+    for (let i = 0; i < n; i++) {
+      // (each patch wells up in its turn, a new place each time, and drifts a little)
+      const beat = t / (HEAT.life * (0.7 + 0.7 * num(i, 3, 31))) + num(i, 1, 31), turn = Math.floor(beat), e = beat - turn, b = 2 * num(i, turn, 35) - 1, p = h.at(num(i, turn, 34), b);
+      const w = 2 * Math.PI * num(i, turn, 33), q = 0.5 * cell * (e - 0.5), x = p.x + q * Math.cos(w), y = p.y + 0.6 * q * Math.sin(w);
+      const r = Math.min(HEAT.r * cell * (0.6 + 0.8 * num(i, 5, 31)), (0.25 + 0.75 * (1 - Math.abs(b))) * 0.5 * p.th + 1.5) * (0.6 + 0.6 * e), lit = i & 1;
+      if (off(x, y, HEAT.flat * r)) continue;
+      g.globalAlpha = (lit ? HEAT.light : HEAT.dark) * Math.sin(Math.PI * e) ** 2 * p.in * part(i) * amp;
+      g.drawImage(dabs[lit], x - HEAT.flat * r, y - r, 2 * HEAT.flat * r, 2 * r);
+    }
+    // the flashes: the electron along the disk, as far off it as the hot layer is thick there, to stay in it; the ion slowly back
+    const [m, share] = count(FLASH), light = this.dab('flash');
+    g.lineCap = 'round';
+    for (let i = 0; i < m; i++) {
+      const beat = t / (FLASH.beat * (1 + 0.7 * num(i, 1, 21))) + num(i, 2, 21), turn = Math.floor(beat), e = beat - turn, p = h.at(num(i, turn, 22), 0.7 * (2 * num(i, turn, 23) - 1)), a = p.in * share(i) * amp;
+      if (off(p.x, p.y, FLASH.fly) || a < 0.03) continue;
+      const u = (e - 0.05) / 0.55, r = Math.min(FLASH.r, 0.35 * p.th + 2);
+      g.globalAlpha = a * ss(0, 0.05, e) * (1 - ss(0.05, 0.3, e));
+      g.drawImage(light, p.x - r, p.y - r, 2 * r, 2 * r);
+      if (!(u > 0 && u < 1)) continue;
+      const way = h.out + (num(i, turn, 24) < 0.5 ? 0 : Math.PI) + Math.min(1.5, 0.018 * p.th) * (2 * num(i, turn, 25) - 1), c = Math.cos(way), s = Math.sin(way), l = FLASH.fly * u * (2 - u), l0 = Math.max(0, l - 14 * (1 - u) - 2);
+      g.globalAlpha = a * (1 - ss(0.55, 1, u));
+      g.strokeStyle = FLASH.electron; g.lineWidth = 1.7; g.beginPath(); g.moveTo(p.x + c * l0, p.y + s * l0); g.lineTo(p.x + c * l, p.y + s * l); g.stroke();
+      g.fillStyle = FLASH.ion; g.beginPath(); g.arc(p.x - 5 * c * u, p.y - 5 * s * u, 1.8, 0, 2 * Math.PI); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+
+  // the ways of the marks and the places of the sparks on a screen, and the hot gas's outline of W x H CSS pixels
   lay(cam, W, H, o) {
-    this.ways = []; this.sparks = []; this.grains = []; this.turn++;
+    this.ways = []; this.sparks = []; this.hot = []; this.turn++;
     if (this.sight.size > 6000) this.sight.clear();
     const eye = cam.pos, zN = Math.min(0.05, 0.02 * cam.d);
     if (this.key !== o.model) { this.key = o.model; this.memo.clear(); }
@@ -174,6 +209,38 @@ export class IonMarks {
     };
     const S0 = [0, 0, 0];
     const Rin = 1.3 * MODEL.R_IN, Rout = 1.15 * MODEL.R_OUT;
+    // where the heat leads: its outer end, and its outline on the screen from there in, as places by the share a of its area inward of
+    // them and by the height b in it (-1 to 1)
+    const hotEnd = kept(this.memo, 'hot', () => {
+      let lo = MODEL.R_IN, hi = Rout;
+      if (!(heatTop(1.05 * lo, o.tauAt) > 0)) return 0;
+      for (let i = 0; i < 14; i++) { const m = Math.sqrt(lo * hi); if (heatTop(m, o.tauAt) > 0) lo = m; else hi = m; }
+      return lo;
+    });
+    const hotOf = (at) => {
+      const cols = [];
+      let area = 0, whole = false;   // (whole: the outer end is among them)
+      for (let i = 0; i <= 32; i++) {
+        const f = i / 32, R = 1.05 * MODEL.R_IN + (hotEnd - 1.05 * MODEL.R_IN) * f * (1.6 - 0.6 * f), top = kept(this.memo, `h${i}`, () => heatTop(R, o.tauAt));
+        const [m, u, d] = [0, top, -top].map((z) => project(at(R, z))), l = cols.at(-1);
+        if (!(m[2] > zN && u[2] > zN && d[2] > zN)) continue;
+        // (what is in the picture alone: close to the star the near side's is a hundred times as large)
+        const th = Math.hypot(u[0] - d[0], u[1] - d[1]);
+        if (th > 2 * H || Math.max(m[0], u[0], d[0]) < -0.15 * W || Math.min(m[0], u[0], d[0]) > 1.15 * W || Math.max(m[1], u[1], d[1]) < -0.15 * H || Math.min(m[1], u[1], d[1]) > 1.15 * H) continue;
+        whole = i === 32;
+        if (l) area += Math.hypot(m[0] - l.m[0], m[1] - l.m[1]) * (th + l.th) / 2;
+        cols.push({ m, u, d, th, area });
+      }
+      if (cols.length < 4 || !(area > 60)) return null;
+      const a0 = cols[0].m, a1 = cols.at(-1).m, mid = (p, q, f) => p + (q - p) * f;
+      return { area, out: Math.atan2(a1[1] - a0[1], a1[0] - a0[0]), at: (a, b) => {
+        let i = 1;
+        while (i < cols.length - 1 && cols[i].area < a * area) i++;
+        const p = cols[i - 1], q = cols[i], f = Math.min(1, (a * area - p.area) / Math.max(q.area - p.area, 1e-6)), k = b > 0 ? 'u' : 'd', c = Math.abs(b);
+        // (in: they fade out toward its outer end)
+        return { x: mid(mid(p.m[0], q.m[0], f), mid(p[k][0], q[k][0], f), c), y: mid(mid(p.m[1], q.m[1], f), mid(p[k][1], q[k][1], f), c), th: mid(p.th, q.th, f), in: whole ? ss(0, 0.07, 1 - a) : 1 };
+      } };
+    };
     // the marks of a half-plane that holds the axis, outward along u: w, its share; fine, how far apart its rain falls (1: as on a
     // face); light, the kinds of the star's light it shows
     const plane = (u, w, id, sides, fine, light) => {
@@ -251,20 +318,11 @@ export class IonMarks {
           for (let m = 0; m < 6; m++) { const f = turnBy + m * Math.PI / 3, cs = Math.cos(f), sn = Math.sin(f); p.moveTo(q[0] + cs * l * 0.4, q[1] + sn * l * 0.4); p.lineTo(q[0] + cs * l * (m & 1 ? 1 : 1.6), q[1] + sn * l * (m & 1 ? 1 : 1.6)); }
         });
       });
-      // the hot gas's grains
-      if (o.mode !== 'all') radii(Rin, Rout, HEAT.gap, scale, (R, lod, n, k) => {
-        const top = kept(this.memo, `h${n},${k}`, () => heatTop(R, o.tauAt));
-        if (!(top > 0) || !near(R, 0)) return;
-        const a = project(at(R, top)), b = project(at(R, -top)), s = sight(R, 0, 0, `h${n},${k}`) * w * lod;
-        if (!(a[2] > zN && b[2] > zN) || s < 0.03) return;
-        const thick = Math.hypot(a[0] - b[0], a[1] - b[1]), many = Math.max(1, Math.min(9, Math.round(thick / HEAT.gap))), c = project(at(0.98 * R, 0)), m = project(at(R, 0));
-        const out = Math.atan2(m[1] - c[1], m[0] - c[0]), free = Math.min(Math.PI / 2, 0.35 * thick / HEAT.fly), gap = Math.min(0.2, 0.5 * HEAT.gap / Math.max(R * scale(R), 1));
-        for (let j = 0; j < many; j++) {
-          // (out of line, inward: the region is lower farther out)
-          const id = n * 4096 + (k & 255) * 16 + j, in1 = 1 - gap * rnd(id, 1, 81), z = 0.8 * top * in1 * in1 * ((j + 0.25 + 0.5 * rnd(id, 2, 82)) / many * 2 - 1), q = project(at(R * in1, z));
-          if (q[2] > zN && q[0] > -30 && q[0] < W + 30 && q[1] > -30 && q[1] < H + 30) this.grains.push({ x: q[0], y: q[1], s, out, free, R: R * in1, z, id, p: rnd(id, 3, 83), f: 0.8 + 0.4 * rnd(id, 4, 84) });
-        }
-      });
+      // the hot gas
+      if (o.mode !== 'all' && hotEnd > 0) {
+        const s = sight(0.6 * hotEnd, 0, 0, 'hot') * w, h = s > 0.03 && hotOf(at);
+        if (h) this.hot.push({ ...h, s, id });
+      }
     };
     if (o.mode === 'face') o.planes.forEach((p, i) => { if (p.w > 0.02) plane(p.u, p.w, i, [1, -1], 1, ['fuv', 'x']); });
     else {
