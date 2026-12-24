@@ -5,7 +5,10 @@
 //   X-rays, FUV   small waves with an arrow's head, from the star along straight rays to where the gas stops them: the FUV where it
 //                 ends in the map (ionize.js fuvDepth), the X-rays behind 1.7 g cm^-2, the column that scatters them; from there
 //                 the scattered ones turn into the disk, as far down as the X-rays lead.
-//   26Al          sparks where they lead or nearly: decays in the gas itself.
+//   26Al          small sparks where they lead or nearly: decays in the gas itself. Few, faint and near the map's own amber: the weakest
+//                 of the sources (the owner, 2026-12-24, of the first ones, large and white: "they stand out too much, perhaps").
+//   heat          grains that shake where the gas is hot enough (ionize.js heatT): atoms in thermal motion, the alkali metals among
+//                 them. Now and then one loses its electron, which flies off, and is a ring, the ion, until it has one again.
 // On a cut painted by the sources they lie in its face; without a cut, in the ionization's look, over the disk's surface all around.
 // The places and the ends are the model's; the numbers, the sizes and the speeds are not: they are set in pixels, to be read (a mark
 // for each some 25 to 100 pixels at any scale). Cosmic rays come from every side: the rain is upright because that way in is the shortest.
@@ -18,9 +21,10 @@ import { columns, cosmicRays, ionization, fuvDepth, leading, PER_TAU, ION } from
 const { MODEL, Hof, zBase } = M;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 // lighter than the map's own colours (ionize.js ION_COLORS), to stand out on them
-export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#ffe9b8' };
+export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#f8d08e', heat: '#ffdccf' };
 export const X_STOP = 1.7;    // (g cm^-2 along the ray: the scattered X-rays' column in Bai 2017's fit)
-const RAIN = { gap: 24, pitch: 62, len: 18, v: 95, tilt: 0.22 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 40, size: 5.5 };
+const RAIN = { gap: 24, pitch: 62, len: 18, v: 95, tilt: 0.22 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
+const HEAT = { gap: 26, a: 0.8, beat: 2.8, shake: 2.4, fly: 21 };   // (the hot region is small: closer together than the others)
 const WAVE = { fuv: { len: 33, lam: 11, a: 3.6 }, x: { len: 27, lam: 5.4, a: 2.8 } };
 // (a wave's form: how far behind the arrow's tip, how far to its side)
 const FORM = Object.fromEntries(Object.entries(WAVE).map(([c, { len, lam, a }]) => [c, Array.from({ length: Math.round(len / 1.2) + 1 }, (_, i, n = Math.round(len / 1.2)) => {
@@ -54,6 +58,15 @@ export function stops(R, tauAt) {
   return { x, fuv, in: inner };
 }
 
+// How high over the midplane the heat leads at the radius R (au; 0: nowhere)
+export function heatTop(R, tauAt) {
+  const H = Hof(R), hot = (z) => { const t = tauAt([R, 0, z]); return leading(ionization(R, z, t, 0), tempAt(R, z / H, Math.log(Math.max(t, 1e-30)))) === 'heat'; };
+  if (!hot(0)) return 0;
+  let z = 0;
+  while (z < 5 * H && hot(z + 0.1 * H)) z += 0.1 * H;
+  return z;
+}
+
 // the radii of the marks, even in ln R at a base step halved again and again: those of a step come in (their weight) as they stand `gap`
 // pixels apart, so that a picture at any scale has as many, and none jumps as it is zoomed. at: called with R, the weight, and the
 // radius's own two numbers
@@ -71,7 +84,10 @@ function radii(lo, hi, gap, pxPer, at) {
 }
 
 export class IonMarks {
-  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.sparks = []; this.ink = {}; this.sight = new Map(); this.turn = 0; }
+  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.sparks = []; this.grains = []; this.ink = {}; this.sight = new Map(); this.turn = 0; }
+
+  // the strokes of a colour at an opacity, gathered by its levels
+  pen(c, a) { const b = Math.min(NB - 1, Math.floor(a * NB)), s = this.ink[c] || (this.ink[c] = []); return s[b] || (s[b] = new Path2D()); }
 
   // o: mode, 'face' or 'all'; planes, the faces: { u: the way out along it, w: its share painted }; tauAt; seen (P => how much of a
   // place's light reaches the eye); reach, how far the picture goes from the star (au); model: a word that changes with the model;
@@ -89,6 +105,7 @@ export class IonMarks {
       }
     }
     for (const spark of this.sparks) spark(this.t);
+    for (const grain of this.grains) this.shake(grain, this.t);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.lineCap = 'round'; g.lineJoin = 'round';
     // (a dark edge under each, for the light parts of the picture)
@@ -99,9 +116,26 @@ export class IonMarks {
     g.globalAlpha = 1;
   }
 
-  // the ways of the marks and the places of the sparks on a screen of W x H CSS pixels
+  // a grain of the hot gas: q its place on the screen (x, y), how much of it is seen (s), its own numbers (p, f, id); its electron
+  // goes along the disk (out: that way on the screen), as far off it (free) as the hot layer is thick there, to stay in it
+  shake(q, t) {
+    const beat = t / HEAT.beat + q.p, turn = Math.floor(beat), e = beat - turn, f = q.f, A = HEAT.shake / 2;
+    const x = q.x + A * (Math.sin(9 * f * t + 7 * q.p) + Math.sin(17 * f * t + 23 * q.p)), y = q.y + A * (Math.sin(11 * f * t + 13 * q.p) + Math.sin(15 * f * t + 31 * q.p));
+    // (whole, a dot; without its electron, a ring)
+    const ring = 1.1 + 1.7 * ss(0.5, 0.54, e) * (1 - ss(0.88, 0.97, e)), a = HEAT.a * q.s, u = (e - 0.5) / 0.42;
+    if (a < 0.06) return;
+    const p = this.pen('heat', a);
+    p.moveTo(x + ring, y); p.arc(x, y, ring, 0, 2 * Math.PI);
+    if (!(u > 0 && u < 1)) return;
+    const v = Math.min(1, 1.2 * a) * (1 - ss(0.6, 1, u));
+    if (v < 0.06) return;
+    const way = q.out + (rnd(q.id, turn, 72) < 0.5 ? Math.PI : 0) + q.free * (2 * rnd(q.id, turn, 71) - 1), c = Math.cos(way), s = Math.sin(way), l = 3 + HEAT.fly * u * (2 - u), g = l - 1 - 8 * (1 - u), k = this.pen('heat', v);
+    k.moveTo(x + c * Math.max(g, 3), y + s * Math.max(g, 3)); k.lineTo(x + c * l, y + s * l);
+  }
+
+  // the ways of the marks and the places of the sparks and the grains on a screen of W x H CSS pixels
   lay(cam, W, H, o) {
-    this.ways = []; this.sparks = []; this.turn++;
+    this.ways = []; this.sparks = []; this.grains = []; this.turn++;
     if (this.sight.size > 6000) this.sight.clear();
     const eye = cam.pos, zN = Math.min(0.05, 0.02 * cam.d);
     if (this.key !== o.model) { this.key = o.model; this.memo.clear(); }
@@ -110,8 +144,7 @@ export class IonMarks {
       const v = [P[0] - eye[0], P[1] - eye[1], P[2] - eye[2]], dot = (u) => v[0] * u[0] + v[1] * u[1] + v[2] * u[2], z = dot(cam.fwd);
       return [(dot(cam.right) / (z * cam.tanX) + cam.at[0] + 1) / 2 * W, (1 - cam.at[1] - dot(cam.up) / (z * cam.tanY)) / 2 * H, z];
     };
-    // (a colour's strokes by their opacity)
-    const pen = (c, a) => { const b = Math.min(NB - 1, Math.floor(a * NB)), s = this.ink[c] || (this.ink[c] = []); return s[b] || (s[b] = new Path2D()); };
+    const pen = (c, a) => this.pen(c, a);
     // the marks on the way from P to Q (places in space), `pitch` pixels apart and moving on, `rate` of them passing a place in a
     // second: put(x, y, the way on the screen, the share of the way done in space), those in the picture alone
     const along = (P, Q, pitch, start, rate, put) => {
@@ -211,12 +244,26 @@ export class IonMarks {
         const px = scale(R);
         for (let j = 0; j < many && s > 0.03; j++) this.sparks.push((t) => {
           // (each lights up in its turn, a new place each time)
-          const beat = t / 1.9 + rnd(n, k, 20 + j), turn = Math.floor(beat), e = beat - turn, up = (j + rnd(n, k * 31 + j, turn)) / many * 2 - 1;
-          const q = project(at(R * (1 + 0.5 * SPARK.gap / Math.max(R * px, 1) * (2 * rnd(k, turn, 40 + j) - 1)), up * share)), l = SPARK.size * (0.5 + 0.9 * ss(0, 0.35, e)), v = s * ss(0, 0.1, e) * (1 - ss(0.3, 0.95, e)), turnBy = Math.PI * rnd(n, k, 60 + j);
+          const beat = t / SPARK.beat + rnd(n, k, 20 + j), turn = Math.floor(beat), e = beat - turn, up = (j + rnd(n, k * 31 + j, turn)) / many * 2 - 1;
+          const q = project(at(R * (1 + 0.5 * SPARK.gap / Math.max(R * px, 1) * (2 * rnd(k, turn, 40 + j) - 1)), up * share)), l = SPARK.size * (0.5 + 0.9 * ss(0, 0.35, e)), v = SPARK.a * s * ss(0, 0.08, e) * (1 - ss(0.2, 0.7, e)), turnBy = Math.PI * rnd(n, k, 60 + j);
           if (v < 0.06 || !(q[2] > zN)) return;
           const p = pen('slr', v);
           for (let m = 0; m < 6; m++) { const f = turnBy + m * Math.PI / 3, cs = Math.cos(f), sn = Math.sin(f); p.moveTo(q[0] + cs * l * 0.4, q[1] + sn * l * 0.4); p.lineTo(q[0] + cs * l * (m & 1 ? 1 : 1.6), q[1] + sn * l * (m & 1 ? 1 : 1.6)); }
         });
+      });
+      // the hot gas's grains
+      if (o.mode !== 'all') radii(Rin, Rout, HEAT.gap, scale, (R, lod, n, k) => {
+        const top = kept(this.memo, `h${n},${k}`, () => heatTop(R, o.tauAt));
+        if (!(top > 0) || !near(R, 0)) return;
+        const a = project(at(R, top)), b = project(at(R, -top)), s = sight(R, 0, 0, `h${n},${k}`) * w * lod;
+        if (!(a[2] > zN && b[2] > zN) || s < 0.03) return;
+        const thick = Math.hypot(a[0] - b[0], a[1] - b[1]), many = Math.max(1, Math.min(9, Math.round(thick / HEAT.gap))), c = project(at(0.98 * R, 0)), m = project(at(R, 0));
+        const out = Math.atan2(m[1] - c[1], m[0] - c[0]), free = Math.min(Math.PI / 2, 0.35 * thick / HEAT.fly), gap = Math.min(0.2, 0.5 * HEAT.gap / Math.max(R * scale(R), 1));
+        for (let j = 0; j < many; j++) {
+          // (out of line, inward: the region is lower farther out)
+          const id = n * 4096 + (k & 255) * 16 + j, in1 = 1 - gap * rnd(id, 1, 81), z = 0.8 * top * in1 * in1 * ((j + 0.25 + 0.5 * rnd(id, 2, 82)) / many * 2 - 1), q = project(at(R * in1, z));
+          if (q[2] > zN && q[0] > -30 && q[0] < W + 30 && q[1] > -30 && q[1] < H + 30) this.grains.push({ x: q[0], y: q[1], s, out, free, R: R * in1, z, id, p: rnd(id, 3, 83), f: 0.8 + 0.4 * rnd(id, 4, 84) });
+        }
       });
     };
     if (o.mode === 'face') o.planes.forEach((p, i) => { if (p.w > 0.02) plane(p.u, p.w, i, [1, -1], 1, ['fuv', 'x']); });

@@ -79,7 +79,7 @@ export const WORDS = {
     looks: {
       model: { label: 'モデル', note: '星の光を散らす微粒子を、内側は暖色、外側は寒色で描きます。温度を調べるには「切り口」を開きます。' },
       // (what ionizes the gas: model/ionize.js, whose numbers these are)
-      ion: { label: '電離源', note: '場所ごとに、ガスを最もよく電離するものの色で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入り、奥では短寿命の放射性核種(²⁶Al など)が残ります。内側の高温域は熱だけで電離します。降る雨は宇宙線、星から出る波の矢印は遠紫外線と X 線、火花は ²⁶Al の崩壊で、雨や矢印はガスに止められる所で消えます(数や速さは見やすさで決めました)。仮定した値は、X 線 10³⁰ erg/s・3 keV、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm² です(Bai & Goodman 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性は入れていません。' },
+      ion: { label: '電離源', note: '場所ごとに、ガスを最もよく電離するものの色で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入り、奥では短寿命の放射性核種(²⁶Al など)が残ります。内側の高温域は熱だけで電離します。降る雨は宇宙線、星から出る波の矢印は遠紫外線と X 線、小さな火花は ²⁶Al の崩壊、震える粒とそこから飛び出す点は、熱で揺れる原子と電子です。雨や矢印はガスに止められる所で消えます(数や速さは見やすさで決めました)。仮定した値は、X 線 10³⁰ erg/s・3 keV、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm² です(Bai & Goodman 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性は入れていません。' },
       optical: { label: '可視光', note: '可視光・近赤外線で見た姿。表層と風が散らす星の光(散乱光)が見えます。' },
       mir: { label: '中間赤外', note: '中間赤外線。暖かい表層が自ら光り、内側ほど明るく見えます。' },
       mm: { label: 'ミリ波', note: 'ミリ波。赤道面に沈んだ小石の熱放射です。' },
@@ -111,7 +111,7 @@ export const WORDS = {
     show: {
       title: '表示するもの',
       // (gas: the gas's body and its lit surface on one switch, the gas with the small dust in it: ui.js fillShow)
-      gas: 'ガスと微粒子', wind: '円盤風', jet: 'ジェット', env: 'エンベロープ', field: '磁力線', marks: '雨・矢印・火花',
+      gas: 'ガスと微粒子', wind: '円盤風', jet: 'ジェット', env: 'エンベロープ', field: '磁力線', marks: '電離源の動き',
       labels: 'ラベル', stars: '背景の星', rail: '縮尺', mark: '右下のロゴ',
       // (the parts' palettes, ui.js fillShow: the old page's words for them, its rounds 13a, 14a and 18a-18d. pal, palOp: a swatch's and
       // its palette's name, in the model look and in the others, where the palette holds the see-through alone; col, rock, ice: a
@@ -391,7 +391,7 @@ export const WORDS = {
     },
     looks: {
       model: { label: 'Model', note: 'Tiny grains scatter starlight. Warm colours mark the inner disk and cool colours the outer disk. Open Cut to see the temperature.' },
-      ion: { label: 'Ionization', note: 'Each place takes the colour of what ionizes its gas the most. The star’s far ultraviolet and X-rays come in through the surface and cosmic rays from outside; deep inside, short-lived radionuclides (²⁶Al above all) are left. The hot inner disk is ionized by its heat alone. The rain is cosmic rays, the wavy arrows from the star far ultraviolet and X-rays, the sparks decays of ²⁶Al; rain and arrows end where the gas stops them (their number and speed are for the eye). Assumed: X-rays of 10³⁰ erg/s at 3 keV, cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, and far ultraviolet down to 0.03 g/cm² (Bai & Goodman 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Cosmic rays kept out by the star’s wind are not considered.' },
+      ion: { label: 'Ionization', note: 'Each place takes the colour of what ionizes its gas the most. The star’s far ultraviolet and X-rays come in through the surface and cosmic rays from outside; deep inside, short-lived radionuclides (²⁶Al above all) are left. The hot inner disk is ionized by its heat alone. The rain is cosmic rays, the wavy arrows from the star far ultraviolet and X-rays, the small sparks decays of ²⁶Al, and the shaking grains with a dot flying off atoms in the hot gas losing an electron; rain and arrows end where the gas stops them (their number and speed are for the eye). Assumed: X-rays of 10³⁰ erg/s at 3 keV, cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, and far ultraviolet down to 0.03 g/cm² (Bai & Goodman 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Cosmic rays kept out by the star’s wind are not considered.' },
       optical: { label: 'Visible', note: 'Visible and near-infrared light: starlight scattered by the surface and the wind.' },
       mir: { label: 'Mid-IR', note: 'Mid-infrared: the warm surface glows, brightest close in.' },
       mm: { label: 'Millimetre', note: 'Millimetre: the thermal glow of the pebbles at the midplane.' },
@@ -420,7 +420,7 @@ export const WORDS = {
     },
     show: {
       title: 'Show',
-      gas: 'Gas + fine dust', wind: 'Wind', jet: 'Jet', env: 'Envelope', field: 'Field lines', marks: 'Rain, arrows, sparks',
+      gas: 'Gas + fine dust', wind: 'Wind', jet: 'Jet', env: 'Envelope', field: 'Field lines', marks: 'Sources in motion',
       labels: 'Labels', stars: 'Star field', rail: 'Scale', mark: 'Corner logo',
       pebbles: 'Pebbles', pal: (name) => `${name}: colour and see-through`, palOp: (name) => `${name}: see-through`,
       col: 'Colour', rock: 'Rock', ice: 'Ice', colPart: (name, part) => `${name} (${part.toLowerCase()})`, colOf: (name) => `Colour of the ${name.toLowerCase()} in the model look`, colReset: (name) => `${name}: back to the default colour`, def: 'Default',
