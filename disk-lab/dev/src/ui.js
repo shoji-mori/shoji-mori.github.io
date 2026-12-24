@@ -9,6 +9,7 @@ import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
 import { ionAt } from './engine/face.js';
 import { SOURCES, ION_COLORS } from './model/ionize.js';
+import { rainLine } from './engine/marks.js';
 import { turned, beside } from './engine/camera.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './engine/looks/co.js';
 import { BEAMS, beamAu, beamAuText } from './engine/beam.js';
@@ -679,7 +680,7 @@ export class UI {
     // (the snow line's entry on the temperature's face alone, where it is drawn: shaders.js face)
     const sh = this.app.state.show, fl = sh.field && this.app.state.op[5] > 0.05 && this.app.state.look !== 'ion';
     const peb = !ion && sh.pebbles && this.app.state.op[1] > 0.05;
-    if (face) spec.lines = [...(ion ? [['dec', w.decade]] : []), ...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ...(peb ? [['peb', w.peb]] : [])] : []), ...(fl ? [['fl', w.field]] : [])];
+    if (face) spec.lines = [...(ion ? [['dec', w.decade], ...(this.app.state.show.marks && rainLine().length ? [['stop', w.stop]] : [])] : []), ...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ...(peb ? [['peb', w.peb]] : [])] : []), ...(fl ? [['fl', w.field]] : [])];
     $('.lines', key).replaceChildren(...spec.lines.map(([k, txt]) => h('div', {}, h('i', k === 'tau' ? {} : { class: k }), txt)));
     key.hidden = false;
   }

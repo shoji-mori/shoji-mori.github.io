@@ -10,7 +10,7 @@ export const CHANGES = [
   {
     v: '2.5', date: '2026-12-24',
     ja: [
-      ['電離源', '円盤のガスを何が電離しているかを、色で見られるようになりました。「見え方」と「切り口」の「電離源」で、遠紫外線・X 線・宇宙線・短寿命の放射性核種・熱のうち、その場所で最もよく効くものの色を塗ります。宇宙線は降る雨、星の遠紫外線と X 線は波の矢印（散乱された分は小さい矢印）、²⁶Al の崩壊は小さな火花、熱電離は煮え立つガスと、閃光から飛び出す電子で描きます。雨と矢印はガスに止められる所で消えます（どれも「表示」の「電離源の動き」で消せます）。探針では電離率の値も読めます。'],
+      ['電離源', '円盤のガスを何が電離しているかを、色で見られるようになりました。「見え方」と「切り口」の「電離源」で、遠紫外線・X 線・宇宙線・短寿命の放射性核種・熱のうち、その場所で最もよく効くものの色を塗ります。宇宙線は降る雨、星の遠紫外線と X 線は波の矢印（散乱された分は、表面で折れ曲がって円盤の奥へ進みます）、²⁶Al の崩壊は小さな火花、熱電離は煮え立つガスと、閃光から飛び出す電子で描きます。雨と矢印はガスに止められる所で消え、宇宙線が止まる深さは破線で示します（どれも「表示」の「電離源の動き」で消せます）。探針では電離率の値も読めます。'],
       ['オープニング', '太陽系をゆっくり見せるようになりました。水星から火星まで、続いて海王星までの全体が、惑星の名前と軌道つきで画面に収まります。'],
       ['磁力線', '内側の、熱で電離した乱流の領域では、円盤の中の磁力線が乱れてもつれます。'],
       ['温度', '重い惑星が開けたギャップの中は、星の光が奥まで届くぶん、周りより少し暖かくなります（最初の模型の 10 au で約 16 K）。'],
@@ -18,7 +18,7 @@ export const CHANGES = [
       ['操作', '矢印キーで、見ている場所を上下左右に動かせます。回すのは Shift と矢印キーです。']
     ],
     en: [
-      ['Ionization', 'See what ionizes the disk’s gas. “Ionization” under Look and under Cut paints each place in the colour of its strongest source: far ultraviolet, X-rays, cosmic rays, short-lived radionuclides or heat. Cosmic rays fall as rain, the star’s far ultraviolet and X-rays fly out as wavy arrows (smaller ones where they are scattered), decays of ²⁶Al are small sparks, and the hot gas seethes, with flashes that throw off electrons; rain and arrows end where the gas stops them (“Sources in motion” under Show turns them all off). The probe gives the rate.'],
+      ['Ionization', 'See what ionizes the disk’s gas. “Ionization” under Look and under Cut paints each place in the colour of its strongest source: far ultraviolet, X-rays, cosmic rays, short-lived radionuclides or heat. Cosmic rays fall as rain, the star’s far ultraviolet and X-rays fly out as wavy arrows (scattered at the surface, they turn and go on into the disk), decays of ²⁶Al are small sparks, and the hot gas seethes, with flashes that throw off electrons; rain and arrows end where the gas stops them, and a broken line marks the depth where cosmic rays stop (“Sources in motion” under Show turns them all off). The probe gives the rate.'],
       ['Opening', 'The flight now lingers on the Solar System: first the planets from Mercury to Mars, then all eight out to Neptune, with their names and orbits.'],
       ['Field lines', 'In the hot, turbulent inner region, where heat ionizes the gas, the magnetic field lines inside the disk are tangled.'],
       ['Temperature', 'Inside a gap opened by a massive planet it is a little warmer than around it, because starlight reaches deeper (about 16 K at 10 au in the first model).'],

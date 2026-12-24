@@ -79,7 +79,7 @@ export const WORDS = {
     looks: {
       model: { label: 'モデル', note: '星の光を散らす微粒子を、内側は暖色、外側は寒色で描きます。温度を調べるには「切り口」を開きます。' },
       // (what ionizes the gas: model/ionize.js, whose numbers these are)
-      ion: { label: '電離源', note: '場所ごとに、ガスを最もよく電離するものの色で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入り、奥では短寿命の放射性核種(²⁶Al など)が残ります。内側の高温域は熱だけで電離します。降る雨は宇宙線、星から出る波の矢印は遠紫外線と X 線、小さい波の矢印はガスや塵に散乱された分で、X 線が円盤の奥を電離するのは主にこの散乱光です。小さな火花は ²⁶Al の崩壊です。内側で煮え立つ赤は熱いガスで、閃光から飛び出す短い線は、熱で原子から外れた電子です(明暗の模様は計算した量ではありません)。雨や矢印はガスに止められる所で消えます(数や速さは見やすさで決めました)。仮定した値は、X 線 10³⁰ erg/s・3 keV、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm² です(Bai & Goodman 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性と、散乱された遠紫外線(とくに Lyα)がより深く届く効果は、計算に入れていません。' },
+      ion: { label: '電離源', note: '場所ごとに、ガスを最もよく電離するものの色で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入り、奥では短寿命の放射性核種(²⁶Al など)が残ります。内側の高温域は熱だけで電離します。降る雨は宇宙線、星から出る波の矢印は遠紫外線と X 線、表面で折れ曲がって円盤の奥へ進むのは、ガスや塵に散乱された分です(X 線が奥を電離するのは主にこの散乱光です)。破線は宇宙線が止まる深さで、上のガスが 96 g/cm² になる所です。そこまでに約 85 % が止まり、破線の内側では奥ほど届かなくなります。小さな火花は ²⁶Al の崩壊です。内側で煮え立つ赤は熱いガスで、閃光から飛び出す短い線は、熱で原子から外れた電子です(明暗の模様は計算した量ではありません)。雨や矢印はガスに止められる所で消えます(数や速さは見やすさで決めました)。仮定した値は、X 線 10³⁰ erg/s・3 keV、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm² です(Bai & Goodman 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性と、散乱された遠紫外線(とくに Lyα)がより深く届く効果は、計算に入れていません。' },
       optical: { label: '可視光', note: '可視光・近赤外線で見た姿。表層と風が散らす星の光(散乱光)が見えます。' },
       mir: { label: '中間赤外', note: '中間赤外線。暖かい表層が自ら光り、内側ほど明るく見えます。' },
       mm: { label: 'ミリ波', note: 'ミリ波。赤道面に沈んだ小石の熱放射です。' },
@@ -258,7 +258,7 @@ export const WORDS = {
     // back to the default)
     cut: { title: '切り口', kinds: '切り方', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', ion: '電離源', plain: '塗らない',
       shows: '切り口の色', of: (q) => `切り口: ${q}`, face: '切り口をこちらへ向ける', seeOf: '切り口の色の透過(透けて奥が見える割合)', seeReset: '切り口の透過を既定に戻す',
-      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域(何が起きている所か)', keyIon: '電離源(最もよく効くもの)', decade: '細い線:電離率 10 倍ごと',
+      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域(何が起きている所か)', keyIon: '電離源(最もよく効くもの)', decade: '細い線:電離率 10 倍ごと', stop: '宇宙線が止まる深さ(96 g/cm²)',
       src: { fuv: '遠紫外線', x: 'X 線', cr: '宇宙線', slr: '短寿命核種(²⁶Al)', heat: '熱電離' },
       tau1: '星の光が届く深さ(τ* = 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', JET: 'ジェット',
@@ -391,7 +391,7 @@ export const WORDS = {
     },
     looks: {
       model: { label: 'Model', note: 'Tiny grains scatter starlight. Warm colours mark the inner disk and cool colours the outer disk. Open Cut to see the temperature.' },
-      ion: { label: 'Ionization', note: 'Each place takes the colour of what ionizes its gas the most. The star’s far ultraviolet and X-rays come in through the surface and cosmic rays from outside; deep inside, short-lived radionuclides (²⁶Al above all) are left. The hot inner disk is ionized by its heat alone. The rain is cosmic rays, the wavy arrows from the star far ultraviolet and X-rays, the smaller ones their light scattered by gas and dust (it is mostly by scattering that X-rays ionize the deeper layers), the small sparks decays of ²⁶Al; the seething red inside is the hot gas, and the short streaks that leave its flashes are electrons knocked off atoms by the heat (its light and dark patches are not a computed quantity). Rain and arrows end where the gas stops them (their number and speed are for the eye). Assumed: X-rays of 10³⁰ erg/s at 3 keV, cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, and far ultraviolet down to 0.03 g/cm² (Bai & Goodman 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Not considered: cosmic rays kept out by the star’s wind, and scattered far ultraviolet (Lyα above all) reaching deeper.' },
+      ion: { label: 'Ionization', note: 'Each place takes the colour of what ionizes its gas the most. The star’s far ultraviolet and X-rays come in through the surface and cosmic rays from outside; deep inside, short-lived radionuclides (²⁶Al above all) are left. The hot inner disk is ionized by its heat alone. The rain is cosmic rays, the wavy arrows from the star far ultraviolet and X-rays, and those that turn at the surface and go on into the disk their light scattered by gas and dust (it is mostly by scattering that X-rays ionize the deeper layers). The broken line is where cosmic rays stop, under 96 g/cm² of gas: about 85% are gone by there, and ever fewer get farther in. The small sparks are decays of ²⁶Al; the seething red inside is the hot gas, and the short streaks that leave its flashes are electrons knocked off atoms by the heat (its light and dark patches are not a computed quantity). Rain and arrows end where the gas stops them (their number and speed are for the eye). Assumed: X-rays of 10³⁰ erg/s at 3 keV, cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, and far ultraviolet down to 0.03 g/cm² (Bai & Goodman 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Not considered: cosmic rays kept out by the star’s wind, and scattered far ultraviolet (Lyα above all) reaching deeper.' },
       optical: { label: 'Visible', note: 'Visible and near-infrared light: starlight scattered by the surface and the wind.' },
       mir: { label: 'Mid-IR', note: 'Mid-infrared: the warm surface glows, brightest close in.' },
       mm: { label: 'Millimetre', note: 'Millimetre: the thermal glow of the pebbles at the midplane.' },
@@ -547,7 +547,7 @@ export const WORDS = {
     },
     cut: { title: 'Cut', kinds: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', ion: 'Ionization', plain: 'No colour',
       shows: 'Face colour', of: (q) => `Cut: ${q.toLowerCase()}`, face: 'Turn the cut to face me', seeOf: 'See-through of the cut face’s colours (how much of what lies behind shows)', seeReset: 'Cut face: back to the default see-through',
-      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Regions (what happens there)', keyIon: 'Ionization (the strongest source)', decade: 'Thin lines: every factor of 10',
+      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Regions (what happens there)', keyIon: 'Ionization (the strongest source)', decade: 'Thin lines: every factor of 10', stop: 'Where cosmic rays stop (96 g/cm²)',
       src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'radionuclides (²⁶Al)', heat: 'heat' },
       tau1: 'Starlight’s depth (τ* = 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence',

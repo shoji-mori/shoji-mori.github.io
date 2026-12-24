@@ -12,6 +12,7 @@ import { nameShown } from './names.js';
 import { stamp } from './share.js';
 import { beamAu, beamAuText } from './engine/beam.js';
 import { ION_COLORS } from './model/ionize.js';
+import { MARK_COLORS } from './engine/marks.js';
 
 const SANS = "Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif";
 const TEXT = '#e9edf3', TEXT2 = '#aeb6c3', TEXT3 = '#7d8796';
@@ -164,7 +165,7 @@ function drawKey(g, spec, x, y, u) {
   }
   return { left: x, top: y, right: x + W, bottom: y + hgt };
 }
-// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the pebbles' two colours, the field)
+// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the cosmic rays' (marks.js), the pebbles' two colours, the field)
 function line(g, kind, x, y, w, u) {
   g.save();
   if (kind === 'dash') {
@@ -173,6 +174,9 @@ function line(g, kind, x, y, w, u) {
   } else if (kind === 'dec') {
     g.fillStyle = ION_COLORS.cr; g.fillRect(x, y - 4.5 * u, w, 9 * u);
     g.fillStyle = '#4e8a5e'; g.fillRect(x + 10 * u, y - 4.5 * u, 1.5 * u, 9 * u);
+  } else if (kind === 'stop') {
+    g.fillStyle = 'rgba(10,13,24,.6)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
+    g.fillStyle = MARK_COLORS.cr; for (let s = 0; s < w; s += 12 * u) g.fillRect(x + s, y - 0.8 * u, Math.min(7 * u, w - s), 1.6 * u);
   } else if (kind === 'peb') {
     g.fillStyle = 'rgba(10,13,24,.45)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
     g.fillStyle = '#b07a52'; g.fillRect(x, y - u, w / 2, 2 * u);
