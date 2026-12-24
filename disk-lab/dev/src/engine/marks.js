@@ -3,8 +3,13 @@
 //   cosmic rays   a rain of short streaks from above and from below, each fading as the gas it has crossed stops it (the source's own
 //                 law: a third left behind some 45 g cm^-2). Over the inner disk it dies on the way in; the outer disk it crosses.
 //   X-rays, FUV   small waves with an arrow's head, from the star along straight rays to where the gas stops them: the FUV where it
-//                 ends in the map (ionize.js fuvDepth), the X-rays behind 1.7 g cm^-2, the column that scatters them; from there
-//                 the scattered ones turn into the disk, as far down as the X-rays lead.
+//                 ends in the map (ionize.js fuvDepth), the X-rays behind 1.7 g cm^-2, the column that scatters them.
+//   scattered     smaller waves of the same colours (the owner, 2026-12-24: "X-rays and the UV have a scattered part, don't they?").
+//                 X-rays, by electrons: into the disk, thinning by the rates' own law, as far down as the X-rays lead. But for its
+//                 upper edge the X-rays' band is theirs (half way down it the direct ones give under a thousandth of the rate,
+//                 from 0.4 to 12 au). FUV, by dust and, for Ly alpha, by the atomic hydrogen over the disk (Bethell & Bergin 2011): down onto the
+//                 surface, to where the map's FUV ends; the model has no such layer, so that the height they come from is for the
+//                 eye. And of both, some go back out.
 //   26Al          small sparks where they lead or nearly: decays in the gas itself. Few, faint and near the map's own amber: the weakest
 //                 of the sources (the owner, 2026-12-24, of the first ones, large and white: "they stand out too much, perhaps").
 //   heat          the hot gas itself, seething where it is hot enough (ionize.js heatT): dark and light patches that well up and go,
@@ -38,6 +43,13 @@ const FORM = Object.fromEntries(Object.entries(WAVE).map(([c, { len, lam, a }]) 
   const s = len * i / n;
   return [len + SHAFT - s, a * Math.sin(2 * Math.PI * s / lam) * ss(0, lam / 2, s) * ss(0, lam / 2, len - s)];
 })]));
+// (the scattered light's: a smaller wave and head; gap, how far apart they are; v, slower, to be followed; out, how far those that leave
+// are seen, over, how far above the surface the FUV's begin, all in pixels)
+const SMALL = Object.fromEntries(Object.entries({ fuv: { lam: 8, a: 2.7, n: 2 }, x: { lam: 4.4, a: 2.2, n: 3.5 } }).map(([c, { lam, a, n }]) => [c, Array.from({ length: 21 }, (_, i) => {
+  const len = lam * n, s = len * i / 20;
+  return [len + 8 - s, a * Math.sin(2 * Math.PI * s / lam) * ss(0, lam / 2, s) * ss(0, lam / 2, len - s)];
+})]));
+const SCAT = { gap: { x: 48, fuv: 100 }, v: 42, out: 85, over: 46 };
 const FREE = [[24, 'x'], [38, 'fuv'], [56, 'x'], [74, 'fuv']];   // (light that leaves over the disk, through the wind: its angle from the midplane, degrees)
 const NB = 8;                 // (levels of opacity a colour is drawn in)
 
@@ -197,15 +209,15 @@ export class IonMarks {
     // how far the way from a (on the screen) to b goes past the picture's edge: 1 at the edge, 2 for twice as far
     const beyond = (a, b) => Math.max(...[[a[0], b[0], W], [a[1], b[1], H]].map(([p, q, m]) => (q > m ? (q - p) / Math.max(m - p, 1) : q < 0 ? (p - q) / Math.max(p, 1) : 0)));
     // a small wave with an arrow's head, its tip at x, y
-    const wave = (c, x, y, ux, uy, k) => {
+    const wave = (c, x, y, ux, uy, k, small = false) => {
       if (k < 0.06) return;
-      const p = pen(c, k), form = FORM[c];
+      const p = pen(c, k), form = (small ? SMALL : FORM)[c], h = small ? 5 : 7, b = small ? 3 : 4;
       for (let i = 0; i < form.length; i++) {
         const [s, q] = form[i], X = x - ux * s - uy * q, Y = y - uy * s + ux * q;
         if (i) p.lineTo(X, Y); else p.moveTo(X, Y);
       }
       p.lineTo(x, y);
-      p.moveTo(x - ux * 7 - uy * 4, y - uy * 7 + ux * 4); p.lineTo(x, y); p.lineTo(x - ux * 7 + uy * 4, y - uy * 7 - ux * 4);
+      p.moveTo(x - ux * h - uy * b, y - uy * h + ux * b); p.lineTo(x, y); p.lineTo(x - ux * h + uy * b, y - uy * h - ux * b);
     };
     const S0 = [0, 0, 0];
     const Rin = 1.3 * MODEL.R_IN, Rout = 1.15 * MODEL.R_OUT;
@@ -253,8 +265,16 @@ export class IonMarks {
         if (e.view !== o.view && !(o.quick && e.view && (e.i + this.turn) % 4)) { e.view = o.view; e.s = o.seen(at(R, z)); }
         return e.s;
       };
+      // (the radii in the picture, from places a tenth apart, with one more at either end: past the eye the plane is larger than any
+      // step, and thousands of radii would be gone through there for nothing)
+      let Ra = Infinity, Rb = 0;
+      for (let R = Rin; R < 1.1 * Rout; R *= 1.1) {
+        const zs = zBase(R);
+        if (near(R, 0) || near(R, zs) || near(R, -zs) || near(R, 2.7 * zs) || near(R, -2.7 * zs)) { Ra = Math.min(Ra, R / 1.1); Rb = R * 1.1; }
+      }
+      Ra = Math.max(Ra, Rin); Rb = Math.min(Rb, Rout);
       // the rain
-      for (const side of sides) radii(Rin, Rout, RAIN.gap * fine, scale, (R0, lod, n, k) => {
+      for (const side of sides) radii(Ra, Rb, RAIN.gap * fine, scale, (R0, lod, n, k) => {
         // (over the whole disk each way out has its radii between those of the next ones, or the drops stand in rings)
         const j = o.mode === 'all' ? id * 3 % 7 : 3, R = R0 * Math.exp(0.5 / 2 ** n * (j - 3) / 7), zs = zBase(R), top = 2.7 * zs;
         if (!near(R, side * zs) && !near(R, 0) && !near(R, side * top)) return;
@@ -286,17 +306,34 @@ export class IonMarks {
           // (faint where the rays crowd at the star)
           wave(c, x, y, ux, uy, 0.95 * s * ss(45, 130, Math.hypot(x - s0[0], y - s0[1])));
         });
-        // the scattered X-rays, down from there
-        if (c !== 'x' || o.mode === 'all') return;
-        const lean = 0.35 * (2 * rnd(n, k, 9) - 1) * (z.x - z.in), Q = at(R + lean, side * z.in), a = project(P), b = project(Q), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (L > 26) along(P, Q, Math.max(L, 60), rnd(n, k, 10), RAY.v / Math.max(L, 60), (x, y, ux, uy, f) => wave('x', x, y, ux, uy, 0.7 * s * ss(0, 0.3, f) * (1 - ss(0.85, 1, f))));
+      });
+      // scattered: into the disk on a face, and back out
+      for (const side of sides) for (const c of light) radii(Ra, Rb, SCAT.gap[c] * (o.mode === 'all' ? 2 : 1), scale, (R0, lod, n, k) => {
+        const h = side + (c === 'x' ? 3 : 6), R = R0 * (c === 'x' ? 1.04 : 0.95), z = kept(this.memo, `s${c},${n},${k},s`, () => stops(R, o.tauAt)), px = scale(R);
+        if (!(z[c] > 0) || !(px > 0) || !near(R, side * z[c])) return;
+        const s = sight(R, side * z[c], side, `t${c},${n},${k}`) * w * lod, lean = 2 * rnd(n + 16 * id, k, h) - 1, P = at(R, side * z[c]);
+        if (s < 0.03) return;
+        if (o.mode !== 'all') {
+          // (the FUV's way ends at its map's edge, the X-rays' begins at their first stop)
+          const up = SCAT.over / px, [A, B] = c === 'x' ? [P, at(R + 0.6 * lean * (z.x - z.in), side * z.in)] : [at(R - 0.7 * lean * up, side * (z.fuv + up)), P], a = project(A), b = project(B), L = Math.hypot(b[0] - a[0], b[1] - a[1]), fit = ss(14, 30, L);
+          // (what is left of the scattered X-rays, by the rates' law, against the first stop's)
+          const gone = c === 'x' ? kept(this.memo, `g${n},${k}`, () => Array.from({ length: 17 }, (_, i) => Math.exp(-Math.pow(columns(R, z.x + (z.in - z.x) * i / 16).up / ION.X[4], ION.X[5])))) : null;
+          if (fit > 0) along(A, B, Math.max(L, 75), rnd(n + 16 * id, k, h + 10), SCAT.v / Math.max(L, 75), (x, y, ux, uy, f) => {
+            const left = gone ? Math.pow(gone[Math.round(16 * f)] / gone[0], 0.15) : 1;
+            wave(c, x, y, ux, uy, 0.9 * s * fit * left * ss(0, 0.3, f) * (1 - ss(0.88, 1, f)), true);
+          });
+        }
+        // (outward at 25 to 80 degrees from the disk, either way along it; of every other place)
+        if (k & 1) return;
+        const t = 0.45 + 0.95 * rnd(n + 16 * id, k, h + 20), far = SCAT.out / px, dir = rnd(n + 16 * id, k, h + 30) < 0.7 ? 1 : -1;
+        along(P, at(R + dir * far * Math.cos(t), side * (z[c] + far * Math.sin(t))), 1.6 * SCAT.out, rnd(n + 16 * id, k, h + 40), SCAT.v / (1.6 * SCAT.out), (x, y, ux, uy, f) => wave(c, x, y, ux, uy, 0.75 * s * ss(0, 0.25, f) * (1 - ss(0.5, 1, f)), true));
       });
       if (o.mode !== 'all' && s0[2] > zN) for (const side of sides) for (const [deg, c] of FREE) {
         const a = deg * Math.PI / 180, r = o.reach, P = [u[0] * r * Math.cos(a), u[1] * r * Math.cos(a), side * r * Math.sin(a)], s = sight(0.4 * r * Math.cos(a), side * 0.4 * r * Math.sin(a), side, `f${deg}`) * w;
         if (s > 0.03) along(S0, P, RAY.pitch, rnd(deg, side + 1, id), RAY.v / RAY.pitch, (x, y, ux, uy, f) => wave(c, x, y, ux, uy, 0.8 * s * ss(45, 130, Math.hypot(x - s0[0], y - s0[1])) * (1 - ss(0.5, 1, f))));
       }
       // the sparks
-      if (o.mode !== 'all') radii(Rin, Rout, SPARK.gap, scale, (R, lod, n, k) => {
+      if (o.mode !== 'all') radii(Ra, Rb, SPARK.gap, scale, (R, lod, n, k) => {
         if (!near(R, 0)) return;
         const share = kept(this.memo, `a${n},${k}`, () => {
           // (how high the radionuclides give a third of the rate)
