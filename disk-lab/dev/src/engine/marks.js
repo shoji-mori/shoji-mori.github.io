@@ -1,19 +1,19 @@
 // What ionizes the disk, on its way (the owner, 2026-12-24, of the ionization's colours: "how about adding arrows, or something like
 // rain"): over the picture of model/ionize.js's sources, on the canvas of the field lines,
 //   cosmic rays   a rain of short streaks from above and from below, each fading as the gas it has crossed stops it (the source's own
-//                 law). Where the disk is thick they splash and end at a broken line, the depth of 96 g cm^-2 that stops them
-//                 (ionize.js S_CR; crossed, it leaves 15 % of them); farther out no place is so deep, and they fall through. (The
-//                 owner, 2026-12-24: "it would be good to see where the cosmic rays can no longer get through".)
-//   X-rays, FUV   small waves with an arrow's head, from the star along straight rays to where the gas stops them: the FUV where it
-//                 ends in the map (ionize.js fuvDepth), the X-rays behind 1.7 g cm^-2, the column that scatters them.
-//   scattered     the same arrows, bent at that place into the disk, two ways from each (the owner, 2026-12-24: "X-rays and the UV
-//                 have a scattered part, don't they?", and of small arrows both in and out: "I wanted the part that goes on into
-//                 the disk"). X-rays, scattered by electrons, thin by the rates' own law, on past the depth where they lead to the
-//                 one where they give a hundredth of the rate. But for its upper edge the X-rays' band is theirs (half way down it
-//                 the direct ones give under a thousandth of the rate, from 0.4 to 12 au). FUV, by dust and, for Ly alpha, by the
-//                 atomic hydrogen over the disk (Bethell & Bergin 2011), a little way, to 0.1 g cm^-2 over it, the most that
-//                 Perez-Becker & Chiang (2011) give the FUV: the model does not compute its scattering. What goes back out is not
-//                 drawn.
+//                 law): where the disk is thick they are gone well over the midplane, farther out they fall through.
+//   X-rays, FUV   small waves with an arrow's head, from the star along straight rays to where the gas scatters them: the X-rays behind
+//                 1.7 g cm^-2, the FUV half a scale height over the depth it reaches (a guide: the model does not compute it).
+//   scattered     smaller ones that each such arrow sets off where it arrives, fanning out into the disk (the owner, 2026-12-24: "I
+//                 wanted the part that goes on into the disk"; the next day, of some that began between the rays, out of nothing: "the
+//                 direct light should come first, and they arise from it"). X-rays, scattered by electrons, thin by the rates' own law.
+//                 But for its upper edge the X-rays' band is theirs (half way down it the direct ones give under a thousandth of the
+//                 rate, from 0.4 to 12 au). FUV, by dust and, for Ly alpha, by the atomic hydrogen over the disk (Bethell & Bergin
+//                 2011), as far as 0.1 g cm^-2, the most that Perez-Becker & Chiang (2011) give it. What goes back out is not drawn.
+//   their depths  a thin broken line for each of the three, in its colour: 96 g cm^-2 of gas from above for the cosmic rays (ionize.js
+//                 S_CR; 15 % of them are left), the X-rays where as much is left of the scattered ones (4.7 g cm^-2), the FUV at its
+//                 edge in the map (fuvDepth). Guides, not walls: the marks fade through them (the owner, 2026-12-25, of the first, the
+//                 cosmic rays' alone, strong, with drops that splashed on it: "too clear a border; let them just die away about there").
 //   26Al          small sparks where they lead or nearly: decays in the gas itself. Few, faint and near the map's own amber: the weakest
 //                 of the sources (the owner, 2026-12-24, of the first ones, large and white: "they stand out too much, perhaps").
 //   heat          the hot gas itself, seething where it is hot enough (ionize.js heatT): dark and light patches that well up and go,
@@ -38,20 +38,22 @@ const RAIN = { gap: 24, pitch: 62, len: 18, v: 95, tilt: 0.22 }, RAY = { gap: 19
 // (the heat's patches: one for each cell x cell pixels, as many as `max`, larger if that is too few, so that they grow as one comes
 // near; r, their half-height over the cell's side, flat, how much longer they are; the flashes the same, `fly` pixels the electron's way)
 const HEAT = { cell: 10, max: 420, r: 1.1, flat: 1.75, life: 1.9, dark: 0.55, light: 0.6 }, FLASH = { cell: 38, max: 90, r: 9, fly: 34, beat: 1.5, electron: '#d9f1ff', ion: '#ffd08a' };
-const PATCH = { dark: ['120,28,18', 1, 0.5, 0.5], light: ['255,176,84', 1, 0.45, 0.5], flash: ['255,232,180', 1, 0.3, 0.62] };
-const WAVE = { fuv: { len: 27.5, lam: 11, a: 3.8 }, x: { len: 21.6, lam: 5.4, a: 3 } };
+const PATCH = { x: ['190,232,255', 0.9, 0.3, 0.4], fuv: ['226,204,255', 0.9, 0.3, 0.4], dark: ['120,28,18', 1, 0.5, 0.5], light: ['255,176,84', 1, 0.45, 0.5], flash: ['255,232,180', 1, 0.3, 0.62] };
+const WAVE = { fuv: { len: 27.5, lam: 11, a: 2.6 }, x: { len: 21.6, lam: 5.4, a: 2 } };
 // (a wave's form: how far behind the arrow's tip, how far to its side. Its last stretch, under the head, is a straight shaft: a wave up to
-// the tip would make the head look bent; the owner, 2026-12-24)
-const SHAFT = 13;
+// the tip would make the head look bent; the owner, 2026-12-24, and the next day: half as long, and lower waves)
+const SHAFT = 6.5;
 const FORM = Object.fromEntries(Object.entries(WAVE).map(([c, { len, lam, a }]) => [c, Array.from({ length: Math.round(len / 1.2) + 1 }, (_, i, n = Math.round(len / 1.2)) => {
   const s = len * i / n;
   return [len + SHAFT - s, a * Math.sin(2 * Math.PI * s / lam) * ss(0, lam / 2, s) * ss(0, lam / 2, len - s)];
 })]));
-// (the scattered light's: gap, how far apart the places it enters at are besides the rays' own ends; ways, the two ways in: how far out
-// for each length down, from and to; pitch, v: as RAY's, of those from between the rays, which take the two ways by turns; over, how far
-// over its edge, in scale heights, the FUV is scattered there: by the thin gas on top)
-const SCAT = { gap: { x: 42, fuv: 62 }, ways: { x: [[0.9, 1.7], [-0.5, 0.35]], fuv: [[0.9, 1.6], [-0.7, 0.2]] }, pitch: 80, v: 46, over: 0.5, X_END: 0.01, FUV_END: 0.1 };
-const STOP = { dash: [7, 5], splash: 26 };   // (the cosmic rays' line, and how far a drop would fall while its splash is seen)
+// (the scattered light's: gap, pitch, as RAY's, of the rays on a face, more of them and fewer arrows on each; ways, those an arrow sets
+// off: how far out for each length down, from and to; v, their speed; over, how far over its depth, in scale heights, the FUV is scattered;
+// ends, how far down they go: the X-rays to where X_END of them is left, the FUV to FUV_END g cm^-2 over it)
+const SCAT = { gap: { x: 110, fuv: 135 }, pitch: 230, ways: { x: [[1.1, 1.9], [0.1, 0.6], [-0.9, -0.3]], fuv: [[1, 1.8], [-0.5, 0.3]] }, v: 36, over: 0.5, X_END: 0.002, FUV_END: 0.1 };
+const FADE = { cr: 0.45, scat: 0.3 };   // (a mark's strength by the share q of its source that is left: q^FADE, or the last of it would not be seen)
+const GLOW = { r: 11, a: 0.75, life: 0.8 };   // (where the light is scattered: its size in pixels, its strength, how long it lasts, s)
+const DEPTH = { dash: [5, 6], width: 1.1, a: { fuv: 0.5, x: 0.5, cr: 0.5 } };   // (the lines of the depths)
 const FREE = [[24, 'x'], [38, 'fuv'], [56, 'x'], [74, 'fuv']];   // (light that leaves over the disk, through the wind: its angle from the midplane, degrees)
 const NB = 8;                 // (levels of opacity a colour is drawn in)
 
@@ -63,38 +65,43 @@ export function rainLeft(R, z, side = 1) {
   const { up, down } = columns(R, z), S = z * side >= 0 ? up : down;
   return 2 * cosmicRays(S, 1e9) / ION.CR;
 }
-// Where the star's light ends at the radius R: { fuv, x } the heights (au) where a ray from the star is stopped (tauAt: the starlight's
-// optical depth from the star to a point, renderer.js). Down from 9 scale heights, then by halves
-export function stops(R, tauAt) {
-  const H = Hof(R), along = (z) => tauAt([R, 0, z]) * PER_TAU;
-  const down = (gone, top) => {
-    let hi = top, lo = null;
-    for (let z = top - 0.15 * H; z > -0.01 * H; z -= 0.15 * H) { if (gone(Math.max(z, 0))) { lo = Math.max(z, 0); break; } hi = z; }
-    if (lo === null) return 0;
-    for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; }
-    return (lo + hi) / 2;
-  };
-  const x = down((z) => along(z) > X_STOP, 9 * H), fuv = down((z) => fuvDepth(columns(R, z).up, along(z)) > 0, 9 * H);
-  return { x, fuv };
+// Where the star's light of the kind c ends at the radius R: the height (au) where a ray from the star is stopped, 0 where it reaches the
+// midplane (tauAt: the starlight's optical depth from the star to a point, renderer.js). Down from 9 scale heights, then by halves
+export function stopAt(c, R, tauAt) {
+  const H = Hof(R), top = 9 * H, along = (z) => tauAt([R, 0, z]) * PER_TAU, gone = c === 'x' ? (z) => along(z) > X_STOP : (z) => fuvDepth(columns(R, z).up, along(z)) > 0;
+  let hi = top, lo = null;
+  for (let z = top - 0.15 * H; z > -0.01 * H; z -= 0.15 * H) { if (gone(Math.max(z, 0))) { lo = Math.max(z, 0); break; } hi = z; }
+  if (lo === null) return 0;
+  for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
 
-// How far down the scattered light is drawn at R, from the heights where it enters (stops): the X-rays to where they give X_END of the rate,
-// or to the hot gas; the FUV to FUV_END g cm^-2 over it. And the height where the gas over it stops the cosmic rays (null: nowhere)
-const heightOf = (gone, hi) => { let lo = 0; if (!gone(0)) return 0; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
-export const scatterEnd = (c, R, z, tauAt) => (c === 'fuv' ? heightOf((h) => columns(R, h).up > SCAT.FUV_END, z.fuv)
-  : heightOf((h) => { const t = tauAt([R, 0, h]), q = ionization(R, h, t, 0); return q.x < SCAT.X_END * q.sum || leading(q, tempAt(R, h / Hof(R), Math.log(Math.max(t, 1e-30)))) === 'heat'; }, z.x));
-export const rainStop = (R) => (columns(R, 0).up > ION.S_CR ? heightOf((h) => columns(R, h).up > ION.S_CR, 6 * Hof(R)) : null);
+// The share of the scattered X-rays, and of the FUV, left behind S g cm^-2 from above
+const xLeft = (S) => Math.exp(-Math.pow(S / ION.X[4], ION.X[5])), fuvLeft = (S) => Math.exp(-S / ION.FUV[0]);
+const xBehind = (q) => ION.X[4] * Math.pow(-Math.log(q), 1 / ION.X[5]);
+// The column (g cm^-2) each reaches: the cosmic rays' own, and where as much is left of the scattered X-rays
+export const REACH = { cr: ION.S_CR, x: xBehind(2 * cosmicRays(ION.S_CR, 1e9) / ION.CR) };
 
-// the upper half of the line at that height: its pieces outward, as places [R, z], each closed on the midplane where the disk grows too thin
-export function rainLine() {
-  const lo = 1.3 * MODEL.R_IN, n = 90, Rs = Array.from({ length: n + 1 }, (_, i) => lo * Math.pow(1.15 * MODEL.R_OUT / lo, i / n)), z = Rs.map(rainStop), runs = [];
-  const tip = (a, b) => { for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (rainStop(m) === null) b = m; else a = m; } return a; };   // (a: where it is thick enough)
+const heightOf = (gone, hi) => { let lo = 0; if (!gone(0)) return 0; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
+// How far down the scattered light is drawn at R, from the height z where it is scattered: SCAT's ends, or the hot gas
+export const scatterEnd = (c, R, z, tauAt) => (c === 'fuv' ? heightOf((h) => columns(R, h).up > SCAT.FUV_END, z)
+  : heightOf((h) => { const t = tauAt([R, 0, h]); return columns(R, h).up > xBehind(SCAT.X_END) || leading(ionization(R, h, t, 0), tempAt(R, h / Hof(R), Math.log(Math.max(t, 1e-30)))) === 'heat'; }, z));
+// The height at R where the source c has its depth (null: it gets through the whole disk)
+export function depthAt(c, R, tauAt) {
+  const gone = c === 'fuv' ? (h) => fuvDepth(columns(R, h).up, tauAt([R, 0, h]) * PER_TAU) > 0 : (h) => columns(R, h).up > REACH[c];
+  return gone(0) ? heightOf(gone, 9 * Hof(R)) : null;
+}
+// the upper half of its line: its pieces outward, as places [R, z], each closed on the midplane where the disk grows too thin
+export function depthLine(c, tauAt) {
+  const lo = 1.3 * MODEL.R_IN, n = 180, at = (R) => depthAt(c, R, tauAt), Rs = Array.from({ length: n + 1 }, (_, i) => lo * Math.pow(1.15 * MODEL.R_OUT / lo, i / n)), z = Rs.map(at), runs = [];
+  const tip = (a, b) => { for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (at(m) === null) b = m; else a = m; } return a; };   // (a: where it is thick enough)
+  // (it comes down to the midplane steeply: from R, the last place found, to its end)
+  const steep = (R, end) => [0.5, 0.8, 0.95].map((f) => [R + (end - R) * f, at(R + (end - R) * f) || 0]).concat([[end, 0]]);
   for (let i = 0; i <= n; i++) {
     if (z[i] === null) continue;
-    if (!i || z[i - 1] === null) { runs.push([]); if (i) runs.at(-1).push([tip(Rs[i], Rs[i - 1]), 0]); }
+    if (!i || z[i - 1] === null) runs.push(i ? steep(Rs[i], tip(Rs[i], Rs[i - 1])).reverse() : []);
     runs.at(-1).push([Rs[i], z[i]]);
-    // (it comes down to the midplane steeply)
-    if (i < n && z[i + 1] === null) { const end = tip(Rs[i], Rs[i + 1]); for (const f of [0.5, 0.8, 0.95]) { const R = Rs[i] + (end - Rs[i]) * f; runs.at(-1).push([R, rainStop(R) || 0]); } runs.at(-1).push([end, 0]); }
+    if (i < n && z[i + 1] === null) runs.at(-1).push(...steep(Rs[i], tip(Rs[i], Rs[i + 1])));
   }
   return runs;
 }
@@ -127,7 +134,7 @@ function radii(lo, hi, gap, pxPer, at) {
 }
 
 export class IonMarks {
-  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.bends = []; this.lines = []; this.sparks = []; this.hot = []; this.ink = {}; this.dabs = {}; this.sight = new Map(); this.turn = 0; }
+  constructor() { this.t = 0; this.amp = 0; this.mode = null; this.memo = new Map(); this.key = null; this.laid = null; this.ways = []; this.bends = []; this.lines = []; this.sparks = []; this.hot = []; this.glows = []; this.ink = {}; this.dabs = {}; this.sight = new Map(); this.phases = new Map(); this.turn = 0; }
 
   // the strokes of a colour at an opacity, gathered by its levels
   pen(c, a) { const b = Math.min(NB - 1, Math.floor(a * NB)), s = this.ink[c] || (this.ink[c] = []); return s[b] || (s[b] = new Path2D()); }
@@ -139,7 +146,7 @@ export class IonMarks {
     // (where they go on the screen is laid once for a view; while it stands, 30 times a second, they only move on along it)
     const laid = [o.view, ...cam.fwd, ...cam.up, ...cam.at, W, H, o.quick, ...o.planes.map((p) => p.w)].join();
     if (this.laid !== laid) { this.laid = laid; this.lay(cam, W, H, o); }
-    this.ink = {};
+    this.ink = {}; this.glows = [];
     for (const w of this.ways) {
       const go = w.start + this.t * w.rate, f = go - Math.floor(go), { L, pitch, a, ux, uy, za, zb } = w;
       for (let i = Math.ceil(w.lo * L / pitch - f); (i + f) * pitch <= w.hi * L; i++) {
@@ -152,16 +159,18 @@ export class IonMarks {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const h of this.hot) this.seethe(g, h, this.t, W, H);   // (under the other marks)
     g.lineCap = 'round'; g.lineJoin = 'round';
-    // where the cosmic rays stop
+    // how deep they come
     if (this.lines.length) {
-      g.setLineDash(STOP.dash);
-      for (const [color, width, a] of [['#0b1020', 3.4, 0.4], [MARK_COLORS.cr, 1.6, 0.95]]) for (const l of this.lines) {
-        g.strokeStyle = color; g.lineWidth = width; g.globalAlpha = a * l.s * this.amp; g.beginPath();
+      g.setLineDash(DEPTH.dash); g.lineWidth = DEPTH.width;
+      for (const l of this.lines) {
+        g.strokeStyle = MARK_COLORS[l.c]; g.globalAlpha = DEPTH.a[l.c] * l.s * this.amp; g.beginPath();
         for (const p of l.parts) p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
         g.stroke();
       }
       g.setLineDash([]);
     }
+    // (a soft light where the star's is scattered)
+    for (const [c, x, y, r, a] of this.glows) { g.globalAlpha = a * this.amp; g.drawImage(this.dab(c), x - r, y - r, 2 * r, 2 * r); }
     // (a dark edge under each, for the light parts of the picture)
     for (const [dark, width] of [[true, 3.2], [false, 1.4]]) for (const c of Object.keys(this.ink)) {
       g.strokeStyle = dark ? '#0b1020' : MARK_COLORS[c]; g.lineWidth = width;
@@ -170,34 +179,35 @@ export class IonMarks {
     g.globalAlpha = 1;
   }
 
-  // the star's light that is scattered into the disk: b, the ray (from a along u, L long on the screen; 0: only what is scattered is
-  // drawn), its two ways on (ways: along u, L long, k its light at places down it), the arrows on it `pitch` apart
+  // the star's light along a ray and what it sets off: b, the ray (from a along u, L long on the screen), the arrows on it `pitch` apart;
+  // as each arrives it is taken in at the ray's end, a soft light shows there, and from it come the smaller ones, one along each of the
+  // ways on (ways: along u, L long, v their speed, z their size, k their light at places down it)
   bend(b, t) {
-    const go = b.start + t * b.rate, f = go - Math.floor(go), form = FORM[b.c], len = form[0][0], far = Math.max(b.L + len, ...b.ways.map((w) => b.L + w.L));
-    // (an arrow whose tip has come the way l, as much of it as lies on a piece of the way from l0 to l1; z: its size)
-    const piece = (x, y, ux, uy, l, l0, l1, a, z = 1) => {
+    const go = b.start + t * b.rate, f = go - Math.floor(go), form = FORM[b.c], len = form[0][0], V = b.pitch * b.rate, X = b.a[0] + b.ux * b.L, Y = b.a[1] + b.uy * b.L;
+    // (an arrow from x, y along u whose tip has come the way l, as much of it as lies on the way, `end` long; z: its size)
+    const piece = (x, y, ux, uy, l, end, a, z = 1) => {
       if (a < 0.06) return;
-      const p = this.pen(b.c, a);
+      const p = this.pen(b.c, a), foot = l - form.at(-1)[0] * z, tip = Math.min(l, end);
       let on = false;
       for (const [d, q] of form) {
         const w = l - d * z;
-        if (w < l0 || w > l1) continue;
-        const X = x + ux * (w - l0) - uy * q * z, Y = y + uy * (w - l0) + ux * q * z;
-        if (on) p.lineTo(X, Y); else { if (w - l0 < 3 && l0 > 0) { p.moveTo(x, y); p.lineTo(X, Y); } else p.moveTo(X, Y); on = true; }
+        if (w < 0 || w > end) continue;
+        const px = x + ux * w - uy * q * z, py = y + uy * w + ux * q * z;
+        if (on) p.lineTo(px, py); else { p.moveTo(px, py); on = true; }
       }
-      const tip = Math.min(l, l1) - l0, foot = l - form.at(-1)[0] * z - l0, X = x + ux * tip, Y = y + uy * tip;
-      if (on) p.lineTo(X, Y); else if (l0 + foot < l1) { p.moveTo(x + ux * Math.max(0, foot), y + uy * Math.max(0, foot)); p.lineTo(X, Y); }
-      if (l <= l1) { const h = Math.min(7 * z, l - l0), n = 4 * h / 7; p.moveTo(X - ux * h - uy * n, Y - uy * h + ux * n); p.lineTo(X, Y); p.lineTo(X - ux * h + uy * n, Y - uy * h - ux * n); }
+      if (foot < end) { const w = Math.max(0, foot); if (!on) p.moveTo(x + ux * w, y + uy * w); p.lineTo(x + ux * tip, y + uy * tip); }
+      if (l <= end) { const h = Math.min(7 * z, l), n = 4 * h / 7, px = x + ux * l, py = y + uy * l; p.moveTo(px - ux * h - uy * n, py - uy * h + ux * n); p.lineTo(px, py); p.lineTo(px - ux * h + uy * n, py - uy * h - ux * n); }
     };
-    for (let i = Math.max(0, Math.ceil(b.lo / b.pitch - f)); (i + f) * b.pitch <= far; i++) {
-      const l = (i + f) * b.pitch;
+    const last = Math.max(len / V, GLOW.life, ...b.ways.map((w) => w.L / w.v));   // (how long after an arrow's arrival there is still something of it)
+    for (let i = Math.max(0, Math.ceil(b.lo / b.pitch - f)); (i + f) * b.pitch <= b.L + last * V; i++) {
+      const l = (i + f) * b.pitch, e = (l - b.L) / V;
       // (faint where the rays crowd at the star)
-      if (b.L && l < b.L + len) piece(b.a[0], b.a[1], b.ux, b.uy, l, 0, b.L, 0.95 * b.s * ss(45, 130, l));
-      const turn = Math.floor(go) - i;   // (the arrow's own number)
-      for (const [j, w] of b.ways.entries()) {
-        if (!b.L && b.ways.length > 1 && (turn & 1) !== j) continue;
-        const x = l - b.L;
-        if (x > 0 && x < w.L) piece(w.x, w.y, w.ux, w.uy, l, b.L, b.L + w.L, 0.95 * b.s * w.fit * ss(1, 10 * w.z, x) * w.k[Math.round(8 * x / w.L)] * (1 - ss(0.86, 1, x / w.L)), w.z);
+      if (l < b.L + len) piece(b.a[0], b.a[1], b.ux, b.uy, l, b.L, 0.95 * b.s * ss(45, 130, l));
+      if (e <= 0 || !b.ways.length) continue;
+      if (e < GLOW.life) this.glows.push([b.c, X, Y, GLOW.r * (0.6 + 0.4 * e / GLOW.life), GLOW.a * b.s * ss(0, 0.12, e) * (1 - ss(0.2, 1, e / GLOW.life))]);
+      for (const w of b.ways) {
+        const x = w.v * e;
+        if (x < w.L) piece(X, Y, w.ux, w.uy, x, w.L, 0.95 * b.s * w.fit * ss(3, 24 * w.z, x) * w.k[Math.round(8 * x / w.L)] * (1 - ss(0.75, 1, x / w.L)), w.z);
       }
     }
   }
@@ -248,6 +258,7 @@ export class IonMarks {
   // the ways of the marks and the places of the sparks on a screen, and the hot gas's outline of W x H CSS pixels
   lay(cam, W, H, o) {
     this.ways = []; this.bends = []; this.lines = []; this.sparks = []; this.hot = []; this.turn++;
+    for (const lane of this.phases.values()) for (const [key, v] of lane) if (v.turn < this.turn - 1) lane.delete(key);   // (rays gone from the picture)
     if (this.sight.size > 6000) this.sight.clear();
     const eye = cam.pos, zN = Math.min(0.05, 0.02 * cam.d);
     if (this.key !== o.model) { this.key = o.model; this.memo.clear(); }
@@ -347,69 +358,64 @@ export class IonMarks {
         if (s < 0.03) return;
         // (what is left of it at places down its way, over the way's length)
         const left = kept(this.memo, `r${side},${n},${k},${j}`, () => Array.from({ length: 33 }, (_, i) => rainLeft(R, side * (top - 2 * top * i / 32), side)));
-        const end = o.mode === 'all' ? zs : -top, stop = o.mode === 'all' ? null : kept(this.memo, `c${n},${k},${j}`, () => rainStop(R));
-        // (where along its way on the screen it is stopped)
-        const a0 = project(at(R + lean * top, side * top)), a1 = stop === null ? null : project(at(R + lean * stop, side * stop)), hit = a1 && a1[2] > zN && a0[2] > zN ? Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) : Infinity;
-        along(at(R + lean * top, side * top), at(R + lean * end, side * end), RAIN.pitch, rnd(n + 16 * id, k, h + 2), RAIN.v * (0.85 + 0.3 * rnd(n + 16 * id, k, h + 4)) / RAIN.pitch, (x, y, ux, uy, f, l) => {
-          const i = 32 * f * (top - end) / (2 * top), m = Math.min(Math.floor(i), 31), q = left[m] + (left[m + 1] - left[m]) * (i - m);
-          const past = l - hit, a = 0.8 * s * Math.pow(q, 0.45) * ss(0, 0.12, f) * (1 - ss(0.9, 1, f)) * (past > 0 ? 1 - past / STOP.splash : 1);
+        const end = o.mode === 'all' ? zs : -top;
+        along(at(R + lean * top, side * top), at(R + lean * end, side * end), RAIN.pitch, rnd(n + 16 * id, k, h + 2), RAIN.v * (0.85 + 0.3 * rnd(n + 16 * id, k, h + 4)) / RAIN.pitch, (x, y, ux, uy, f) => {
+          const i = 32 * f * (top - end) / (2 * top), m = Math.min(Math.floor(i), 31), q = Math.pow(left[m] + (left[m + 1] - left[m]) * (i - m), FADE.cr), a = 0.8 * s * q * ss(0, 0.12, f) * (1 - ss(0.9, 1, f));
           if (a < 0.05) return;
-          // (stopped: it splashes, back along its way and to both sides)
-          if (past > 0) {
-            const p = pen('cr', Math.min(1, 2.2 * a)), X = x - ux * past, Y = y - uy * past, d = 2.5 + 0.22 * past, up = 1.5 + 0.12 * past;
-            for (const v of [-1, 1]) { p.moveTo(X - v * uy * 0.45 * d, Y + v * ux * 0.45 * d); p.lineTo(X - v * uy * d - ux * up, Y + v * ux * d - uy * up); }
-            return;
-          }
-          // (a drop: its tail half as bright as its head)
-          const p = pen('cr', a), q0 = pen('cr', 0.45 * a), xm = x - ux * 0.4 * RAIN.len, ym = y - uy * 0.4 * RAIN.len;
-          p.moveTo(xm, ym); p.lineTo(x, y); q0.moveTo(x - ux * RAIN.len, y - uy * RAIN.len); q0.lineTo(xm, ym);
+          // (a drop: its tail half as bright as its head; it grows shorter as it fades)
+          const p = pen('cr', a), q0 = pen('cr', 0.45 * a), l = RAIN.len * (0.45 + 0.55 * q), xm = x - ux * 0.4 * l, ym = y - uy * 0.4 * l;
+          p.moveTo(xm, ym); p.lineTo(x, y); q0.moveTo(x - ux * l, y - uy * l); q0.lineTo(xm, ym);
         });
       });
-      // the two ways into the disk of the light scattered at R and the height z0 (z: stops there): each with its light at nine places down it
-      const waysIn = (c, R, side, z, z0, key, i, k) => SCAT.ways[c].map(([t0, t1], m) => {
+      // the ways into the disk of the light scattered at R and the height z0: each with its light at nine places down it
+      const waysIn = (c, R, side, z0, key, i, k) => SCAT.ways[c].map(([t0, t1], m) => {
         const w = kept(this.memo, `w${c},${key},${side},${id},${m}`, () => {
-          const t = t0 + (t1 - t0) * rnd(i, k, 50 + m + side), R1 = Math.min(Rout, Math.max(Rin, R + t * (z0 - scatterEnd(c, R, z, o.tauAt)))), z1 = Math.min(scatterEnd(c, R1, { [c]: z0 * R1 / R }, o.tauAt), z0);
-          const left = (f) => Math.exp(-Math.pow(columns(R + (R1 - R) * f, z0 + (z1 - z0) * f).up / ION.X[4], ION.X[5]));
-          return { R1, z1, k: Array.from({ length: 9 }, (_, j) => (c === 'x' ? Math.pow(left(j / 8) / left(0), 0.1) : 1 - 0.4 * j / 8)) };
+          const t = t0 + (t1 - t0) * rnd(i, k, 50 + m + side), R1 = Math.min(Rout, Math.max(Rin, R + t * (z0 - scatterEnd(c, R, z0, o.tauAt)))), z1 = Math.min(scatterEnd(c, R1, z0 * R1 / R, o.tauAt), z0);
+          const left = (f) => (c === 'x' ? xLeft : fuvLeft)(columns(R + (R1 - R) * f, z0 + (z1 - z0) * f).up);
+          return { R1, z1, k: Array.from({ length: 9 }, (_, j) => Math.pow(left(j / 8), FADE.scat)) };
         });
-        const a = project(at(R, side * z0)), b = project(at(w.R1, side * w.z1)), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        return a[2] > zN && b[2] > zN && L > 12 && L < 3 * W ? { x: a[0], y: a[1], ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, L, k: w.k, fit: ss(12, 20, L), z: Math.min(1, Math.max(0.55, L / 42)) } : null;
+        const a = project(at(R, side * z0)), b = project(at(w.R1, side * w.z1)), L = Math.hypot(b[0] - a[0], b[1] - a[1]), size = Math.min(0.9, Math.max(0.6, L / 60));
+        // (on a short way they are smaller and slower)
+        return a[2] > zN && b[2] > zN && L > 12 && L < 3 * W ? { ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L, L, k: w.k, fit: ss(12, 20, L), z: size, v: SCAT.v * size * (0.85 + 0.3 * rnd(i, k, 60 + m)) } : null;
       }).filter(Boolean);
       // the star's light: each kind along rays to its end at radii of its own
-      const s0 = project(S0);
-      for (const side of sides) for (const c of light) radii(Rin, Rout, RAY.gap, scale, (R0, lod, n, k) => {
+      const s0 = project(S0), face = o.mode !== 'all';
+      // (near the star the rays of a side lie on one another: each new one takes the widest free stretch between the others' arrows)
+      const phase = (side, key) => {
+        const lane = kept(this.phases, `${id},${side},${face}`, () => new Map()), was = lane.get(key);
+        if (was) { was.turn = this.turn; return was.f; }
+        const at = [...lane.values()].map((v) => v.f).sort((a, b) => a - b);
+        let f = rnd(id, side + 1, 7), room = 0;
+        at.forEach((a, i) => { const d = (i + 1 < at.length ? at[i + 1] : at[0] + 1) - a; if (d > room + 1e-9) { room = d; f = (a + d / 2) % 1; } });
+        lane.set(key, { f, turn: this.turn });
+        return f;
+      };
+      if (s0[2] > zN) for (const side of sides) for (const c of light) radii(Rin, Rout, face ? SCAT.gap[c] : RAY.gap, scale, (R0, lod, n, k) => {
         const R = R0 * (c === 'fuv' ? 1 : 1.25);   // (between the other's)
         if (R > Rout) return;
-        const z = kept(this.memo, `s${c},${n},${k}`, () => stops(R, o.tauAt)), P = at(R, side * z[c]);
-        if (!(z[c] > 0) || !(s0[2] > zN)) return;
+        const z = kept(this.memo, `s${c},${n},${k}`, () => stopAt(c, R, o.tauAt)), zs = z + (face && c === 'fuv' ? SCAT.over * Hof(R) : 0);
+        if (!(z > 0)) return;
         // (a ray is there for its end: those that end far out of the picture would only pile up along the surface, over one another)
-        const e = project(P), s = sight(R, side * z[c], side, `${c},${n},${k}`) * w * lod * (1 - ss(1.15, 1.9, e[2] > zN ? beyond(s0, e) : 9));
-        if (s < 0.03) return;
-        const L = Math.hypot(e[0] - s0[0], e[1] - s0[1]);
-        if (L > 6) this.bends.push({ c, a: s0, ux: (e[0] - s0[0]) / L, uy: (e[1] - s0[1]) / L, L, lo: 0, s, pitch: RAY.pitch, rate: RAY.v / RAY.pitch, start: rnd(n + 16 * id, k, c === 'x' ? 7 : 8), ways: o.mode === 'all' ? [] : waysIn(c, R, side, z, z[c], `${n},${k}`, n + 16 * id, k) });
+        const e = project(at(R, side * zs)), out = w * lod * (1 - ss(1.15, 1.9, e[2] > zN ? beyond(s0, e) : 9));
+        if (out < 0.03) return;
+        const s = out * sight(R, side * z, side, `${c},${n},${k}`), L = Math.hypot(e[0] - s0[0], e[1] - s0[1]), pitch = face ? SCAT.pitch : RAY.pitch;
+        if (s < 0.03 || !(L > 6)) return;
+        this.bends.push({ c, a: s0, ux: (e[0] - s0[0]) / L, uy: (e[1] - s0[1]) / L, L, lo: 0, s, pitch, rate: RAY.v / pitch, start: phase(side, `${c},${n},${k}`), ways: face ? waysIn(c, R, side, zs, `${n},${k}`, n + 16 * id, k) : [] });
       });
-      // and scattered from between those rays
-      if (o.mode !== 'all') for (const side of sides) for (const c of light) radii(Ra, Rb, SCAT.gap[c], scale, (R0, lod, n, k) => {
-        const R = R0 * (c === 'x' ? 1.06 : 0.94), z = kept(this.memo, `s${c},${n},${k},s`, () => stops(R, o.tauAt));
-        if (!(z[c] > 0) || !near(R, side * z[c])) return;
-        const s = sight(R, side * z[c], side, `t${c},${n},${k}`) * w * lod;
-        if (s < 0.03) return;
-        const h = side + (c === 'x' ? 3 : 6), ways = waysIn(c, R, side, z, z[c] + (c === 'fuv' ? SCAT.over * Hof(R) : 0), `${n},${k},s`, n + 16 * id, k + 512);
-        if (!ways.length) return;
-        // (on a short way they are smaller and slower, and follow one another more closely)
-        const size = Math.max(...ways.map((v) => v.z)), pitch = Math.min(SCAT.pitch, Math.max(...ways.map((v) => v.L)) + 12);
-        this.bends.push({ c, a: s0, ux: 0, uy: 0, L: 0, lo: 0, s, pitch, rate: SCAT.v * size * (0.85 + 0.3 * rnd(n + 16 * id, k, h + 20)) / pitch, start: rnd(n + 16 * id, k, h + 10), ways });
-      });
-      // where the cosmic rays stop
-      if (o.mode !== 'all') for (const run of kept(this.memo, 'line', rainLine)) {
-        const pts = [...run, ...run.slice(0, -1).reverse().map(([R, z]) => [R, -z])].map(([R, z]) => project(at(R, z))), s = sight(run[run.length >> 1][0], 0, 0, `line${run.length}`) * w;
-        if (s < 0.03 || run.length < 3) continue;
+      // how deep each comes
+      if (face) for (const c of ['fuv', 'x', 'cr']) for (const run of kept(this.memo, `d${c}`, () => depthLine(c, o.tauAt))) {
+        if (run.length < 3) continue;
+        const s = sight(run[run.length >> 1][0], 0, 0, `d${c}${run.length}`) * w, closed = run.at(-1)[1] === 0, up = run, down = run.map(([R, z]) => [R, -z]);
+        if (s < 0.03) continue;
         const parts = [[]];
-        for (const [x, y, d] of pts) { if (!(d > zN) || Math.abs(x) > 20 * W || Math.abs(y) > 20 * H) { if (parts.at(-1).length) parts.push([]); } else parts.at(-1).push([x, y]); }
+        for (const half of closed ? [[...up, ...down.slice(0, -1).reverse()]] : [up, down]) {
+          for (const [x, y, d] of half.map(([R, z]) => project(at(R, z)))) { if (!(d > zN) || Math.abs(x) > 20 * W || Math.abs(y) > 20 * H) parts.push([]); else parts.at(-1).push([x, y]); }
+          parts.push([]);
+        }
         const xs = parts.flat().map((p) => p[0]);
-        if (xs.length && Math.max(...xs) - Math.min(...xs) > 24) this.lines.push({ parts, s });
+        if (xs.length && Math.max(...xs) - Math.min(...xs) > 24) this.lines.push({ c, parts: parts.filter((p) => p.length > 1), s });
       }
-      if (o.mode !== 'all' && s0[2] > zN) for (const side of sides) for (const [deg, c] of FREE) {
+      if (face && s0[2] > zN) for (const side of sides) for (const [deg, c] of FREE) {
         const a = deg * Math.PI / 180, r = o.reach, P = [u[0] * r * Math.cos(a), u[1] * r * Math.cos(a), side * r * Math.sin(a)], s = sight(0.4 * r * Math.cos(a), side * 0.4 * r * Math.sin(a), side, `f${deg}`) * w;
         if (s > 0.03) along(S0, P, RAY.pitch, rnd(deg, side + 1, id), RAY.v / RAY.pitch, (x, y, ux, uy, f) => wave(c, x, y, ux, uy, 0.8 * s * ss(45, 130, Math.hypot(x - s0[0], y - s0[1])) * (1 - ss(0.5, 1, f))));
       }

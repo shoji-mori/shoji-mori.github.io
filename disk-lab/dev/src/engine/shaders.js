@@ -1340,7 +1340,9 @@ vec4 face(vec3 rd) {
   pc = mix(pc, vec4(0.812, 0.890, 1.0, 1.0), 0.5 * uLinesF * footLine(g, q0, fl.r, tangle(R, p.z, l.r, pxF)) * hole);
 #endif
   float xc = R > uCrest.x ? uCrest.y - 0.5 * (az / R) * (az / R) / (uCrest.z * uCrest.z) : -1e3, xt = max(f.g * LN10, xc);
-  pc = mix(pc, vec4(1.0, 0.953, 0.875, 1.0), 0.95 * px(abs(xt) / max(fwidth(xt), 1e-6), 1.5) * hole * side(f.g * LN10 + 4.5) * uAnnF * diskShare(R));
+  // (thin and faint on the ionization's face, where it is no source's own depth and stood out over those, marks.js depthLine: the owner,
+  // 2026-12-25, "the lines of the borders look too strong")
+  pc = mix(pc, vec4(1.0, 0.953, 0.875, 1.0), (uCutQ == 4 ? 0.4 : 0.95) * px(abs(xt) / max(fwidth(xt), 1e-6), uCutQ == 4 ? 1.1 : 1.5) * hole * side(f.g * LN10 + 4.5) * uAnnF * diskShare(R));
   // (the dashes along both ln r and the height in the grid's scale heights, so that the part across the midplane has them too;
   // sd: within a dash, its distance from the dash's ends in pixels)
   float sPar = lnr * 9.0 + asin(clamp(p.z / r, -1.0, 1.0)) / gridH(lnr) * 0.8;

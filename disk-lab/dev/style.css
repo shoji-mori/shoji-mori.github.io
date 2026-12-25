@@ -452,7 +452,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .lines div{display:flex;align-items:center;gap:8px}
 #key .lines i{width:22px;height:0;border-top:1.5px solid #fff3df;flex:none}
 #key .lines i.dash{height:3px;border:none;background:repeating-linear-gradient(90deg,#6fd0ff 0 7px,transparent 7px 11px);box-shadow:0 0 0 1px rgba(10,13,24,.6)}
-#key .lines i.stop{height:2px;border:none;background:repeating-linear-gradient(90deg,#d4ffdd 0 7px,transparent 7px 12px);box-shadow:0 0 0 1px rgba(10,13,24,.6)}
+#key .lines i.deep{height:1.2px;border:none;background:linear-gradient(90deg,#e6d3ff 0 6px,transparent 6px 8px,#c9f0ff 8px 14px,transparent 14px 16px,#d4ffdd 16px)}
 #key .lines i.peb{height:2px;border:none;background:linear-gradient(90deg,#b07a52 0 50%,#e3f1ff 50% 100%);box-shadow:0 0 0 1px rgba(10,13,24,.45)}
 #key .lines i.dec{height:9px;border:none;background:linear-gradient(90deg,#74c98a 0 10px,#4e8a5e 10px 11.5px,#74c98a 11.5px)}
 #key .lines i.fl{border-top:1px solid rgba(207,227,255,.6)}

@@ -99,6 +99,13 @@ function drawLead(g, [x1, y1, x2, y2], mark, u) {
   g.restore();
 }
 
+// a text in lines as wide as w at most, broken after a space or a middle dot (not after a space that holds), as the page breaks it there
+export function broken(g, text, w) {
+  const out = [''];
+  for (const part of text.match(/[^ \u30fb]+[ \u30fb]?|[ \u30fb]/g)) { if (out.at(-1) && g.measureText((out.at(-1) + part).trimEnd()).width > w) out.push(part); else out[out.length - 1] += part; }
+  return out.map((l) => l.trimEnd());
+}
+
 // The key as the page draws it (style.css #key: 250 px wide, its padding, its rows), from the page's own spec of it (ui.js keySpec:
 // the title and its range's note, the bar's colours and numbers, or the regions' colours, the lines, the channel's velocity), at
 // (x, y) in picture px, its unit u; returns its box
@@ -120,7 +127,12 @@ function drawKey(g, spec, x, y, u) {
     rows.push({ kind: 'sw', y: hgt + u, items });
     hgt += u + (line + 1) * 18 * u - 4 * u + 7 * u;
   }
-  if (spec.lines && spec.lines.length) { rows.push({ kind: 'lines', y: hgt + 4 * u }); hgt += 4 * u + spec.lines.length * 18 * u - 3 * u; }
+  if (spec.lines && spec.lines.length) {
+    // (a row 18 px, 16 for each further line of its words)
+    let top = 0;
+    const items = spec.lines.map(([kind, name]) => { const text = broken(g, name, inner - 30 * u), it = { kind, text, top, h: (18 + 16 * (text.length - 1)) * u }; top += it.h; return it; });
+    rows.push({ kind: 'lines', y: hgt + 4 * u, items }); hgt += 4 * u + top - 3 * u;
+  }
   if (spec.vel) { rows.push({ kind: 'vel', y: hgt + 4 * u + 9 * u }); hgt += 22 * u; }
   hgt += 9 * u;
   g.fillStyle = 'rgba(14,17,25,.72)';
@@ -153,11 +165,10 @@ function drawKey(g, spec, x, y, u) {
       }
     } else if (r.kind === 'lines') {
       g.font = font(11.5 * u);
-      spec.lines.forEach(([kind, name], i) => {
-        const ly = ry + i * 18 * u + 9 * u, lx = x + px;
-        line(g, kind, lx, ly, 22 * u, u);
-        g.fillStyle = TEXT2; g.fillText(name, lx + 30 * u, ly);
-      });
+      for (const it of r.items) {
+        line(g, it.kind, x + px, ry + it.top + it.h / 2, 22 * u, u);
+        g.fillStyle = TEXT2; it.text.forEach((t, i) => g.fillText(t, x + px + 30 * u, ry + it.top + (9 + 16 * i) * u));
+      }
     } else if (r.kind === 'vel') {
       g.font = font(11.5 * u); g.fillStyle = TEXT2; g.fillText(spec.vel[0], x + px, ry);
       g.fillStyle = TEXT; g.textAlign = 'right'; g.fillText(spec.vel[1], x + px + inner, ry); g.textAlign = 'left';
@@ -165,7 +176,7 @@ function drawKey(g, spec, x, y, u) {
   }
   return { left: x, top: y, right: x + W, bottom: y + hgt };
 }
-// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the cosmic rays' (marks.js), the pebbles' two colours, the field)
+// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the depths the sources reach (marks.js), the pebbles' two colours, the field)
 function line(g, kind, x, y, w, u) {
   g.save();
   if (kind === 'dash') {
@@ -174,9 +185,8 @@ function line(g, kind, x, y, w, u) {
   } else if (kind === 'dec') {
     g.fillStyle = ION_COLORS.cr; g.fillRect(x, y - 4.5 * u, w, 9 * u);
     g.fillStyle = '#4e8a5e'; g.fillRect(x + 10 * u, y - 4.5 * u, 1.5 * u, 9 * u);
-  } else if (kind === 'stop') {
-    g.fillStyle = 'rgba(10,13,24,.6)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
-    g.fillStyle = MARK_COLORS.cr; for (let s = 0; s < w; s += 12 * u) g.fillRect(x + s, y - 0.8 * u, Math.min(7 * u, w - s), 1.6 * u);
+  } else if (kind === 'deep') {
+    ['fuv', 'x', 'cr'].forEach((c, i) => { g.fillStyle = MARK_COLORS[c]; g.fillRect(x + 8 * i * u, y - 0.6 * u, 6 * u, 1.2 * u); });
   } else if (kind === 'peb') {
     g.fillStyle = 'rgba(10,13,24,.45)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
     g.fillStyle = '#b07a52'; g.fillRect(x, y - u, w / 2, 2 * u);
