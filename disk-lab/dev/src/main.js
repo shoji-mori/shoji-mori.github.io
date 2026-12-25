@@ -66,8 +66,6 @@ const app = {
   setPlanets(list) {
     this.state.planets = list;
     this.engine.setModel({ planets: list });
-    const i = this.ui.reading?.planet;
-    if (i != null && !this.engine.model.planets[i]?.amp) this.ui.closeReading();
     this.ui.modelShown();
     this.ui.placeActions();
     this.writeHash();
@@ -94,7 +92,7 @@ const app = {
   },
   // The wind one-sided or symmetric (the first Disk Lab's opt.asym, the field aligned with the rotation: Mori, Bai & Tomida 2025;
   // its button at the wind's place, app.js L440-441, and its option under the wind's switch, L838 and L699). Part of the model, as
-  // the planets and the values are: the state at once; the picture, the field lines, the cut's face and the probe when the worker
+  // the planets and the values are: the state at once; the picture, the field lines and the cut's face when the worker
   // has made them again (engine.js setModel). The old engine eased it over about a second; here it is a switch.
   setAsym(on) {
     this.state.asym = !!on;
@@ -214,7 +212,6 @@ const app = {
     this.ui.updateKey(FACE_MAPS);   // (the gas line's key, or none)
     this.ui.recaption();
     this.ui.updateLabels(true);
-    this.ui.reread();
     this.writeHash();
   },
 
@@ -309,7 +306,6 @@ const app = {
     rail.hidden = !s.rail;
     if (reveal) { this.ui.layoutRail(); this.ui.updateRail(); }
     this.ui.updateKey(FACE_MAPS);   // (the jet's region in the regions' key while it is shown)
-    this.ui.reread();               // (and in the probe's card, with its line on a wind or an envelope that is not shown)
     this.engine.changed();
   },
 
@@ -318,10 +314,8 @@ const app = {
   // and the number of the stars behind (both times the default's). In the state and the link, and drawn at once; drag: a slider or
   // a colour on its way, the picture drawn fast as while the view moves.
   setSee(i, f, drag = false) {
-    const crossedZero = (this.state.op[i] === 0) !== (f === 0);
     this.state.op[i] = f;
     this.applyTune(drag);
-    if (crossedZero) this.ui.reread();
     this.writeHash();
   },
   setCol(k, hex, drag = false) {
@@ -624,13 +618,12 @@ async function start() {
     if (ev.defaultPrevented || ev.isComposing || ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.closest?.('dialog')) return;
     if (ev.target.closest?.('input, textarea, select, [contenteditable]') &&
         !(ev.key === 'Escape' && ev.target.matches('input:is([type="range"], [type="checkbox"])'))) return;
-    // Dismiss the frontmost layer first. A sheet may cover a reading.
+    // Dismiss the frontmost layer first.
     const ui = app.ui;
     if (ev.key === 'Escape') {
       if (ui.qrOpen) ui.qrClose();
       else if (ui.open) ui.toggle(null);
-      else if (ui.reading) ui.closeReading();
-      else if (ui.placing || ui.probing) ui.stopPicking();
+      else if (ui.placing) ui.stopPicking();
       else if (ui.tour) ui.endTour();
       else if (ui.captionFor) ui.hideCaption();
       return;

@@ -100,7 +100,7 @@ export class Work {
       if (!p) return;
       this.wait.delete(id);
       // The fallback shares the model module with the live page. Never expose
-      // a candidate to the probe or renderer between the fields and the bake.
+      // a candidate to the names or renderer between the fields and the bake.
       const shown = { planets: Model.planetList(), par: Model.parChosen(), asym: Model.state.asym };
       const amp = Model.planets.map(q => q.amp);
       try {

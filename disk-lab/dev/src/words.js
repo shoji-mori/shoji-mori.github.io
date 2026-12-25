@@ -3,22 +3,12 @@
 // kept (checked against the first ones; the Japanese with the page's half-width parentheses); a text may be a function of the
 // model's numbers (n: { snow, rTI, rOut }), and so may a physical value's name (physics.names).
 
-// The depth is a fraction of the unperturbed column. Rounding a deep gap
-// to 100% would contradict a non-zero residual column in the same reading.
-function gapPercent(depth, over) {
-  if (depth > 0.999 && depth < 1) return over;
-  const x = 100 * depth;
-  return (x < 1 ? x.toPrecision(2) : x > 99 && x < 100 ? x.toFixed(1) : Math.round(x)) + ' %';
-}
-const gapJa = o => `軌道上でのギャップの深さは ${gapPercent(o.depth, '99.9 % 超')}、深さが半分になる位置での幅は ${o.w} au です`;
-const gapEn = o => `The gap is ${gapPercent(o.depth, 'over 99.9 %')} deep at the orbit and ${o.w} au wide at half depth`;
-
 export const WORDS = {
   ja: {
     title: 'Disk Lab',
     tagline: '原始惑星系円盤の模型',
     lang: 'English',
-    dock: { places: '場所', look: '見え方', show: '表示', model: 'モデル', cut: '切り口', probe: '探針', time: '時間', talk: '発表', share: '共有' },
+    dock: { places: '場所', look: '見え方', show: '表示', model: 'モデル', cut: '切り口', time: '時間', talk: '発表', share: '共有' },
     hint: 'ドラッグで回転　スクロールで拡大・縮小　名前をクリックで解説',
     touchHint: '指で回転　2本指で拡大　名前をタップで解説', controls: '円盤の操作',
     backToStar: '星へ戻る', riseOut: '円盤のガスから出る', close: '閉じる',
@@ -264,54 +254,6 @@ export const WORDS = {
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', JET: 'ジェット',
         ENV: 'エンベロープ(落下が占める所)', MAG: '磁気圏', STREAM: '星へ落ちるガス' },
       note: '手前を切り取り、切り口を選んだ量の色で塗ります。切り口は円盤に固定されていて、ドラッグすると円盤ごと回ります。斜めから見る切り口は塗りません。' },
-    // The probe. The dock's words (hint, off) and the toast's (none) are this page's. The card's are the first Disk Lab's
-    // (its words.js, the probe block: rounds 12a, 13e, 14a and 15a), which the owner approved, but for these, where this page differs:
-    // head, the old title, for a point on the midplane, and headAt for a point off it (this page reads the cut's face and the gas the
-    // ray meets, the old one the midplane under the tap); z, n and tau, this page's rows; noGas, the old `none`; snowInCold, which
-    // the old page's midplane points never met (said as snowOutWarm is); hidden names this page's panel (the old page's 「見せるもの」);
-    // close closes the card and leaves the probe on (the old page's ended it). aboveTitle is the old page's, for the point nearest
-    // the star along a line of sight that meets no gas (its `miss`); the hint's second sentence is the old hint's, said of touching.
-    // physics: one sentence per region, some quoting the model's numbers (n: ui.js showReading); M_J, R_H and r_T are shown with
-    // the letter below the line.
-    probe: { hint: '円盤や惑星の調べたい場所に触れます', off: '探針をしまう',
-      none: 'ここには何もありません', close: '測定結果を閉じる', more: '解説と詳しい数値', less: '要点だけ表示',
-      head: (r) => `半径 ${r} au の赤道面`, headAt: (o) => `半径 ${o.R} au　赤道面の${o.below ? '下' : '上'} ${o.z} au`,
-      aboveTitle: (o) => `視線が星に最も近づく点（距離 ${o.r} au）\n半径 ${o.R} au　赤道面の${o.below ? '下' : '上'} ${o.z} au`,
-      z: '高さ', T: '温度', rho: 'ガスの密度', n: '数密度', sigma: '面密度', H: 'スケールハイト', vK: 'ケプラー速度', P: '公転周期', alpha: '乱流の強さ α', tau: '星からの光学的深さ τ*', region: '領域', water: '水', ion: '電離率', xe: '電離度', xeOf: (v) => `${v}(電子/ガス分子)`, ionFuv: '遠紫外線が届く(炭素と硫黄を電離)', ionHeat: '熱電離', ionBy: (o) => `X 線 ${o.x} %、宇宙線 ${o.cr} %、短寿命核種 ${o.slr} %`,
-      laminar: 'なし(層流)', noGas: '—(円盤のガスはない)', days: '日', yr: '年',
-      regions: { inner: '熱で電離した内側の円盤', dead: 'デッドゾーン', acc: '降着層', base: '風の根元', wind: '円盤風', outer: '弱い乱流の外側円盤', cavity: '磁気圏の空洞', jet: 'ジェット', envelope: 'エンベロープ', outflow: '軸に沿った流出の空洞' },
-      physics: {
-        inner: (n) => `${n.tTI} K を超えてアルカリ金属が電離し、磁場がガスと結びつきます。磁気回転不安定で強く乱れ(α ≈ ${n.aIn})、降着の熱で円盤が自らを温めています。`,
-        dead: '電離が弱く、オーム散逸で磁場がガスと結びつかないため、乱流のない静かな層です(磁気回転不安定が働かない)。降着は上の降着層が担い、小石は赤道面に沈んで内側へ流れていきます。',
-        acc: '磁場が曲がり電流が流れる層です。円盤風に角運動量を奪われたガスが、薄い層流となって星へ流れ込みます(ジュール加熱の場所)。デッドゾーンの外では赤道面にあります。',
-        base: '磁場が開き、ガスがゆっくり持ち上げられて円盤風になる手前の層です(両極性拡散が効き、乱流はありません)。',
-        wind: '星の紫外線で電離したガスが、磁力線に沿って吹き出しています。円盤風は角運動量を運び去り、円盤の降着を駆動します。',
-        outer: (n) => `宇宙線が赤道面まで届き磁場は結びつきますが、両極性拡散のため乱流は弱いままです(α ≈ ${n.aOut})。`,
-        cavity: '星の磁場がガス円盤を切り取った内側です。ガスは磁力線に沿って星へ落ちていきます。',
-        jet: '星のそばから軸に沿って細く速く吹き出すジェットです。',
-        envelope: '母体の雲の名残です。円盤を包み、星と円盤へ落ちてきます。',
-        outflow: '軸に沿った流出の空洞です。エンベロープのガスは払われ、円盤風の磁力線もここまでは来ません(ジェットのすぐ外)。'
-      },
-      snowIn: (r) => `蒸気(スノーライン ${r} au の内側)`, snowOut: (r) => `氷(スノーライン ${r} au の外側)`, snowOutWarm: (r) => `蒸気(スノーライン ${r} au の外側だが、ここは 160 K より暖かい)`,
-      snowInCold: (r) => `氷(スノーライン ${r} au の内側だが、ここは 160 K より冷たい)`,
-      gap: (o) => `${o.a} au の惑星が開いたギャップの中です。ガスの面密度は周囲の ${o.f} % です。${gapJa(o)}（Kanagawa et al. 2016）。${o.bump ? `小石が集まる圧力の山は ${o.bump} au にあります。` : ''}`,
-      gapT: (d) => (d > 0 ? `ガスが薄いぶん星の光が奥まで届き、赤道面はギャップがない場合より約 ${d} K 暖かくなります（Broome et al. 2023、Chen et al. 2024 の計算に合わせた見積もり）。` : `ガスが薄いぶん乱流の熱が逃げやすく、赤道面はギャップがない場合より約 ${-d} K 冷たくなります（Broome et al. 2023 の傾向に合わせた見積もり）。`),
-      trap: (a) => `${a} au の惑星の外側にできた圧力の山です。ここに小石が集まります。`,
-      // (a planet's point; the magnetosphere; the wind, the jet, the envelope)
-      planetTitle: (a) => `${a} au の惑星`, mass: '質量', hill: 'ヒル半径', qth: '熱的質量(q / h³)',
-      gapOf: (o) => `${gapJa(o)}（Kanagawa et al. 2016、α = ${o.alpha}、K = ${o.K}）。`,
-      bump: (r) => `小石が集まる圧力の山は ${r} au にあります。`, noGap: '軽すぎて、このモデルではギャップが開きません。',
-      cpdOf: (o) => `${o.kind === 'disk' ? '自前の周惑星円盤' : 'まわりの包み'}:半径 ${o.rOut} au(${o.rOutH} R_H)まで、半分の所で約 ${o.T} K、降着率 ${o.mdot}(${o.auto ? '自動:円盤の降着率の 1/10' : '設定した値'})。`,
-      rT: '切断半径 r_T', curtains: '降着のカーテン', vff: 'r_T からの自由落下', rCo: '共回転半径',
-      curtainsV: (a, b) => `${a}〜${b} au で円盤を離れる磁力線に沿って、星の極から約 25° の所へ`,
-      vffV: (here, star) => `ここで ${here} km/s、星の表面で ${star} km/s`, rCoV: (r, d) => `${r} au(星の自転周期 ${d} 日)`,
-      windRho: 'ガスの密度(円盤風)', windV: '磁力線に沿った速さ', windRot: '回転の速さ', windFoot: '吹き出した所', windTerm: '終端速度',
-      windFootV: (r, lam, bud) => `R = ${r} au、レバーアーム λ ${lam}${bud ? `(質量の勘定では ${bud})` : ''}`,
-      jetV: '速さ', envV: '落ちる速さ', noScale: '示しません(モデルに物理的な目盛りがありません)',
-      hidden: '今の表示設定ではこの成分は見えません。', inCavity: '軸に沿った流出の空洞の中で、エンベロープのガスは払われています。', beyondEnv: 'モデルが描くエンベロープ(560 au)の外です。',
-      // (inside a planet's own disk, or envelope)
-      cpd: (o) => `${o.a} au の惑星(${o.m})の${o.kind === 'disk' ? '周惑星円盤' : 'まわりの包み'}の中:惑星から ${o.r}(${o.rH} R_H、外縁は ${o.rOut} R_H)、${o.T} K、H/r ${o.Hr}、降着率 ${o.mdot}`,
-      model: (n) => `モデルの値です。見やすさのため円盤は温度から決まる厚みの ${n.hf} 倍に描き、面密度は 1 au で 1700 g/cm² としています。` },
     time: { title: '時間', play: '再生', pause: '一時停止', speed: '速さ',
       note: '寄るほど、見ている半径の公転周期に合わせて時計が遅くなります。', rate: (n) => `今は ×1/${n}。`,
       reduced: '動きを減らす設定のため、時計を止めています。' },
@@ -321,7 +263,6 @@ export const WORDS = {
         ['回転・拡大', 'ドラッグで回転します。拡大・縮小にはスクロールか、2本指のピンチ操作を使います。'],
         ['近づく', '見たい場所をダブルクリックするか、2回タップします。'],
         ['知る', '絵の中の名前を押すと、それがよく見える場所へ移り、解説が開きます。ブラウザーの「戻る」で元の眺めに戻れます。'],
-        ['測る', '「探針」を選び、円盤や惑星の調べたい場所に触れます。'],
         ['色の意味', '「モデル」では円盤の内側を暖色、外側を寒色で描いています。温度分布を見るには「切り口」で「温度」を選びます。'],
         ['キー操作', '1〜9 で場所を選び、矢印で上下左右に動きます(Shift を押しながらで回転)。＋と−で拡大・縮小し、Esc で閉じます。']
       ],
@@ -335,7 +276,7 @@ export const WORDS = {
     title: 'Disk Lab',
     tagline: 'a model of a planet-forming disk',
     lang: '日本語',
-    dock: { places: 'Places', look: 'Look', show: 'Show', model: 'Model', cut: 'Cut', probe: 'Probe', time: 'Time', talk: 'Talk', share: 'Share' },
+    dock: { places: 'Places', look: 'Look', show: 'Show', model: 'Model', cut: 'Cut', time: 'Time', talk: 'Talk', share: 'Share' },
     hint: 'Drag to rotate · Scroll to zoom · Click a name to read about it',
     touchHint: 'Drag to rotate · Pinch to zoom · Tap a name', controls: 'Disk controls',
     backToStar: 'Back to the star', riseOut: 'Rise out of the gas', close: 'Close',
@@ -553,44 +494,6 @@ export const WORDS = {
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence',
         JET: 'jet', ENV: 'envelope (where the infall holds)', MAG: 'magnetosphere', STREAM: 'infall onto the star' },
       note: 'The near part is cut away and the cut face coloured by the quantity chosen. The cut is fixed in the disk: drag to turn the disk with it. A face seen at a slant is left unpainted.' },
-    // (the probe: see the Japanese block above for what is this page's and what the first Disk Lab's)
-    probe: { hint: 'Select a point to measure.', off: 'Finish probing',
-      none: 'Nothing here', close: 'Close reading', more: 'Explanation and details', less: 'Show summary',
-      head: (r) => `Midplane at R = ${r} au`, headAt: (o) => `R = ${o.R} au · ${o.z} au ${o.below ? 'below' : 'above'} the midplane`,
-      aboveTitle: (o) => `Closest point on the sightline, ${o.r} au from the star\nR = ${o.R} au · ${o.z} au ${o.below ? 'below' : 'above'} the midplane`,
-      z: 'Height', T: 'Temperature', rho: 'Gas density', n: 'Number density', sigma: 'Surface density', H: 'Scale height', vK: 'Keplerian speed', P: 'Orbital period', alpha: 'Turbulence α', tau: 'Optical depth from the star, τ*', region: 'Region', water: 'Water', ion: 'Ionization rate', xe: 'Electron fraction', xeOf: (v) => `${v} (electrons per gas molecule)`, ionFuv: 'far ultraviolet gets here (ionizes carbon and sulfur)', ionHeat: 'ionized by its heat', ionBy: (o) => `X-rays ${o.x} %, cosmic rays ${o.cr} %, radionuclides ${o.slr} %`,
-      laminar: 'none (laminar)', noGas: '— (no disk gas)', days: 'days', yr: 'yr',
-      regions: { inner: 'thermally ionized inner disk', dead: 'dead zone', acc: 'accretion layer', base: 'wind base', wind: 'disk wind', outer: 'weakly turbulent outer disk', cavity: 'magnetospheric cavity', jet: 'jet', envelope: 'envelope', outflow: 'outflow cavity' },
-      physics: {
-        inner: (n) => `Above ${n.tTI} K the alkali metals ionize and the field couples to the gas: the magnetorotational instability stirs it strongly (α ≈ ${n.aIn}), and the accretion’s heat warms the disk from within.`,
-        dead: 'Too weakly ionized for the field to couple (Ohmic diffusion): no magnetorotational turbulence, the gas is quiet. The accretion goes on in the layer above; pebbles settle to the midplane and drift inward.',
-        acc: 'Where the field bends and a current flows: the gas, losing angular momentum to the wind, flows in toward the star in a thin laminar layer (heated by the current). Beyond the dead zone it lies at the midplane.',
-        base: 'The field opens out and the gas is slowly lifted toward the wind (ambipolar diffusion dominates; no turbulence).',
-        wind: 'Ionized by the star’s ultraviolet light, the gas flows out along the field lines: the disk wind carries angular momentum away and drives the accretion.',
-        outer: (n) => `Cosmic rays reach the midplane, so the field couples, but ambipolar diffusion keeps the turbulence weak (α ≈ ${n.aOut}).`,
-        cavity: 'Inside the star’s magnetosphere, which truncates the gas disk: the gas falls onto the star along the field lines.',
-        jet: 'The narrow, fast jet launched along the axis close to the star.',
-        envelope: 'The remains of the parent cloud, falling onto the star and the disk it surrounds.',
-        outflow: 'The outflow’s cavity along the axis, cleared of the envelope’s gas; the disk wind’s field lines do not reach it (just outside the jet).'
-      },
-      snowIn: (r) => `vapour (inside the snow line at ${r} au)`, snowOut: (r) => `ice (outside the snow line at ${r} au)`, snowOutWarm: (r) => `vapour (outside the snow line at ${r} au, but warmer than 160 K here)`,
-      snowInCold: (r) => `ice (inside the snow line at ${r} au, but colder than 160 K here)`,
-      gap: (o) => `In the gap of the planet at ${o.a} au, the gas surface density is ${o.f} % of its unperturbed value. ${gapEn(o)} (Kanagawa et al. 2016).${o.bump ? ` Pebbles collect at the pressure maximum at ${o.bump} au.` : ''}`,
-      gapT: (d) => (d > 0 ? `Starlight reaches deeper through the thinner gas: the midplane is about ${d} K warmer than without the gap (an estimate set by the calculations of Broome et al. 2023 and Chen et al. 2024).` : `The heat of the turbulence escapes more easily through the thinner gas: the midplane is about ${-d} K cooler than without the gap (an estimate that follows Broome et al. 2023).`),
-      trap: (a) => `Pebbles collect here at the pressure maximum outside the orbit of the planet at ${a} au.`,
-      planetTitle: (a) => `Planet at ${a} au`, mass: 'Mass', hill: 'Hill radius', qth: 'Thermal mass (q / h³)',
-      gapOf: (o) => `${gapEn(o)} (Kanagawa et al. 2016, α = ${o.alpha}, K = ${o.K}).`,
-      bump: (r) => `Pebbles collect at the pressure maximum at ${r} au.`, noGap: 'Too light to open a gap in the model.',
-      cpdOf: (o) => `Its own ${o.kind === 'disk' ? 'circumplanetary disk' : 'envelope'}: out to ${o.rOut} au (${o.rOutH} R_H), about ${o.T} K halfway out, accreting ${o.mdot} (${o.auto ? 'auto: a tenth of the disk’s rate' : 'as set'}).`,
-      rT: 'Truncation radius r_T', curtains: 'Accretion curtains', vff: 'Free fall from r_T', rCo: 'Corotation radius',
-      curtainsV: (a, b) => `along the field lines leaving the disk at ${a} to ${b} au, onto the star about 25° from its poles`,
-      vffV: (here, star) => `${here} km/s here, ${star} km/s at the star’s surface`, rCoV: (r, d) => `${r} au (the star turns in ${d} days)`,
-      windRho: 'Gas density (the wind)', windV: 'Speed along the field line', windRot: 'Rotation', windFoot: 'Launched from', windTerm: 'Terminal speed',
-      windFootV: (r, lam, bud) => `R = ${r} au, lever arm λ ${lam}${bud ? ` (the mass budget’s ${bud})` : ''}`,
-      jetV: 'Speed', envV: 'Speed of the fall', noScale: 'not given (the model has no physical scale for it)',
-      hidden: 'This component is hidden in the current view.', inCavity: 'In the outflow’s cavity along the axis, cleared of the envelope’s gas.', beyondEnv: 'Beyond the envelope the model draws (560 au).',
-      cpd: (o) => `inside the ${o.kind === 'disk' ? 'circumplanetary disk' : 'envelope'} of the planet at ${o.a} au (${o.m}): ${o.r} from the planet (${o.rH} R_H; its edge at ${o.rOut} R_H), ${o.T} K, H/r ${o.Hr}, accreting ${o.mdot}`,
-      model: (n) => `The model’s values (the disk drawn ${n.hf} times as thick as its temperature holds it up, for the picture; the surface density taken as 1700 g/cm² at 1 au).` },
     time: { title: 'Time', play: 'Play', pause: 'Pause', speed: 'Speed',
       note: 'The clock slows as you zoom in, in step with the orbital period at the radius in view.', rate: (n) => ` Now ×1/${n}.`,
       reduced: 'Reduced motion is on, so the clock is stopped.' },
@@ -600,7 +503,6 @@ export const WORDS = {
         ['Rotate & zoom', 'Drag to rotate. Scroll or pinch to zoom in and out.'],
         ['Move closer', 'Double-click or double-tap a point of interest.'],
         ['Learn', 'Select a name in the picture to go where it shows best and read about it. Your browser’s Back button returns to the view you left.'],
-        ['Measure', 'Choose Probe, then select a point on the disk or a planet.'],
         ['Colour', 'The Model view uses warm colours for the inner disk and cool colours for the outer disk. To see the temperature, choose Cut and then Temperature.'],
         ['Keyboard', 'Use 1–9 for places, the arrow keys to move (with Shift, to rotate), + and − to zoom, and Esc to close.']
       ],

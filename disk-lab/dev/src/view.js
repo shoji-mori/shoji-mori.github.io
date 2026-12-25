@@ -205,7 +205,7 @@ export class ViewControl {
   }
 
   dbl(x, y) {
-    const hit = this.e.faceAt(x, y) || this.e.pick(x, y);   // (the cut's face where it is drawn, as the probe reads it: ui.js probeAt)
+    const hit = this.e.faceAt(x, y) || this.e.pick(x, y);   // (the cut's face where it is drawn)
     if (!hit) return;
     const [tx, ty, tz] = hit.p;
     const dist = Math.hypot(tx - this.v.tx, ty - this.v.ty, tz - this.v.tz);

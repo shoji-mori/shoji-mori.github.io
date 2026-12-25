@@ -7,7 +7,6 @@ import { D_MIN, D_MAX } from './view.js';
 import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
 import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
-import { ionAt } from './engine/face.js';
 import { SOURCES, ION_COLORS } from './model/ionize.js';
 import { turned, beside } from './engine/camera.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './engine/looks/co.js';
@@ -22,7 +21,7 @@ import { replayOpening } from './opening.js';
 import { versionText, openNews } from './changelog.js';
 import { glass } from './glass.js';
 import { putAway } from './sheet.js';
-import { probeBox, labelPosition, roomAt, tickSide } from './layout.js';
+import { labelPosition, roomAt, tickSide } from './layout.js';
 import { names, nameShown } from './names.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -44,7 +43,6 @@ const ICONS = {
   model: '<circle cx="12" cy="12" r="4"/><path d="M4.6 15.6C2.4 17.4 1.7 19 2.4 19.7c1.2 1.2 6.6-1.4 11.6-6.4s7.6-10.4 6.4-11.6c-.7-.7-2.3 0-4.1 2.2"/>',
   cut: '<path d="M12 3a9 9 0 1 0 9 9h-9z"/><path d="M15 3.6A9 9 0 0 1 20.4 9H15z"/>',
   talk: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M12 16.5V20M8.5 20h7"/><path d="m10.3 8 4 2.25-4 2.25z"/>',
-  probe: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.2"/>',
   time: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   share: '<circle cx="6" cy="12" r="2.3"/><circle cx="17.5" cy="6" r="2.3"/><circle cx="17.5" cy="18" r="2.3"/><path d="m8.1 10.9 7.3-3.8M8.1 13.1l7.3 3.8"/>'
 };
@@ -67,18 +65,9 @@ const ANGLES = [89.5, PLACES[0].view.el, 0];
 // the mark of a see-through on a part's swatch, where its palette holds nothing else: a ring half filled (the old opMark, app.js L805-811)
 const OP_MARK = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 0 0 11Z"/></svg>';
 
-const SUP = (e) => String(e).replace('-', '\u207b').replace(/\d/g, (d) => '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079'[d]);
-// The probe's numbers, as the first Disk Lab's probe wrote them (its app.js sci, sig3 and pct, L1480-1482 and L1496): a power of ten
-// with one decimal (the spaces about its \u00d7 hold the number together on a line); three figures from 10, two below
-const pow10 = (v) => { const e = Math.floor(Math.log10(v)), m = v / Math.pow(10, e); return m.toFixed(1) === '10.0' ? `1.0\u00a0\u00d7\u00a010${SUP(e + 1)}` : `${m.toFixed(1)}\u00a0\u00d7\u00a010${SUP(e)}`; };
-const sig3 = (v) => (v >= 100 ? String(Math.round(v)) : v >= 10 ? v.toFixed(1) : v.toPrecision(2));
-// The probe's words as the card sets them: a letter below the line where they write it with an underscore (M_J, R_H, r_T: the old
-// probe showed the underscore), and what belongs together held on one line where the line turns (the card is narrow, and its
-// Japanese may turn anywhere): an equation (R = 0.52 au), a number and its unit (2 %, 247 K, 195 km/s, 0.26 R_H, 8 days: the units
-// that the words' running lines have after a number and a space, the Earth's mass and the Japanese day among them; a number ends
-// in a digit or, a power of ten, in a raised one), and a symbol and its value (lambda 4.00, H/r 0.24). \u00a0 is the space at
-// which a line does not turn. The names of the model's values are set so too (L_*, R_out); the accretion rate's M takes its dot from
-// style.css, .mdot.
+// A value's name as the page sets it: a letter below the line where the words write it with an underscore (L_*, R_out), what belongs
+// together held on one line where the line turns (an equation, a number and its unit: \u00a0 is the space at which a line does not
+// turn), and the accretion rate's M with its dot from style.css, .mdot.
 const subs = (s) => String(s).replace(/ = /g, '\u00a0=\u00a0')
   .replace(/([\d\u2070\u00b9\u00b2\u00b3\u2074-\u2079]) (?=(?:au|K|days)\b|%|km\/s|[MR]_|M\u2295|\u65e5)/g, '$1\u00a0')
   .replace(/(\u03bb|H\/[rR]) (?=\d)/g, '$1\u00a0')
@@ -117,7 +106,6 @@ export class UI {
     this.open = null;              // the panel shown
     this.tour = null;              // { i } while touring
     this.over = null;              // the name under the mouse, where it leads somewhere (overName)
-    this.readMore = storeGet('dl-dev-probe-more') === '1';   // the probe's card with all its rows (showReading)
     this.labels = [];
     this.build();
   }
@@ -129,15 +117,10 @@ export class UI {
   build() {
     // the dock
     const dock = $('#dock');
-    for (const id of ['places', 'look', 'show', 'model', 'cut', 'probe', 'time', 'talk', 'share']) {
-      const attrs = id === 'probe' ? { 'aria-pressed': 'false', 'aria-controls': 'probe' } : { 'aria-expanded': 'false', 'aria-controls': 'panel' };
-      const b = h('button', { type: 'button', 'data-id': id, ...attrs, on: { click: ev => {
+    for (const id of ['places', 'look', 'show', 'model', 'cut', 'time', 'talk', 'share']) {
+      const b = h('button', { type: 'button', 'data-id': id, 'aria-expanded': 'false', 'aria-controls': 'panel', on: { click: ev => {
         this.toggle(id);
         if (ev.detail === 0 && this.open === id) $('#panel .body :is(button,input,select):enabled')?.focus();
-        if (ev.detail === 0 && id === 'probe' && this.probing && document.activeElement === b) {
-          const { w, h } = this.e.size.css;
-          this.probeAt(w / 2, h / 2);
-        }
       } } });
       b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[id]}</svg><span></span>`;
       dock.append(b);
@@ -183,7 +166,7 @@ export class UI {
     this.buildRail();
     this.buildLabels();
     this.text();
-    // Panels, the probe and web fonts can change the available space while
+    // Panels and web fonts can change the available space while
     // the renderer is idle. Only the HTML needs another layout in that case.
     const resize = new ResizeObserver(entries => {
       // Widths change with the font, language or presentation size. Don't
@@ -194,10 +177,9 @@ export class UI {
       }
       if (entries.some(entry => entry.target.matches('#caption, #key'))) { this.makeRoom(); this.moreWords(); }
       if ($('#app').dataset.state !== 'ready' || !this.e.model) return;
-      this.placeReading();
       this.updateLabels(true);
     });
-    for (const el of document.querySelectorAll('#panel, #key, #caption, #probe .card, #pickHint, #hint, .lbl')) resize.observe(el);
+    for (const el of document.querySelectorAll('#panel, #key, #caption, #pickHint, #hint, .lbl')) resize.observe(el);
     glass();   // (the glass's lenses, its light, the press, the dock's pill: glass.js)
   }
 
@@ -222,7 +204,6 @@ export class UI {
     $('#hint .t').textContent = w.hint;
     $('#hint .touch').textContent = w.touchHint;
     this.pickHint();
-    $('#dock [data-id=probe]').title = this.probing ? w.probe.off : w.probe.hint;
     $('#hint .tour').textContent = w.tour.start;
     $('#panel > .close').setAttribute('aria-label', w.close);
     $('#caption .prev').textContent = w.tour.prev;
@@ -243,7 +224,6 @@ export class UI {
     for (const L of this.labels) { L.el.textContent = w.labels[L.id]; L.w = 0; }
     this.planetNames();
     if (this.open) this.fill(this.open);
-    this.showReading();   // (the probe's card said again in the language chosen, as the first Disk Lab's was)
   }
 
   placeTitle() {
@@ -254,7 +234,7 @@ export class UI {
   }
 
   // ---- panels ----
-  get captionCovered() { return !!(this.open || this.probing || this.placing); }
+  get captionCovered() { return !!(this.open || this.placing); }
   coverCaption() {
     // Hide the text only temporarily. The tour resumes at the same stop.
     const covered = this.captionCovered;
@@ -262,7 +242,6 @@ export class UI {
     $('#caption').inert = covered;
   }
   toggle(id) {
-    if (id === 'probe') { this.setProbing(!this.probing); return; }
     this.pal = null;   // (the show panel opens with its palettes closed: fillShow)
     const previous = this.open, next = id === previous ? null : id;
     if (next && this.placing) this.setPlacing(false);
@@ -276,7 +255,6 @@ export class UI {
     if (!next) {
       if (previous && panel.contains(document.activeElement)) $(`#dock [data-id="${previous}"]`).focus({ preventScroll: true });
       panel.hidden = true;
-      this.placeReading();
       this.makeRoom();
       return;
     }
@@ -284,7 +262,6 @@ export class UI {
     panel.dataset.panel = next;
     this.fill(next);
     $('.body', panel).scrollTop = 0;
-    this.placeReading();
     this.makeRoom();
   }
   // On a phone the words or a panel take up to half of the stage: the picture makes room for them, the point looked at in the middle
@@ -986,7 +963,7 @@ export class UI {
   // The model panel's rows as the state has them (their sliders too, but the one being moved: it is the state already), the numbers
   // that follow from the values (of the model the picture shows: the page's model changes with it), and whether the picture is still
   // being made for them; called as the state changes and, `made`, when the picture's model has (engine 'model'): then the texts and
-  // the names that quote the model's numbers too, and the probe's reading, taken again.
+  // the names that quote the model's numbers too.
   modelShown(made = false) {
     const st = this.app.state, busy = $('#panel .busy'), wp = this.w.physics, lang = st.lang;
     if (busy) busy.textContent = this.e.building ? this.w.model.busy : '';
@@ -1016,7 +993,6 @@ export class UI {
     }
     if (made) {
       this.recaption();
-      this.reread();
       this.updateLabels(true);
       // (the names that quote the model's numbers, and the rail's mark of the disk, which goes with its radius)
       for (const row of document.querySelectorAll('#panel .param.phys')) {
@@ -1041,23 +1017,19 @@ export class UI {
     }
   }
 
-  // Keep the active tool and its exit visible, including after a rejected orbit.
+  // While a planet is being placed: what to do, or why the orbit was refused, and the way out.
   pickHint() {
     const w = this.w;
-    $('#pickHint span').textContent = this.placing ? w.model[this.placeError || 'placing'] : w.probe.hint;
-    $('#pickHint button').textContent = this.placing ? w.model.stopPlacing : w.probe.off;
+    $('#pickHint span').textContent = w.model[this.placeError || 'placing'];
+    $('#pickHint button').textContent = w.model.stopPlacing;
   }
   stopPicking() {
-    if (document.activeElement === $('#pickHint button')) {
-      $('#dock [data-id=' + (this.placing ? 'model' : 'probe') + ']').focus({ preventScroll: true });
-    }
+    if (document.activeElement === $('#pickHint button')) $('#dock [data-id=model]').focus({ preventScroll: true });
     if (this.placing) this.setPlacing(false);
-    if (this.probing) this.setProbing(false);
   }
 
   tapAt(x, y, type) {
     if (this.placing) this.placeAt(x, y);
-    else if (this.probing) this.probeAt(x, y);
     else {
       const L = !this.putAway && this.nameAt(x, y, type === 'touch' ? 12 : 2);
       if (!L) return false;
@@ -1073,7 +1045,7 @@ export class UI {
   // (names.js to), but where those words are shown already. (Of several planets' names, the one that the planet's place is about.)
   nameAt(x, y, reach = 0) {
     const { place, planets } = this.app.state;
-    if (this.probing || this.placing || this.app.talk.presenting) return null;
+    if (this.placing || this.app.talk.presenting) return null;
     let best = null;
     for (const L of this.labels) {
       if (!L.box || !L.to || (place === L.to && this.captionFor === L.to) || (L.i != null && L.i !== planets.findIndex((p) => p[1]))) continue;
@@ -1094,7 +1066,6 @@ export class UI {
   // it, nowhere)
   // (the panel is put away meanwhile, the whole disk in sight, and opened again on the new planet's row)
   setPlacing(on) {
-    if (on && this.probing) this.setProbing(false);
     if (on && this.open) this.toggle(null);
     this.placing = on;
     this.placeError = null;
@@ -1116,235 +1087,6 @@ export class UI {
     row.scrollIntoView({ block: 'nearest' });
     $('input', row).focus({ preventScroll: true });
     this.toast(this.w.model.placed(fmtA(result.a)), 2500);
-  }
-
-  // ---- the probe ----
-  setProbing(on) {
-    if (on && this.placing) this.setPlacing(false);
-    if (on && this.open) this.toggle(null);
-    this.dismissIntro();
-    this.probing = on;
-    this.pickHint();
-    this.coverCaption();
-    this.makeRoom();
-    $('#app').classList.toggle('probing', on);
-    const button = $('#dock [data-id=probe]');
-    button.classList.toggle('on', on);
-    button.setAttribute('aria-pressed', String(on));
-    button.title = on ? this.w.probe.off : this.w.probe.hint;
-    if (!on) this.closeReading();
-  }
-
-  // A tap on the picture while probing: a planet's point if the tap is on one (the first Disk Lab's round 15a: its card is the
-  // planet's), or the midplane within the planet's own disk where the tap is on that disk (round 13e: the gap's gas there, and a
-  // line on the planet's disk), else the cut face's point if the tap is on it, else the first place the gas hides what is behind
-  // (of the gas the picture shows: engine.js pick, for the probe). Where no gas along the line of sight hides what is behind, the
-  // first Disk Lab's reading of a ray that misses the disk (round 15a, its engine's clickAt, L11331-11336): the point nearest the
-  // star along it, where the model has the wind, the jet or the envelope (`miss`: the card's title says which point this is). But
-  // through the star's cavity it is the midplane under the tap, as that page read the cavity. Nothing only where the line of sight
-  // leads away from the star: the point nearest the star is then the eye's own, which has no place in the picture.
-  probeAt(x, y) {
-    const near = this.e.planetNear(x, y), pl = near && near.hit === 'planet' ? near : null;
-    let hit = near || this.e.faceAt(x, y) || this.e.pick(x, y), miss = false;
-    if (!hit.hit) {
-      const { ro, rd } = this.e.ray(x, y), t = rd[2] ? -ro[2] / rd[2] : -1, mid = [ro[0] + rd[0] * t, ro[1] + rd[1] * t, 0];
-      if (t > 0 && Math.hypot(mid[0], mid[1]) < this.e.model.MAG.RT) hit = { p: mid, hit: 'cavity' };
-      else if (this.e.project(hit.p).front) miss = true;
-      else { this.closeReading(); this.toast(this.w.probe.none); return; }
-    }
-    this.reading = { p: hit.p, planet: pl ? pl.i : null, miss, of: this.e.model.planets.length };
-    this.reread();
-  }
-
-  // The reading taken (again) of what the picture now shows: at a tap, of the model made again (modelShown), or with a part of the
-  // picture switched on or off (main.js applyShow). A planet's is taken where the planet now is, and put away with its planet:
-  // when it is switched off, or when the list of planets grows or shrinks (a planet is known by its place in the list alone).
-  // (t: the model's clock at the reading, for one within a planet's own disk: placeReading)
-  reread() {
-    const r = this.reading;
-    if (!r) return;
-    r.t = this.e.r.opt.clock || 0;
-    if (r.planet != null) {
-      const list = this.e.model.planets, pl = list[r.planet];
-      if (!pl || !(pl.amp > 0) || list.length !== r.of) { this.closeReading(); return; }
-      r.p = this.e.model.planetPosOf(pl, r.t);
-    }
-    r.v = this.e.probe(r.p);
-    this.showReading();
-  }
-  closeReading() {
-    if ($('#probe').contains(document.activeElement)) $('#dock [data-id=probe]').focus({ preventScroll: true });
-    this.reading = null;
-    $('#probe').hidden = true;
-  }
-
-  // The card: what the first Disk Lab's probe said (its probeRender, app.js L1497-1571, in its words and its numbers' form). Under a
-  // title that names the point, what the model has there, case by case (L1521-1550): in the disk the temperature, the gas's density,
-  // the surface density, the scale height, the Keplerian speed and period, the turbulence's alpha, the region and the water's state
-  // about the snow line (and, this page's own rows: the height in scale heights off the midplane, the number density and the optical
-  // depth from the star); inside the magnetosphere r_T, the curtains, the free fall from r_T and the corotation radius; in the wind
-  // its density, speeds, foot and lever arm; in the jet and the envelope their speed; in the outflow's cavity its name alone. Then
-  // the lines: a wind or an envelope switched off, a planet's gap or pressure maximum at that radius, a planet's own disk at the
-  // point; one sentence on what the physics does in the region; the model's note. For a planet's point (L1509-1519): its mass,
-  // period, Hill radius and thermal mass, its gap as Kanagawa et al. (2016) give it, its own disk. Every number is the model's
-  // (engine.js probe, model/disk.js) or the old card's own arithmetic on it. The region's row carries the rule that decides it,
-  // shown on hovering, as the old row did.
-  showReading() {
-    const r = this.reading, w = this.w.probe, box = $('#probe');
-    if (!r) { box.hidden = true; return; }
-    const D = this.e.model, M = D.M;
-    // (the numbers the region's sentence and the note quote, from the model's parameters and what follows from them: L1501-1504)
-    const der = M.parDerived(), nums = { tTI: String(Math.round(M.PAR.tTI)), aIn: String(Number(M.PAR.alphaIn.toPrecision(1))), aOut: String(Number(der.alphaOut.toPrecision(1))), hf: der.hFactor.toFixed(1) };
-    const said = (v) => (typeof v === 'function' ? v(nums) : v);
-    // (key: a row the card shows at first; row: one it shows with the rest, when asked for more)
-    const warnings = [], rows = [], lines = [], row = (k, v, title, main = false) => rows.push([k, v, title, main]), key = (k, v, title) => row(k, v, title, true), line = (t) => lines.push(t);
-    const mass = (m) => { const [n, , sub] = fmtM(m); return `${n} M${sub === 'J' ? '_J' : sub}`; };
-    // (a period in days below a tenth of a year, as the old disk's row; the old planet's row gave years alone: 0.011 at 0.05 au)
-    const period = (P) => (P < 0.1 ? `${(P * 365.25).toFixed(1)} ${w.days}` : `${sig3(P)} ${w.yr}`);
-    const pl = r.planet != null ? D.planets[r.planet] : null;
-    let head, phys = '';
-    if (pl) {
-      // a planet's point: the planet, its gap as the model has it (the probe's planets) and its own disk (cpdState)
-      const g = D.probe(pl.a, 0).planets.find((o) => o.a === pl.a), c = D.cpdState(pl);
-      r.rad = c.rOut;   // (its own disk's radius as drawn, au: the card stands beside it, placeReading)
-      head = w.planetTitle(fmtA(pl.a));
-      key(w.mass, mass(pl.m)); key(w.P, period(Math.pow(pl.a, 1.5))); row(w.hill, `${sig3(c.rH)} au`); row(w.qth, sig3(c.qth));
-      line(g ? this.join(w.gapOf({ depth: g.depth, w: sig3(g.width), K: sig3(g.K), alpha: pow10(g.alpha) }), ...(g.trap ? [w.bump(fmtA(g.trap))] : [])) : w.noGap);
-      line(w.cpdOf({ kind: c.D >= 0.5 ? 'disk' : 'envelope', rOut: sig3(c.rOut), rOutH: (c.rOut / c.rH).toFixed(2), T: sig3(c.at(0.5 * c.rOut).T), mdot: `${pow10(c.mdot)} M_J/${w.yr}`, auto: c.auto }));
-    } else {
-      const p = r.v, rr = Math.hypot(p.R, p.z), vK1 = p.vK * Math.sqrt(p.R);
-      // (the old title for a point on the midplane: one whose height rounds to 0.0 H; else the point's own, this page's; and the old
-      // one for the point nearest the star along a line of sight that meets nothing, L1522)
-      const mid = Math.abs(p.zH) < 0.05, minus = p.z < 0 ? '\u2212' : '';
-      head = r.miss ? w.aboveTitle({ below: p.z < 0, r: sig3(rr), R: fmtA(p.R), z: sig3(Math.abs(p.z)) })
-        : mid ? w.head(fmtA(p.R)) : w.headAt({ R: fmtA(p.R), z: sig3(Math.abs(p.z)), below: p.z < 0 });
-      const reg = () => key(w.region, w.regions[p.region] || p.region, p.rule);
-      // (inside the magnetosphere, the cavity, there is no disk gas: only the orbit's numbers; a density of 0 is said so too)
-      const gas = p.region !== 'cavity', num = (v, fn) => (gas && v > 0 ? fn(v) : w.noGas);
-      const Mg = p.mag, Wd = p.wind;
-      if (p.region === 'cavity' && Mg) {
-        // inside the magnetosphere: r_T, the curtains' lines, the free fall from r_T, sqrt(2 G M (1/r - 1/r_T)) with G M from the
-        // Keplerian speed, here and at the star's surface, and the corotation radius (Kepler's third law for the star's period)
-        const ff = (x) => vK1 * Math.sqrt(Math.max(0, 2 * (1 / x - 1 / Mg.rT)));
-        reg(); key(w.rT, `${sig3(Mg.rT)} au`); row(w.curtains, w.curtainsV(sig3(Mg.rT), sig3(Mg.rT * (1 + Mg.dl))));
-        row(w.vff, w.vffV(String(Math.round(ff(Math.max(rr, Mg.rS)))), String(Math.round(ff(Mg.rS))))); row(w.rCo, w.rCoV(sig3(Math.pow(Mg.pDays / 365.25, 2 / 3)), String(Mg.pDays)));
-      } else if (p.region === 'wind' && Wd) {
-        // the wind from the model's mirror of its map (windProbe); the lever arm of the mass budget beside the line's where they differ
-        const lamB = Math.abs(Wd.lamBud - Wd.lam) > 0.005 ? Wd.lamBud.toFixed(2) : '';
-        reg(); key(w.windRho, `${pow10(Wd.rho)} g/cm\u00b3`); key(w.windV, `${sig3(Wd.vp)} km/s`); row(w.windRot, `${sig3(Wd.vphi)} km/s`);
-        row(w.windFoot, w.windFootV(fmtA(Wd.foot), Wd.lam.toFixed(2), lamB)); row(w.windTerm, `${sig3(Wd.vInf)} km/s`);
-      } else if (p.region === 'jet') {
-        // (neither the jet nor the envelope has a density in physical units in the model: said so)
-        reg(); key(w.jetV, `${Math.round(p.jetV)} km/s`); row(w.rho, w.noScale);
-      } else if (p.region === 'envelope' && p.env) {
-        // the envelope's fall on a parabolic orbit, |v| = (2 G M / r)^1/2
-        reg(); key(w.envV, `${sig3(vK1 * Math.sqrt(2 / rr))} km/s`); row(w.rho, w.noScale);
-        if (Math.atan2(p.R, Math.abs(p.z)) < p.env.thCav) warnings.push(w.inCavity);
-        if (rr > p.env.R) warnings.push(w.beyondEnv);
-      } else if (p.region === 'outflow') reg();   // (the envelope's emptied cavity has no disk's numbers: its name and what it is)
-      else {
-        if (!mid) row(w.z, `${minus}${Math.abs(p.zH).toFixed(1)} H`);
-        key(w.T, num(p.T, (v) => `${sig3(v)} K`));
-        key(w.rho, num(p.rho, (v) => `${pow10(v)} g/cm\u00b3`));
-        row(w.n, num(p.n, (v) => `${pow10(v)} cm\u207b\u00b3`));
-        row(w.sigma, num(p.sigma, (v) => `${sig3(v)} g/cm\u00b2`));
-        row(w.H, num(p.H, (v) => `${sig3(v)} au (H/R ${(v / p.R).toFixed(3)})`));
-        row(w.vK, `${p.vK.toFixed(1)} km/s`);
-        row(w.P, period(p.P));
-        row(w.alpha, !gas ? w.noGas : p.alpha < 1e-6 ? w.laminar : pow10(p.alpha));
-        row(w.tau, !(p.tau > 0) ? '0' : p.tau >= 1e4 || p.tau < 0.01 ? pow10(p.tau) : sig3(p.tau));
-        reg();
-        // (the fourth case, cold inside the snow line's radius, is this page's: a layer above the midplane just inside it)
-        row(w.water, (p.vapour ? (p.snow.inside ? w.snowIn : w.snowOutWarm) : p.snow.inside ? w.snowInCold : w.snowOut)(fmtA(p.snow.R)));
-      }
-      const part = { wind: 'wind', envelope: 'env', jet: 'jet' }[p.region];
-      if (part && this.partHidden(part)) warnings.push(w.hidden);
-      // (a planet's gap and its pressure maximum at that radius: of a point in the disk or the cavity, the old page's midplane points;
-      // not of a line of sight that meets nothing, the old page's `miss`, L1553, nor of a point in the wind, the jet or the envelope,
-      // which the old page read in no other way)
-      if (!r.miss && !['wind', 'jet', 'envelope', 'outflow'].includes(p.region)) for (const g of p.planets) {
-        const pc = 100 * g.gap;
-        if (g.gap < 0.5) line(w.gap({ a: fmtA(g.a), f: pc < 1 ? pc.toPrecision(2) : String(Math.round(pc)), depth: g.depth, w: sig3(g.width), bump: g.trap ? fmtA(g.trap) : '' }));
-        if (g.atTrap) line(w.trap(fmtA(g.a)));
-      }
-      // (and how much warmer or cooler the midplane is for the gaps: model/disk.js tempAt)
-      if (!r.miss && Math.abs(p.warmer || 0) >= 1 && p.planets.some((g) => g.gap < 0.5)) line(w.gapT(Math.round(p.warmer)));
-      // inside a planet's own disk or envelope: its numbers at the point
-      if (p.cpd) {
-        const c = p.cpd;
-        line(w.cpd({ a: fmtA(c.a), m: mass(c.m), r: `${sig3(c.r)} au`, rH: c.rH.toFixed(2), rOut: c.rOutH.toFixed(2), T: sig3(c.T), Hr: c.Hr.toFixed(2), mdot: `${pow10(c.mdot)} M_J/${w.yr}`, kind: c.kind }));
-      }
-      // what ionizes the gas here (of the face's tables, the picture's own: engine/face.js ionAt), of any place the model has gas in; one
-      // of the card's first readings while the picture shows it
-      // (not within a planet's own disk, whose gas the face's tables leave out)
-      if (this.e.face && !p.cpd && !['cavity', 'jet', 'outflow'].includes(p.region) && Math.hypot(p.R, p.z) < 400) {
-        const q = ionAt(this.e.face, this.e.grid, p.R, Math.abs(p.z)), pc = (v) => { const x = 100 * v / q.sum; return x >= 1 ? String(Math.round(x)) : '< 1'; };
-        const rate = `${pow10(q.sum)} /s (${w.ionBy({ x: pc(q.x), cr: pc(q.cr), slr: pc(q.slr) })})`;
-        const first = this.app.state.look === 'ion' || (this.app.state.cut.kind && this.app.state.cut.q === 'ion');
-        row(w.ion, q.lead === 'heat' ? w.ionHeat : q.lead === 'fuv' ? w.ionFuv : rate, '', first);
-        row(w.xe, w.xeOf(pow10(q.xe)), '', first);
-      }
-      phys = said(w.physics[p.region]) || '';
-    }
-    // (the same reading read again, at a change of the model, the language or the clock, keeps its rows where they were scrolled)
-    const card = $('.card', box), keep = r.shown && $('.body', card) ? $('.body', card).scrollTop : 0;
-    // Show a few key readings first, then on request what the physics does there, then the other readings: on a phone the sentence
-    // stood below eleven rows of numbers, out of the card. Remember the request between taps.
-    const more = !!this.readMore;
-    card.classList.toggle('summary', !more);
-    const region = rows.find(([k]) => k === w.region), rest = rows.filter((x) => x !== region);
-    const table = (list) => (list.length ? h('dl', {}, ...list.map(([k, v, title]) => h('div', title ? { title } : {}, h('dt', {}, subs(k)), h('dd', {}, subs(v))))) : null);
-    const say = (t) => h('p', { class: 'line' }, subs(t));
-    const moreBtn = h('button', { type: 'button', class: 'more', 'aria-expanded': String(more), on: { click: () => {
-      this.readMore = !more; storeSet('dl-dev-probe-more', this.readMore ? '1' : null); this.showReading(); $('#probe .more').focus({ preventScroll: true });
-    } } }, more ? w.less : w.more);
-    card.replaceChildren(
-      h('div', { class: 'head' }, h('b', region ? { title: region[2] } : {}, region ? region[1] : subs(head)),
-        h('button', { type: 'button', class: 'x', 'aria-label': w.close, title: w.close, on: { click: () => this.closeReading() } }, '\u00d7')),
-      h('div', { class: 'body' },
-        region ? h('div', { class: 'coords' }, subs(head)) : null,
-        table(rest.filter((x) => x[3])),
-        ...warnings.map(say),
-        phys && (more || rows.length === 1) ? h('p', { class: 'phys' }, phys) : null,
-        ...(more ? [...lines.map(say), table(rest.filter((x) => !x[3])), h('p', { class: 'note' }, said(w.model))] : [])),
-      moreBtn);
-    if (keep) $('.body', card).scrollTop = keep;
-    r.shown = true;
-    box.hidden = false;
-    this.placeReading();
-    // A second point may have a card of exactly the same size.
-    this.out = null;
-    this.updateLabels(false);
-  }
-
-  // The reading follows its point, including the planet as it orbits. Measure
-  // the actual space left by the controls, including the phone's safe areas.
-  placeReading() {
-    const r = this.reading, box = $('#probe');
-    if (!r || box.hidden || (this.open && !this.sidePanel())) return;
-    const pl = r.planet != null ? this.e.model.planets[r.planet] : null, clock = this.e.r.opt.clock || 0;
-    if (pl) r.p = this.e.model.planetPosOf(pl, clock);
-    // (a reading within a planet's own disk is taken again as the clock moves the planet on, until the disk has left the point: four
-    // times a second, and the card busy while the clock runs, so that a screen reader says it once, when it settles)
-    else if (r.v.cpd && r.t !== clock && performance.now() - (r.at || 0) > 250) { r.at = performance.now(); this.reread(); return; }
-    const busy = !pl && !!r.v.cpd && this.e.clock.run, card = $('.card', box);
-    if (card.hasAttribute('aria-busy') !== busy) { if (busy) card.setAttribute('aria-busy', 'true'); else card.removeAttribute('aria-busy'); }
-    const cam = this.e.camera(), q = this.e.project(r.p, cam), { w, h: H } = this.e.size.css;
-    if (!q.front || q.x < 0 || q.x > w || q.y < 0 || q.y > H) { box.style.visibility = 'hidden'; return; }
-    box.style.visibility = '';
-    box.style.transform = `translate(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px)`;
-    const body = $('.body', card), cw = card.offsetWidth, full = card.offsetHeight - body.clientHeight + body.scrollHeight;
-    const gap = 16 + (pl && r.rad ? Math.min(r.rad / q.z * H / (2 * cam.tanY), 80) : 0);
-    // The header already includes both horizontal safe-area insets.
-    const head = $('#top'), key = $('#key'), margin = head.offsetLeft;
-    const left = this.open ? $('#panel').offsetLeft + $('#panel').offsetWidth + 8 : margin;
-    const rail = !$('#rail').hidden && w - left - margin > cw * 2 + 82 ? margin + 72 : margin;
-    const bounds = { left, right: w - rail, top: head.offsetTop + head.offsetHeight + 8, bottom: $('#dock').offsetTop - 10 };
-    const at = probeBox(q, gap, cw, full, bounds, key.hidden ? null : key.getBoundingClientRect());
-    const held = `${Math.floor(at.cap)}px`;
-    if (card.style.maxHeight !== held) card.style.maxHeight = held;
-    card.classList.toggle('cut', full > at.cap + 1);
-    card.style.transform = `translate(${(at.x - q.x).toFixed(1)}px,${(at.y - q.y).toFixed(1)}px)`;
   }
 
   // ---- caption and tour ----
@@ -1718,10 +1460,10 @@ export class UI {
     }
   }
 
-  // the page's own boxes, which names stay out of (not one that is hidden: the probe's card is, while its point is out of the picture)
+  // the page's own boxes, which names stay out of (not one that is hidden)
   keepOut(stage) {
     const out = [];
-    for (const sel of ['#top .brand', '#top .tools', '#caption:not(.under)', '#panel', '#dock', '#key', '#probe .card', '#probe .dot', '#pickHint', '#home', '#rail .track', '#rail .ticks em', '#rail .now', '#rail .near span', '#beam', '#hint:not(.gone)', '#mark']) {
+    for (const sel of ['#top .brand', '#top .tools', '#caption:not(.under)', '#panel', '#dock', '#key', '#pickHint', '#home', '#rail .track', '#rail .ticks em', '#rail .now', '#rail .near span', '#beam', '#hint:not(.gone)', '#mark']) {
       for (const el of document.querySelectorAll(sel)) {
         if (el.hidden || el.closest('[hidden]') || getComputedStyle(el).visibility === 'hidden') continue;
         const rc = el.getBoundingClientRect();
@@ -1841,7 +1583,6 @@ export class UI {
     if (full) this.lastFull = t;
     this.wayShown();
     this.beamShown();
-    this.placeReading();
     this.updateLabels(full);
     this.viewShown();
     // (the magnetosphere's regions join the key as the eye comes within reach of them)

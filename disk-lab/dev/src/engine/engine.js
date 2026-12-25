@@ -133,7 +133,7 @@ export class Engine {
     this.baking[first] = baked;
     this.grid = makeGrid();
     this.model = Model;
-    this.look = { ...MODEL_LOOK };   // (the model look's numbers: the gas's true opacity, for the probe's tap)
+    this.look = { ...MODEL_LOOK };   // (the model look's numbers: the gas's true opacity, for pick)
     // (the canvas at its size before it is drawn on: later its context would wait until the GPU had done all it was sent, 0.2 s)
     this.fit();
     this.canvas.width = this.size.w; this.canvas.height = this.size.h;
@@ -246,7 +246,7 @@ export class Engine {
   // The model the visitor sets: its planets, [a (au), on, m (M_J)] each (model/disk.js setPlanets), its parameters (par) and the
   // one-sided wind (asym: 1 or 0, the first Disk Lab's opt.asym). The fields, the look shown (or
   // coming) and the cut's face are made again in the worker, and the page's model changes with the picture, when they are back: the
-  // probe, the names and the planets' points read the model the picture shows, never one a step ahead. Changes made meanwhile are
+  // names and the planets' points read the model the picture shows, never one a step ahead. Changes made meanwhile are
   // taken together, their last state made next, once they have rested; until then drafts show them (draft). The other looks are baked
   // again when they are chosen. 'model' is emitted when the picture's model changes.
   // (The old engine eased the wind's asymmetry in over about a second, its maps drawn again at each step. Here it is a value of the
@@ -1337,7 +1337,7 @@ export class Engine {
 
   // A point on the screen (CSS pixels from the top left) as a ray, and the first place along it where the gas hides what is
   // behind (half the light gone at the true opacity), or the point nearest the star along it if nothing does: a point the picture
-  // shows, for the probe and for the double click's flight (view.js dbl). The part a cut removes is passed over, as the picture's
+  // shows, for the double click's flight (view.js dbl). The part a cut removes is passed over, as the picture's
   // march passes it (shaders.js cutSpan: along a ray it is one span of t, or none): without that a tap beside the face's drawn
   // part, where the eye looks through the face at the gas behind, read the gas that is cut away (at the eye's own place where the
   // eye stands in it: the place of the disk's temperature), and a double click on the face flew to gas the picture does not show.
@@ -1392,41 +1392,6 @@ export class Engine {
     if (this.r.cutPaint(cam)[s.exit] * faceAlpha(this.face, this.grid, fq, s.p, this.faceOpt()) < 0.1) return null;
     if (s.lo > 0) { const g = this.pick(px, py); if (g.hit && Math.hypot(g.p[0] - ro[0], g.p[1] - ro[1], g.p[2] - ro[2]) < s.lo) return null; }
     return { p: s.p, hit: 'face' };
-  }
-
-  // The planet whose point of light is under a point of the screen (CSS pixels; within tol of it: the old engine's 12 for the probe,
-  // its clickAt, L11315-11323, "the point only, so that a tap on the disk reaches the probe"), or null. Of the planets the picture
-  // draws, where it shows them: not cut away and not behind the star (the old's kept and behindStar, L7098: here keeps and seen).
-  // And, which the old engine did not ask: in sight through the gas, as its name is (ui.js updateLabels: more than 0.15 of its light
-  // reaches the eye), and not behind the cut's face where a tap reads the face (faceAt). Without these a tap on the disk seen
-  // edge-on, or on the face, read a planet that the picture hides there.
-  // Beside the point, the planet's own disk as the picture draws it (out to cpdState's rOut, in the midplane): a tap on it gives the
-  // midplane's point under the tap (hit: 'cpd'), where the old page's probe read the gap's gas and the planet's disk about it.
-  planetNear(px, py, tol = 12) {
-    const D = this.model, cam = this.camera(), eye = cam.pos, t = this.r.opt.clock || 0;
-    const kept = this.keeps();
-    const face = this.faceAt(px, py), dFace = face ? Math.hypot(face.p[0] - eye[0], face.p[1] - eye[1], face.p[2] - eye[2]) : Infinity;
-    const { rd } = this.ray(px, py, cam), tm = Math.abs(rd[2]) > 1e-6 ? -eye[2] / rd[2] : -1, X = tm > 0 ? [eye[0] + rd[0] * tm, eye[1] + rd[1] * tm, 0] : null;
-    let own = null;
-    for (let i = 0; i < D.planets.length; i++) {
-      const p = D.planets[i];
-      if (!(p.amp > 0)) continue;
-      const P = D.planetPosOf(p, t), q = this.project(P, cam), at = Math.hypot(px - q.x, py - q.y) < tol;
-      if (!q.front || !kept(P) || !(at || (!own && X && Math.hypot(X[0] - P[0], X[1] - P[1]) < D.cpdState(p).rOut))) continue;
-      if (Math.hypot(P[0] - eye[0], P[1] - eye[1], P[2] - eye[2]) > dFace || !(this.seen(P, cam, 48, true) > 0.15)) continue;
-      if (at) return { p: P, hit: 'planet', i };
-      own = { p: X, hit: 'cpd', i };
-    }
-    return own;
-  }
-
-  // What the model says at a point, for the probe: the old engine's probe (model/disk.js), and tau* = e^x. With the point's azimuth
-  // at the model's clock, for a planet's own disk there, and the jet as the picture has it: shown, and in a look that draws it (the
-  // old engine's jetAmp and JET.LOOK, L12196; the cut's face paints the jet's region by the same switch, renderer.js uJetF)
-  probe(p) {
-    const o = this.r.opt, R = Math.hypot(p[0], p[1]), jet = o.show[3] > 0 ? o.jet * ((this.r.look && this.r.look.jet) ?? 1) : 0;
-    const v = this.model.probe(R, p[2], { phi: Math.atan2(p[1], p[0]), t: o.clock || 0, jet });
-    return { ...v, tau: Math.exp(v.x) };
   }
 
   rhoAt(p) {

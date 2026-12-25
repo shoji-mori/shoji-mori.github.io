@@ -10,20 +10,22 @@ export const CHANGES = [
   {
     v: '2.5', date: '2026-12-24',
     ja: [
-      ['電離源', '円盤のガスを何が電離しているかを、色で見られるようになりました。「見え方」と「切り口」の「電離源」で、遠紫外線・X 線・宇宙線・短寿命の放射性核種・熱のうち、その場所で最もよく効くものの色を塗ります。宇宙線はあらゆる向きから飛び込む短い筋、星の遠紫外線と X 線は波の矢印（それが届いた所から、散乱された分が小さな波になって円盤の奥へ広がります）、²⁶Al の崩壊は小さな火花、熱電離は煮え立つガスと、閃光から飛び出す電子で描きます。筋と矢印はガスに止められるにつれて薄れ、遠紫外線・X 線・宇宙線が届く深さの目安を細い破線で示します（どれも「表示」の「電離源の動き」で消せます）。色の明るさは電離度（ガス 1 分子あたりの電子の数）で、模型の密度と温度から計算します。探針では電離率と電離度の値も読めます。'],
+      ['電離源', '円盤のガスを何が電離しているかを、色で見られるようになりました。「見え方」と「切り口」の「電離源」で、遠紫外線・X 線・宇宙線・短寿命の放射性核種・熱のうち、その場所で最もよく効くものの色を塗ります。宇宙線はあらゆる向きから飛び込む短い筋、星の遠紫外線と X 線は波の矢印（それが届いた所から、散乱された分が小さな波になって円盤の奥へ広がります）、²⁶Al の崩壊は小さな火花、熱電離は煮え立つガスと、閃光から飛び出す電子で描きます。筋と矢印はガスに止められるにつれて薄れ、遠紫外線・X 線・宇宙線が届く深さの目安を細い破線で示します（どれも「表示」の「電離源の動き」で消せます）。色の明るさは電離度（ガス 1 分子あたりの電子の数）で、模型の密度と温度から計算します。'],
       ['オープニング', '太陽系をゆっくり見せるようになりました。水星から火星まで、続いて海王星までの全体が、惑星の名前と軌道つきで画面に収まります。'],
       ['磁力線', '内側の、熱で電離した乱流の領域では、円盤の中の磁力線が乱れてもつれます。'],
       ['温度', '重い惑星が開けたギャップの中は、星の光が奥まで届くぶん、周りより少し暖かくなります（最初の模型の 10 au で約 16 K）。'],
       ['切り口', '「スノーライン」の名前を、上から見た輪と、断面の水が昇華する 160 K の線の両方に付けました。円盤の外側は、ガスが薄れて包み込むガスに替わる所で終わります（これまでは円盤のない所まで塗っていました）。領域の図では、ホール効果の効く層を描かないことにしました。'],
-      ['操作', '矢印キーで、見ている場所を上下左右に動かせます。回すのは Shift と矢印キーです。']
+      ['操作', '矢印キーで、見ている場所を上下左右に動かせます。回すのは Shift と矢印キーです。'],
+      ['探針', '触れた場所の数値を読む「探針」はなくしました。温度などの値は、「切り口」の色と凡例で読めます。']
     ],
     en: [
-      ['Ionization', 'See what ionizes the disk’s gas. “Ionization” under Look and under Cut paints each place in the colour of its strongest source: far ultraviolet, X-rays, cosmic rays, short-lived radionuclides or heat. Cosmic rays are short streaks from all directions, the star’s far ultraviolet and X-rays fly out as wavy arrows (where they arrive, their scattered light spreads into the disk as smaller ones), decays of ²⁶Al are small sparks, and the hot gas seethes, with flashes that throw off electrons; streaks and arrows fade as the gas stops them, and thin broken lines show about how deep the far ultraviolet, the X-rays and the cosmic rays reach (“Sources in motion” under Show turns them all off). The brightness is the electron fraction, computed from the model’s density and temperature. The probe gives the rate and the fraction.'],
+      ['Ionization', 'See what ionizes the disk’s gas. “Ionization” under Look and under Cut paints each place in the colour of its strongest source: far ultraviolet, X-rays, cosmic rays, short-lived radionuclides or heat. Cosmic rays are short streaks from all directions, the star’s far ultraviolet and X-rays fly out as wavy arrows (where they arrive, their scattered light spreads into the disk as smaller ones), decays of ²⁶Al are small sparks, and the hot gas seethes, with flashes that throw off electrons; streaks and arrows fade as the gas stops them, and thin broken lines show about how deep the far ultraviolet, the X-rays and the cosmic rays reach (“Sources in motion” under Show turns them all off). The brightness is the electron fraction, computed from the model’s density and temperature.'],
       ['Opening', 'The flight now lingers on the Solar System: first the planets from Mercury to Mars, then all eight out to Neptune, with their names and orbits.'],
       ['Field lines', 'In the hot, turbulent inner region, where heat ionizes the gas, the magnetic field lines inside the disk are tangled.'],
       ['Temperature', 'Inside a gap opened by a massive planet it is a little warmer than around it, because starlight reaches deeper (about 16 K at 10 au in the first model).'],
       ['Cut', 'The snow line is now named both on its ring seen from above and on the cut, along the 160 K line where water ice sublimates. The disk ends where its gas thins out into the infalling envelope; the colours used to go on where there is no disk. The map of regions no longer shows a Hall layer.'],
-      ['Controls', 'The arrow keys move the point you look at. Hold Shift to rotate instead.']
+      ['Controls', 'The arrow keys move the point you look at. Hold Shift to rotate instead.'],
+      ['Probe', 'The probe, which read the numbers at a point, is gone. The colours and the key of a cut show the temperature and the other quantities.']
     ]
   },
   {

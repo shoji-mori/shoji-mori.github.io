@@ -16,7 +16,7 @@ const M_EARTH = 1 / 317.83;
 export const roundA = (a) => { const k = a < 0.1 ? 1000 : a < 1 ? 100 : a < 10 ? 10 : 2; return Math.round(a * k) / k; };
 export const aOf = (v) => roundA(PL_A[0] * Math.pow(PL_A[1] / PL_A[0], Number(v) / 1000));
 export const sliderOfA = (a) => Math.round(1000 * Math.log(a / PL_A[0]) / Math.log(PL_A[1] / PL_A[0]));
-// Keep the selectable half-au steps visible on the slider, the probe and the placement receipt.
+// Keep the selectable half-au steps visible on the slider and the placement receipt.
 export const fmtA = (a) => (a >= 1 && a < 10 ? a.toFixed(1) : String(a <= PL_A[1] ? roundA(a) : Math.round(a)));
 // a mass in whole Earth masses below 0.1 M_J, else to two figures
 export const roundM = (m) => (m < 0.1 ? Math.round(m / M_EARTH) * M_EARTH : +m.toPrecision(2));

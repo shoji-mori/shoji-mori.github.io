@@ -83,7 +83,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .chip.round{width:32px;padding:0}
 
 /* The glass (Liquid Glass, the owner's experiment of 2026-12-09: "make the UI Liquid Glass"): one material over the picture, in two
-   weights. Regular (.lg), for what carries words (the panel, the caption, the key, the probe's card, the introduction, the dialogs,
+   weights. Regular (.lg), for what carries words (the panel, the caption, the key, the introduction, the dialogs,
    the toast): the panels' see-through, the picture under it dimmed and blurred a little so that the words stay legible over the
    bright disk (the owner's, 2026-12-08), its colours lifted. Clear (.lg.clear), for the small controls that float on the picture
    (the header's tools in one capsule, the way back to the site, the dock, the way back to the star, the opening's Skip, the QR
@@ -113,7 +113,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
    spring. Liquid Glass's own controls, the clear glass and what is in its bars, swell a little under the finger, the glass lit where
    it is pressed (.lit, --lx, --ly); what lies flat on the regular glass gives a little. By scale, not transform, which places some of
    them (#home's origin then at its left: its transform moves it back by half its width, the scale is about its middle) */
-:is(.lg:not(.clear) .chip,#video .chip,.seg button,.moves button,.places button,.swb,.scene button,.planet .x,#caption .close,#probe .x).pressed{scale:.97;transition-duration:.1s}
+:is(.lg:not(.clear) .chip,#video .chip,.seg button,.moves button,.places button,.swb,.scene button,.planet .x,#caption .close).pressed{scale:.97;transition-duration:.1s}
 :is(.lg.clear:is(a,button),.tools .chip,#dock button).pressed{scale:1.05;transition-duration:.15s}
 .lg.clear.lit{--lit:1;transition-duration:.12s}
 
@@ -151,7 +151,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 #dock.pill::after{opacity:1;scale:1}
 #dock.pill-jump::after{transition:none}
 #dock.pill.press-sel::after{scale:1.05;transition-duration:.15s}   /* (the pill swells with its button pressed: glass.js press) */
-#dock button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(62px,calc((100vw - 2 * var(--pad) - 26px) / 9));padding:6px 8px 5px;border-radius:25px;
+#dock button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(62px,calc((100vw - 2 * var(--pad) - 24px) / 8));padding:6px 8px 5px;border-radius:25px;
   color:rgba(233,237,243,.9);transition:background .2s var(--ease),color .2s var(--ease) .1s,scale .5s var(--spring)}
 #dock button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #dock button span{font-size:11px;letter-spacing:.02em}
@@ -469,57 +469,19 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 .lbl b{font-weight:500}
 .lbl.over{color:#fff;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}   /* (under the mouse: it leads to its place) */
 
-/* the probe's reading: a card beside the point, in type to be read from across a room (the first Disk Lab's sizes: 15px, its title
-   16px, its note 11.5px; 14px on a narrow stage), its title and the way to close it above rows that scroll where the stage is
-   short (ui.js placeReading holds its height to the room there is, and marks it `cut`: its foot then fades) */
-#app.probing #stage{cursor:crosshair}
+/* while a planet is being placed: what to do, and the way out */
 #pickHint{display:none}
-#app:where([data-state=ready]:is(.probing,.placing):not(.paneled):not([data-opening],[data-present])) #probe[hidden] + #pickHint{
+#app:where([data-state=ready].placing:not(.paneled):not([data-opening],[data-present])) #pickHint{
   display:flex;align-items:center;justify-content:center;gap:10px;position:absolute;bottom:calc(var(--safe-b) + 90px);
   left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 2 * var(--pad));font-size:13px;
   color:var(--text);text-shadow:var(--halo);text-align:center;text-wrap:balance;pointer-events:none}
 #pickHint button{pointer-events:auto;flex:none;min-height:34px;border-radius:18px;background:rgba(24,32,47,.9);border:1px solid rgba(255,255,255,.28)}
 #pickHint button:hover{background:rgb(51,66,90)}
-#app.probing #dock button[data-id=probe]{background:var(--wash-2)}
-#app.probing #dock button[data-id=probe]::before{content:'';position:absolute;top:5px;right:calc(50% - 15px);width:6px;height:6px;border-radius:50%;background:currentColor}
 @media (max-width:640px){
-  #app #probe[hidden] + #pickHint{font-size:12px;bottom:calc(var(--safe-b) + 80px)}
-  #app:is(.probing,.placing):has(#probe[hidden]) #mark{visibility:hidden}
+  #app #pickHint{font-size:12px;bottom:calc(var(--safe-b) + 80px)}
+  #app.placing #mark{visibility:hidden}
 }
-@media (max-width:640px),(min-width:641px) and (max-width:999px) and (min-height:601px){
-  #app.paneled #probe .card{visibility:hidden}
-}
-#probe{position:absolute;left:0;top:0;pointer-events:none;will-change:transform}
-#probe .dot{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:6px;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.5)}
-#probe .card{position:absolute;left:0;top:0;display:flex;flex-direction:column;width:min(360px,calc(100vw - 2 * var(--pad)));padding:9px 4px 0 13px;border-radius:16px;
-  font-size:15px;line-height:1.4;color:var(--text);pointer-events:auto}
-#probe .card.summary{width:min(300px,calc(100vw - 2 * var(--pad)));font-size:14px}
-@media (max-width:999px) and (min-width:641px) and (max-height:600px){
-  #app.paneled #probe .card{max-width:calc(50vw - var(--pad) - 4px)}
-}
-#probe .coords{font-size:12px;line-height:1.5;white-space:pre-line;margin:0 0 6px;color:var(--text-2);font-variant-numeric:tabular-nums}
-#probe .head{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:5px}
-#probe .head b{font-size:16px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
-#probe .head b::first-letter{text-transform:uppercase}   /* (a region's name, written small in a sentence) */
-#probe .x{flex:none;width:26px;height:26px;margin:-3px 2px 0 0;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
-#probe .x:hover{color:var(--text);background:var(--wash)}
-#probe .body{min-height:0;overflow:auto;padding:0 9px 4px 0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
-/* (more than the card holds: its last line fades while more is below, as in the panels) */
-#probe .card.cut .body{--foot:14px;padding-bottom:var(--foot);-webkit-mask-image:linear-gradient(#000 calc(100% - var(--foot)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--foot)),transparent)}
-#probe dl{margin:0}
-#probe dl div{display:flex;justify-content:space-between;gap:12px;padding:1px 0}
-/* (a reading of two lines leaves its name whole, not broken into threes of its letters) */
-#probe dt{flex:none;max-width:70%;color:var(--text-2)}
-#probe dd{min-width:0;margin:0;text-align:right;font-variant-numeric:tabular-nums}
-#probe p{margin:6px 0 0}
-#probe :is(.phys,dl ~ dl){margin-top:6px;padding-top:6px;border-top:1px solid var(--line-2)}
-#probe .more{flex:none;align-self:flex-start;min-height:32px;margin:0 0 3px;font-size:12.5px;color:#ffc495}
-#probe .more::after{content:'';display:inline-block;margin:0 3px 3px 9px;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-#probe .more[aria-expanded=true]::after{transform:translateY(3px) rotate(-135deg)}
-#probe .more:hover{text-decoration:underline;text-underline-offset:2px}
-#probe .note{font-size:11.5px;line-height:1.5;color:var(--text-2)}
-:is(#probe,#panel) sub{font-size:.72em;line-height:0}
-@media (max-width:640px){#probe .card{font-size:14px}#probe .head b{font-size:15px}}
+#panel sub{font-size:.72em;line-height:0}
 #rail .marks button span{position:absolute;right:16px;visibility:hidden;text-shadow:var(--halo);opacity:0;transition:opacity .25s var(--ease),visibility .25s,translate .25s var(--ease)}
 /* (a name level with the scale's pill stands left of it rather than under it: ui.js updateRail's .aside; the pill is centred on the
    track, the name ends 13.5 px left of it, so it moves by the widest pill's half width (0.005 au, some 32 px) less that, and a little) */
@@ -610,7 +572,7 @@ dialog#news p.old a{color:var(--accent)}
    hidden when its words come may not be heard. A url() in the list is not interpolated: allow-discrete keeps it to the fade's end) */
 #toast:not(.on){backdrop-filter:none;-webkit-backdrop-filter:none;transition:opacity .3s var(--ease),backdrop-filter 0s .3s,-webkit-backdrop-filter 0s .3s;
   transition-behavior:allow-discrete}
-#app:is(.paneled,.placing,.probing) #toast{bottom:auto;top:calc(var(--safe-t, 0px) + 64px)}
+#app:is(.paneled,.placing) #toast{bottom:auto;top:calc(var(--safe-t, 0px) + 64px)}
 /* Centre the retry link in the space beside the open panel, clear of its close button. */
 @media (min-width:1000px){
   #app.paneled #toast{left:calc(50% + 200px);max-width:calc(100% - 480px)}
@@ -699,7 +661,7 @@ dialog#news p.old a{color:var(--accent)}
 
 /* the presenter: the picture alone (with its names, the key and the scale), the cursor hidden when still; a black screen on B */
 #app[data-present] #top .tools,#app[data-present] .brand .place,#app[data-present] #dock,#app[data-present] #panel,#app[data-present] #caption,
-#app[data-present] #hint,#app[data-present] #home,#app[data-present] #probe,#app[data-present] #toast,
+#app[data-present] #hint,#app[data-present] #home,#app[data-present] #toast,
 #app[data-present] #top{display:none!important}
 #app[data-present] .lbl{font-size:max(12px,1.9vmin)}
 /* (the key and the scale larger with them, for the room: by the stage's shorter side, as the picture's lettering is for a talk, the
@@ -794,7 +756,7 @@ dialog#news p.old a{color:var(--accent)}
 #opening .mk.pl span{left:9px}
 #opening .skip{position:absolute;right:var(--pad);top:calc(var(--safe-t) + 14px)}
 #opening .skip svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#app[data-opening] #top,#app[data-opening] #key,#app[data-opening] #rail,#app[data-opening] #caption,#app[data-opening] #probe,
+#app[data-opening] #top,#app[data-opening] #key,#app[data-opening] #rail,#app[data-opening] #caption,
 #app[data-opening] #home,#app[data-opening] #hint,#app[data-opening] #panel,#app[data-opening] #dock,
 #app[data-opening] #toast,#app[data-opening] #hud,#app[data-opening] #labels,#app[data-opening] #beam{display:none!important}
 @media (max-width:640px){#opening .cap{bottom:calc(var(--safe-b) + 60px)}#opening .scale{bottom:calc(var(--safe-b) + 26px)}}
@@ -802,7 +764,7 @@ dialog#news p.old a{color:var(--accent)}
 /* narrow stages: the dock fills the width, the panel is a sheet, the rail keeps its marker and its dots */
 @media (max-width:640px){
   #dock{left:var(--sheet-x);right:var(--sheet-x);transform:none;justify-content:space-between;overflow-x:auto;scrollbar-width:none;bottom:calc(var(--safe-b) + 8px)}
-  /* (the nine buttons share the width: all of them in sight on a phone) */
+  /* (the eight buttons share the width: all of them in sight on a phone) */
   #dock button{min-width:0;flex:1 1 0;padding:6px 1px 5px}
   #dock button span{font-size:10.5px;letter-spacing:0}
   /* Keep the labels 19 px from the screen's edges, with room for the dock below. */

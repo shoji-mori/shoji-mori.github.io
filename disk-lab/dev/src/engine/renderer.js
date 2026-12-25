@@ -190,7 +190,7 @@ export class Renderer {
   }
   // A ray's span in the part cut away, as the shaders' cutSpan: { lo, hi } of t along rd from ro (hi without end where the ray does
   // not leave the part), with the plane it leaves through (exit: 0 or 1, as cutPlanes and cutPaint number them) and the point there
-  // (p: the face's); null without a cut, or where the ray misses the part. For the engine's own rays: the probe's, the field lines'.
+  // (p: the face's); null without a cut, or where the ray misses the part. For the engine's own rays: a double click's, the field lines'.
   cutSpan(ro, rd, cut = this.cut) {
     if (!cut.kind) return null;
     const planes = this.cutPlanes(cut);

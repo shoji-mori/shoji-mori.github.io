@@ -187,7 +187,7 @@ function light() {
 // pressed; on the dock, `press-sel` while the open panel's button is pressed (its pill swells with it). A class rather than :active,
 // which iOS gives only where there are touch listeners. Taken in the capture phase: a control that stops its pointer's events (the
 // opening's Skip stops its pointerup) still lets go.
-const PRESS = '.chip, .brand .site, #dock button, .seg button, .moves button, .places button, .swb, .scene button, .planet .x, #caption .close, #probe .x';
+const PRESS = '.chip, .brand .site, #dock button, .seg button, .moves button, .places button, .swb, .scene button, .planet .x, #caption .close';
 function press() {
   let held = null, lit = null, dock = null, id = null;
   const end = (ev) => {
