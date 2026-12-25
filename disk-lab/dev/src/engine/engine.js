@@ -1016,7 +1016,7 @@ export class Engine {
     return true;
   }
 
-  // The sources of ionization on their way (marks.js: rain, arrows, sparks), on the face of a cut painted by them, or over the whole
+  // The sources of ionization on their way (marks.js: streaks, arrows, sparks), on the face of a cut painted by them, or over the whole
   // disk in their look while no cut is open. They move by the wall clock and only their canvas is drawn again for it, 30 times a second
   // (20 on a phone), while the finished picture under them rests: a loop of its own beside the frames'. It stops in a hidden tab, with
   // reduced motion, and after a while without the visitor's hand, as the running clock does (rest, main.js armRest): they stand then.

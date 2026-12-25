@@ -1,7 +1,9 @@
 // What ionizes the disk, on its way (the owner, 2026-12-24, of the ionization's colours: "how about adding arrows, or something like
 // rain"): over the picture of model/ionize.js's sources, on the canvas of the field lines,
-//   cosmic rays   a rain of short streaks from above and from below, each fading as the gas it has crossed stops it (the source's own
-//                 law): where the disk is thick they are gone well over the midplane, farther out they fall through.
+//   cosmic rays   short streaks from all over the sky, each fading as the gas it has crossed stops it, e^-(S / 96 g cm^-2) along its own
+//                 way: over all the ways in from a side that is the source's law (ionize.js cosmicRays; within 5 %, a test). Those that
+//                 come in aslant are gone first; where the disk is thick none gets to the midplane, farther out they fly through.
+//                 (Until 2026-12-25 an upright rain; the owner: "the cosmic rays had better feel more isotropic".)
 //   X-rays, FUV   small waves with an arrow's head, from the star along straight rays to where the gas scatters them: the X-rays behind
 //                 1.7 g cm^-2, the FUV half a scale height over the depth it reaches (a guide: the model does not compute it).
 //   scattered     smaller ones that each such arrow sets off where it arrives, fanning out into the disk (the owner, 2026-12-24: "I
@@ -21,7 +23,7 @@
 //                 that rise looked like the arrows, a swarm in flight like the rain; glowing patches were hot at once.)
 // On a cut painted by the sources they lie in its face; without a cut, in the ionization's look, over the disk's surface all around.
 // The places and the ends are the model's; the numbers, the sizes and the speeds are not: they are set in pixels, to be read (a mark
-// for each some 25 to 100 pixels at any scale). Cosmic rays come from every side: the rain is upright because that way in is the shortest.
+// for each some 25 to 100 pixels at any scale).
 //
 // They move with the wall clock, not the model's, for nothing here goes at the pace of the orbits (engine.js marksStep).
 
@@ -33,7 +35,8 @@ const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
 // lighter than the map's own colours (ionize.js ION_COLORS), to stand out on them
 export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#f8d08e' };
 export const X_STOP = 1.7;    // (g cm^-2 along the ray: the scattered X-rays' column in Bai 2017's fit)
-const RAIN = { gap: 24, pitch: 62, len: 18, v: 95, tilt: 0.22 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
+const RAIN = { gap: 24, pitch: 76, len: 18, v: 95, ways: 3, most: 68 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
+// (the cosmic rays' ways: so many through a place, at angles from the vertical spread evenly up to `most` degrees)
 // (the heat's patches: one for each cell x cell pixels, as many as `max`, larger if that is too few, so that they grow as one comes
 // near; r, their half-height over the cell's side, flat, how much longer they are; the flashes the same, `fly` pixels the electron's way)
 const HEAT = { cell: 10, max: 420, r: 1.1, flat: 1.75, life: 1.9, dark: 0.55, light: 0.6 }, FLASH = { cell: 38, max: 90, r: 9, fly: 34, beat: 1.5, electron: '#d9f1ff', ion: '#ffd08a' };
@@ -60,10 +63,17 @@ const NB = 8;                 // (levels of opacity a colour is drawn in)
 // a number from 0 to 1 that belongs to three others
 const rnd = (a, b, c) => { let t = Math.imul(a * 73856093 ^ b * 19349663 ^ c * 83492791, 0x9e3779b1) >>> 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-// The share of the cosmic rays from above (side 1) or below (-1) that is left at R and the signed height z
-export function rainLeft(R, z, side = 1) {
-  const { up, down } = columns(R, z), S = z * side >= 0 ? up : down;
-  return 2 * cosmicRays(S, 1e9) / ION.CR;
+// The share left of the cosmic rays that cross the midplane at R, going outward by `tan` for each length across the disk, at n + 1 places on
+// their way, from the height top over it to as far on its other side
+export function rainLeft(R, tan, top, n = 48) {
+  const ds = 2 * top * Math.hypot(1, tan) / n, out = [];
+  for (let i = 0, S = 0, was = 0; i <= n; i++) {
+    const z = top * (1 - 2 * i / n), r = Math.abs(R - tan * z), h = Hof(Math.max(r, MODEL.R_IN)), { up, down } = columns(Math.max(r, MODEL.R_IN), z);
+    const rho = r < MODEL.R_IN ? 0 : (up + down) / (Math.sqrt(2 * Math.PI) * h) * Math.exp(-0.5 * (z / h) ** 2);
+    if (i) S += (rho + was) / 2 * ds;
+    was = rho; out.push(Math.exp(-S / ION.S_CR));
+  }
+  return out;
 }
 // Where the star's light of the kind c ends at the radius R: the height (au) where a ray from the star is stopped, 0 where it reaches the
 // midplane (tauAt: the starlight's optical depth from the star to a point, renderer.js). Down from 9 scale heights, then by halves
@@ -334,8 +344,9 @@ export class IonMarks {
     };
     // the marks of a half-plane that holds the axis, outward along u: w, its share; fine, how far apart its rain falls (1: as on a
     // face); light, the kinds of the star's light it shows
+    const through = o.planes.length > 1 && o.planes[0].u[0] * o.planes[1].u[0] + o.planes[0].u[1] * o.planes[1].u[1] < -0.99;   // (the two faces are one plane)
     const plane = (u, w, id, sides, fine, light) => {
-      const at = (R, z) => [u[0] * R, u[1] * R, z];
+      const at = (R, z, t = 0) => [u[0] * R - u[1] * t, u[1] * R + u[0] * t, z];   // (t: to the side of the plane)
       const scale = (R) => { const a = project(at(R, 0)), b = project(at(1.02 * R, 0)); return a[2] > zN && b[2] > zN ? Math.hypot(b[0] - a[0], b[1] - a[1]) / (0.02 * R) : 0; };
       const near = (R, z) => { const q = project(at(R, z)); return q[2] > zN && q[0] > -0.3 * W && q[0] < 1.3 * W && q[1] > -0.5 * H && q[1] < 1.5 * H; };
       // (how much of it the eye sees through the gas, most of the work: in a moving picture a quarter of them anew at a time)
@@ -352,23 +363,30 @@ export class IonMarks {
         if (near(R, 0) || near(R, zs) || near(R, -zs) || near(R, 2.7 * zs) || near(R, -2.7 * zs)) { Ra = Math.min(Ra, R / 1.1); Rb = R * 1.1; }
       }
       Ra = Math.max(Ra, Rin); Rb = Math.min(Rb, Rout);
-      // the rain
-      for (const side of sides) radii(Ra, Rb, RAIN.gap * fine, scale, (R0, lod, n, k) => {
-        // (over the whole disk each way out has its radii between those of the next ones, or the drops stand in rings)
-        const j = o.mode === 'all' ? id * 3 % 7 : 3, R = R0 * Math.exp(0.5 / 2 ** n * (j - 3) / 7), zs = zBase(R), top = 2.7 * zs;
-        if (!near(R, side * zs) && !near(R, 0) && !near(R, side * top)) return;
-        const h = side > 0 ? 1 : 2, lean = (2 * rnd(n + 16 * id, k, h) - 1) * RAIN.tilt, s = sight(R, side * zs, side, `r${n},${k}`) * w * lod;
-        if (s < 0.03) return;
-        // (what is left of it at places down its way, over the way's length)
-        const left = kept(this.memo, `r${side},${n},${k},${j}`, () => Array.from({ length: 33 }, (_, i) => rainLeft(R, side * (top - 2 * top * i / 32), side)));
-        const end = o.mode === 'all' ? zs : -top;
-        along(at(R + lean * top, side * top), at(R + lean * end, side * end), RAIN.pitch, rnd(n + 16 * id, k, h + 2), RAIN.v * (0.85 + 0.3 * rnd(n + 16 * id, k, h + 4)) / RAIN.pitch, (x, y, ux, uy, f) => {
-          const i = 32 * f * (top - end) / (2 * top), m = Math.min(Math.floor(i), 31), q = Math.pow(left[m] + (left[m + 1] - left[m]) * (i - m), FADE.cr), a = 0.8 * s * q * ss(0, 0.12, f) * (1 - ss(0.9, 1, f));
-          if (a < 0.05) return;
-          // (a drop: its tail half as bright as its head; it grows shorter as it fades)
-          const p = pen('cr', a), q0 = pen('cr', 0.45 * a), l = RAIN.len * (0.45 + 0.55 * q), xm = x - ux * 0.4 * l, ym = y - uy * 0.4 * l;
-          p.moveTo(xm, ym); p.lineTo(x, y); q0.moveTo(x - ux * l, y - uy * l); q0.lineTo(xm, ym);
-        });
+      // the cosmic rays (those that cross the midplane beside the picture come into it aslant)
+      for (const side of sides) radii(Math.max(Ra / 1.5, Rin), Math.min(1.5 * Rb, Rout), RAIN.gap * fine, scale, (R0, lod, n, k) => {
+        // (over the whole disk each way out has its radii between those of the next ones, or they stand in rings)
+        const all = o.mode === 'all', j = all ? id * 3 % 7 : 3, R = R0 * Math.exp(0.5 / 2 ** n * (j - 3) / 7), zs = zBase(R), top = 2.7 * zs, h = side > 0 ? 1 : 2, N = all ? 1 : RAIN.ways;
+        for (let m = 0; m < N; m++) {
+          const num = (i) => rnd(n + 16 * id, k, h + 2 * i + 10 * m), lean = Math.PI / 180 * RAIN.most * (2 * (m + 0.05 + 0.9 * num(0)) / N - 1), turn = all ? 2 * Math.PI * num(1) : 0;
+          // (outward and to the side for each length down; over the whole disk they come from all around)
+          const tan = Math.tan(lean) * Math.cos(turn), aside = Math.tan(lean) * Math.sin(turn), end = all ? zs : -top;
+          if (![1, 0.5, 0, -0.5, -1].some((f) => near(R - tan * f * top, side * f * top))) continue;
+          const s = sight(R, side * zs, side, `r${n},${k}`) * w * lod;
+          if (s < 0.03) return;
+          const left = kept(this.memo, `r${side},${n},${k},${j},${m}`, () => rainLeft(R, tan, top)), last = left.length - 1;
+          // (from every side alike: as many to a length, so farther apart in time the more aslant)
+          const pitch = (all ? 1.5 : N) * RAIN.pitch / Math.cos(lean), from = all ? R - tan * (top - zs) : R - tan * top;
+          along(at(from, side * top, -aside * (top - zs)), at(all ? R : R + tan * top, side * end), pitch, num(2), RAIN.v * (0.85 + 0.3 * num(3)) / pitch, (x, y, ux, uy, f) => {
+            const i = last * f * (top - end) / (2 * top), m0 = Math.min(Math.floor(i), last - 1), q = Math.pow(left[m0] + (left[m0 + 1] - left[m0]) * (i - m0), FADE.cr);
+            // (of a quarter's faces neither goes on beyond the axis)
+            const a = 0.8 * s * q * ss(0, 0.12, f) * (1 - ss(0.9, 1, f)) * (all || through ? 1 : ss(0, 0.3 * R, R - tan * top * (1 - 2 * f)));
+            if (a < 0.05) return;
+            // (its tail half as bright as its head; it grows shorter as it fades)
+            const p = pen('cr', a), q0 = pen('cr', 0.45 * a), l = RAIN.len * (0.45 + 0.55 * q), xm = x - ux * 0.4 * l, ym = y - uy * 0.4 * l;
+            p.moveTo(xm, ym); p.lineTo(x, y); q0.moveTo(x - ux * l, y - uy * l); q0.lineTo(xm, ym);
+          });
+        }
       });
       // the ways into the disk of the light scattered at R and the height z0: each with its light at nine places down it
       const waysIn = (c, R, side, z0, key, i, k) => SCAT.ways[c].map(([t0, t1], m) => {
@@ -453,7 +471,7 @@ export class IonMarks {
     };
     if (o.mode === 'face') o.planes.forEach((p, i) => { if (p.w > 0.02) plane(p.u, p.w, i, [1, -1], 1, ['fuv', 'x']); });
     else {
-      // (the rain all around; the light along every third of the ways out, its kinds by turns)
+      // (the cosmic rays all around; the light along every third of the ways out, its kinds by turns)
       const N = 42, sides = Math.abs(eye[2]) < 0.35 * Math.hypot(...eye) ? [1, -1] : [Math.sign(eye[2])];
       for (let i = 0; i < N; i++) { const f = 2 * Math.PI * (i + (i % 3 ? 0.6 * rnd(i, 1, 2) : 0)) / N; plane([Math.cos(f), Math.sin(f)], 1, i, sides, 2.8, i % 3 ? [] : [i % 2 ? 'x' : 'fuv']); }
     }
