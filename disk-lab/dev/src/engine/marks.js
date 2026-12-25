@@ -11,8 +11,7 @@
 //                 rate, from 0.4 to 12 au). FUV, by dust and, for Ly alpha, by the atomic hydrogen over the disk (Bethell & Bergin
 //                 2011), as far as 0.1 g cm^-2, the most that Perez-Becker & Chiang (2011) give it. What goes back out is not drawn.
 //   their depths  a thin broken line for each of the three, in its colour: 96 g cm^-2 of gas from above for the cosmic rays (ionize.js
-//                 S_CR; 15 % of them are left), the X-rays where as much is left of the scattered ones (4.7 g cm^-2), the FUV at its
-//                 edge in the map (fuvDepth). Guides, not walls: the marks fade through them (the owner, 2026-12-25, of the first, the
+//                 S_CR; 15 % of them are left), about 1 for the X-rays (REACH below), the FUV at its edge in the map (fuvDepth). Guides, not walls: the marks fade through them (the owner, 2026-12-25, of the first, the
 //                 cosmic rays' alone, strong, with drops that splashed on it: "too clear a border; let them just die away about there").
 //   26Al          small sparks where they lead or nearly: decays in the gas itself. Few, faint and near the map's own amber: the weakest
 //                 of the sources (the owner, 2026-12-24, of the first ones, large and white: "they stand out too much, perhaps").
@@ -49,9 +48,10 @@ const FORM = Object.fromEntries(Object.entries(WAVE).map(([c, { len, lam, a }]) 
 })]));
 // (the scattered light's: gap, pitch, as RAY's, of the rays on a face, more of them and fewer arrows on each; ways, those an arrow sets
 // off: how far out for each length down, from and to; v, their speed; over, how far over its depth, in scale heights, the FUV is scattered;
-// ends, how far down they go: the X-rays to where X_END of them is left, the FUV to FUV_END g cm^-2 over it)
-const SCAT = { gap: { x: 110, fuv: 135 }, pitch: 230, ways: { x: [[1.1, 1.9], [0.1, 0.6], [-0.9, -0.3]], fuv: [[1, 1.8], [-0.5, 0.3]] }, v: 36, over: 0.5, X_END: 0.002, FUV_END: 0.1 };
-const FADE = { cr: 0.45, scat: 0.3 };   // (a mark's strength by the share q of its source that is left: q^FADE, or the last of it would not be seen)
+// ends, how far down they go, g cm^-2 over it: the X-rays to X_END, within which Bai & Goodman 2009 find them to count, where 4 % of them
+// are left)
+const SCAT = { gap: { x: 110, fuv: 135 }, pitch: 230, ways: { x: [[1.1, 1.9], [0.1, 0.6], [-0.9, -0.3]], fuv: [[1, 1.8], [-0.5, 0.3]] }, v: 36, over: 0.5, X_END: 10, FUV_END: 0.1 };
+const FADE = { cr: 0.45, x: 0.4, fuv: 0.3 };   // (a mark's strength by the share q of its source that is left: q^FADE, or the last of it would not be seen)
 const GLOW = { r: 11, a: 0.75, life: 0.8 };   // (where the light is scattered: its size in pixels, its strength, how long it lasts, s)
 const DEPTH = { dash: [5, 6], width: 1.1, a: { fuv: 0.5, x: 0.5, cr: 0.5 } };   // (the lines of the depths)
 const FREE = [[24, 'x'], [38, 'fuv'], [56, 'x'], [74, 'fuv']];   // (light that leaves over the disk, through the wind: its angle from the midplane, degrees)
@@ -78,14 +78,17 @@ export function stopAt(c, R, tauAt) {
 
 // The share of the scattered X-rays, and of the FUV, left behind S g cm^-2 from above
 const xLeft = (S) => Math.exp(-Math.pow(S / ION.X[4], ION.X[5])), fuvLeft = (S) => Math.exp(-S / ION.FUV[0]);
-const xBehind = (q) => ION.X[4] * Math.pow(-Math.log(q), 1 / ION.X[5]);
-// The column (g cm^-2) each reaches: the cosmic rays' own, and where as much is left of the scattered X-rays
-export const REACH = { cr: ION.S_CR, x: xBehind(2 * cosmicRays(ION.S_CR, 1e9) / ION.CR) };
+// The column (g cm^-2 from above) each reaches: the cosmic rays' own; for the X-rays the one where, in Bai & Goodman's (2009) fit by the
+// vertical column (their equation 21, 3 keV: 6e-12 e^-(N / 1.5e21)^0.4 straight from the star, 1e-15 e^-(N / 7e23)^0.65 scattered), the
+// direct ones have come down to the scattered: over it the rate falls by four orders, under it only the weak scattered rest goes on.
+// (At 5 keV 0.44. The rate here, Bai's 2017 form of it with the column along the rays, has the change at 0.1 to 0.2. The owner,
+// 2026-12-25, of 4.7, where 15 % of the scattered are left: "see Bai & Goodman, was it not 0.1 to 1? 5 may be too deep".)
+export const REACH = { cr: ION.S_CR, x: 0.95 };
 
 const heightOf = (gone, hi) => { let lo = 0; if (!gone(0)) return 0; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
 // How far down the scattered light is drawn at R, from the height z where it is scattered: SCAT's ends, or the hot gas
 export const scatterEnd = (c, R, z, tauAt) => (c === 'fuv' ? heightOf((h) => columns(R, h).up > SCAT.FUV_END, z)
-  : heightOf((h) => { const t = tauAt([R, 0, h]); return columns(R, h).up > xBehind(SCAT.X_END) || leading(ionization(R, h, t, 0), tempAt(R, h / Hof(R), Math.log(Math.max(t, 1e-30)))) === 'heat'; }, z));
+  : heightOf((h) => { const t = tauAt([R, 0, h]); return columns(R, h).up > SCAT.X_END || leading(ionization(R, h, t, 0), tempAt(R, h / Hof(R), Math.log(Math.max(t, 1e-30)))) === 'heat'; }, z));
 // The height at R where the source c has its depth (null: it gets through the whole disk)
 export function depthAt(c, R, tauAt) {
   const gone = c === 'fuv' ? (h) => fuvDepth(columns(R, h).up, tauAt([R, 0, h]) * PER_TAU) > 0 : (h) => columns(R, h).up > REACH[c];
@@ -372,7 +375,7 @@ export class IonMarks {
         const w = kept(this.memo, `w${c},${key},${side},${id},${m}`, () => {
           const t = t0 + (t1 - t0) * rnd(i, k, 50 + m + side), R1 = Math.min(Rout, Math.max(Rin, R + t * (z0 - scatterEnd(c, R, z0, o.tauAt)))), z1 = Math.min(scatterEnd(c, R1, z0 * R1 / R, o.tauAt), z0);
           const left = (f) => (c === 'x' ? xLeft : fuvLeft)(columns(R + (R1 - R) * f, z0 + (z1 - z0) * f).up);
-          return { R1, z1, k: Array.from({ length: 9 }, (_, j) => Math.pow(left(j / 8), FADE.scat)) };
+          return { R1, z1, k: Array.from({ length: 9 }, (_, j) => Math.pow(left(j / 8), FADE[c])) };
         });
         const a = project(at(R, side * z0)), b = project(at(w.R1, side * w.z1)), L = Math.hypot(b[0] - a[0], b[1] - a[1]), size = Math.min(0.9, Math.max(0.6, L / 60));
         // (on a short way they are smaller and slower)
