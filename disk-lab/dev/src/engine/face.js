@@ -56,7 +56,7 @@
 
 import { M as MODEL_M } from '../model/disk.js';
 import { surfaceIceRadius } from './fields.js';
-import { ionization, perEnv, heatT } from '../model/ionize.js';
+import { ionization, electrons, perEnv, heatT, ION } from '../model/ionize.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
@@ -70,7 +70,7 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 // ion (RGBA; both sides of the midplane alike), what ionizes the gas (model/ionize.js), in log10 so that it is smooth between the nodes:
 //   r  the X-rays' rate over the cosmic rays'      g  the cosmic rays' over the radionuclides'
 //   b  ln of the gas between here and the far ultraviolet over what stops it (negative where it reaches)
-//   a  the whole rate over 1e-17 s^-1
+//   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
 
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
@@ -99,7 +99,7 @@ export function buildFace(F, D) {
       ion[4 * k] = held(Math.log10(Math.max(q.x, 1e-40) / Math.max(q.cr, 1e-40)));
       ion[4 * k + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
       ion[4 * k + 2] = held(q.fuv);
-      ion[4 * k + 3] = held(Math.log10(q.sum) + 17);
+      ion[4 * k + 3] = Math.max(Math.log10(electrons(q.sum, F.rho[k] + F.wind[k] + F.env[k], Math.max(F.temp[k], 10))), -20);
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
       flux[4 * k + 2] = F.r0[k];
@@ -207,15 +207,16 @@ export function faceAlpha(face, grid, q, C, o) {
   return al * hole * reach;
 }
 
-// What ionizes the gas at R and |z| (au), from the face's tables: the rates (s^-1), the source that leads, and whether the disk is there
+// What ionizes the gas at R and |z| (au), from the face's tables: the rates (s^-1), the source that leads, and the electrons for each
+// molecule there (xe)
 export function ionAt(face, grid, R, az) {
   const r = Math.max(Math.hypot(R, az), 1e-9), lnr = Math.log(r), n = grid.NR;
   const fu = Math.min(Math.max((lnr - grid.L0) / (grid.L1 - grid.L0), 0), 1) * (n - 1), fv = Math.min(Math.max(grid.v(lnr, Math.asin(Math.min(az / r, 1))), 0), 1) * (grid.NV - 1);
   const i = Math.min(Math.floor(fu), n - 2), j = Math.min(Math.floor(fv), grid.NV - 2), a = fu - i, b = fv - j;
   const at = (arr, ch) => { const k = j * n + i; return (arr[4 * k + ch] * (1 - a) + arr[4 * (k + 1) + ch] * a) * (1 - b) + (arr[4 * (k + n) + ch] * (1 - a) + arr[4 * (k + n + 1) + ch] * a) * b; };
-  const sum = Math.pow(10, at(face.ion, 3) - 17), x = Math.pow(10, at(face.ion, 0)), s = Math.pow(10, -at(face.ion, 1)), cr = sum / (1 + x + s);
+  const x = Math.pow(10, at(face.ion, 0)), s = Math.pow(10, -at(face.ion, 1)), cr = ION.SLR / s, sum = cr * (1 + x + s);
   const hot = at(face.data, 0) > face.heat, fuv = at(face.ion, 2) < 0;
-  return { sum, cr, x: x * cr, slr: s * cr, fuv, lead: fuv ? 'fuv' : hot ? 'heat' : x > 1 && x > s ? 'x' : s < 1 ? 'cr' : 'slr' };
+  return { sum, cr, x: x * cr, slr: s * cr, fuv, xe: fuv ? ION.XE_FUV : Math.pow(10, at(face.ion, 3)), lead: fuv ? 'fuv' : hot ? 'heat' : x > 1 && x > s ? 'x' : s < 1 ? 'cr' : 'slr' };
 }
 
 // The colour maps of the face's quantities: the old engine's CUT.T and CUT.RHO (disk3d.js L502-508, the owner's of its round 19e),

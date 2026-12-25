@@ -9,8 +9,8 @@
 //   scattered     smaller ones that each such arrow sets off where it arrives, fanning out into the disk (the owner, 2026-12-24: "I
 //                 wanted the part that goes on into the disk"; the next day, of some that began between the rays, out of nothing: "the
 //                 direct light should come first, and they arise from it"). X-rays, scattered by electrons, thin by the rates' own law.
-//                 But for its upper edge the X-rays' band is theirs (half way down it the direct ones give under a thousandth of the
-//                 rate, from 0.4 to 12 au). FUV, by dust and, for Ly alpha, by the atomic hydrogen over the disk (Bethell & Bergin
+//                 Under their broken line (0.95 g cm^-2 from above) the X-rays that ionize are these; over it the direct ones lead.
+//                 FUV, by dust and, for Ly alpha, by the atomic hydrogen over the disk (Bethell & Bergin
 //                 2011), as far as 0.1 g cm^-2, the most that Perez-Becker & Chiang (2011) give it. What goes back out is not drawn.
 //   their depths  a thin broken line for each of the three, in its colour: 96 g cm^-2 of gas from above for the cosmic rays (ionize.js
 //                 S_CR; 15 % of them are left), about 1 for the X-rays (REACH below), the FUV at its edge in the map (fuvDepth). Guides, not walls: the marks fade through them (the owner, 2026-12-25, of the first, the
@@ -35,7 +35,7 @@ const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
 // lighter than the map's own colours (ionize.js ION_COLORS), to stand out on them
 export const MARK_COLORS = { fuv: '#e6d3ff', x: '#c9f0ff', cr: '#d4ffdd', slr: '#f8d08e' };
 export const X_STOP = 1.7;    // (g cm^-2 along the ray: the scattered X-rays' column in Bai 2017's fit)
-const RAIN = { gap: 24, pitch: 76, len: 18, v: 95, ways: 3, most: 68 }, RAY = { gap: 190, pitch: 185, v: 70 }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
+const RAIN = { gap: 24, pitch: 76, len: 18, v: 95, ways: 3, most: 68 }, RAY = { gap: 150, pitch: 185, v: 70, near: [45, 130], all: [22, 70] }, SPARK = { gap: 60, size: 3.4, a: 0.6, beat: 2.6 };
 // (the cosmic rays' ways: so many through a place, at angles from the vertical spread evenly up to `most` degrees)
 // (the heat's patches: one for each cell x cell pixels, as many as `max`, larger if that is too few, so that they grow as one comes
 // near; r, their half-height over the cell's side, flat, how much longer they are; the flashes the same, `fly` pixels the electron's way)
@@ -91,8 +91,7 @@ const xLeft = (S) => Math.exp(-Math.pow(S / ION.X[4], ION.X[5])), fuvLeft = (S) 
 // The column (g cm^-2 from above) each reaches: the cosmic rays' own; for the X-rays the one where, in Bai & Goodman's (2009) fit by the
 // vertical column (their equation 21, 3 keV: 6e-12 e^-(N / 1.5e21)^0.4 straight from the star, 1e-15 e^-(N / 7e23)^0.65 scattered), the
 // direct ones have come down to the scattered: over it the rate falls by four orders, under it only the weak scattered rest goes on.
-// (At 5 keV 0.44. The rate here, Bai's 2017 form of it with the column along the rays, has the change at 0.1 to 0.2. The owner,
-// 2026-12-25, of 4.7, where 15 % of the scattered are left: "see Bai & Goodman, was it not 0.1 to 1? 5 may be too deep".)
+// (At 5 keV 0.44. The rate here is this fit. The owner, 2026-12-25, of 4.7, where 15 % of the scattered are left: "see Bai & Goodman, was it not 0.1 to 1? 5 may be too deep".)
 export const REACH = { cr: ION.S_CR, x: 0.95 };
 
 const heightOf = (gone, hi) => { let lo = 0; if (!gone(0)) return 0; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (gone(m)) lo = m; else hi = m; } return (lo + hi) / 2; };
@@ -215,8 +214,8 @@ export class IonMarks {
     for (let i = Math.max(0, Math.ceil(b.lo / b.pitch - f)); (i + f) * b.pitch <= b.L + last * V; i++) {
       const l = (i + f) * b.pitch, e = (l - b.L) / V;
       // (faint where the rays crowd at the star)
-      if (l < b.L + len) piece(b.a[0], b.a[1], b.ux, b.uy, l, b.L, 0.95 * b.s * ss(45, 130, l));
-      if (e <= 0 || !b.ways.length) continue;
+      if (l < b.L + len) piece(b.a[0], b.a[1], b.ux, b.uy, l, b.L, 0.95 * b.s * b.on(l / b.L * b.za / (b.zb + l / b.L * (b.za - b.zb))) * ss(...b.near, l));
+      if (e <= 0) continue;
       if (e < GLOW.life) this.glows.push([b.c, X, Y, GLOW.r * (0.6 + 0.4 * e / GLOW.life), GLOW.a * b.s * ss(0, 0.12, e) * (1 - ss(0.2, 1, e / GLOW.life))]);
       for (const w of b.ways) {
         const x = w.v * e;
@@ -343,9 +342,9 @@ export class IonMarks {
       } };
     };
     // the marks of a half-plane that holds the axis, outward along u: w, its share; fine, how far apart its rain falls (1: as on a
-    // face); light, the kinds of the star's light it shows
+    // face); light, the kinds of the star's light it shows on their way to the disk, free, over it
     const through = o.planes.length > 1 && o.planes[0].u[0] * o.planes[1].u[0] + o.planes[0].u[1] * o.planes[1].u[1] < -0.99;   // (the two faces are one plane)
-    const plane = (u, w, id, sides, fine, light) => {
+    const plane = (u, w, id, sides, fine, light, free) => {
       const at = (R, z, t = 0) => [u[0] * R - u[1] * t, u[1] * R + u[0] * t, z];   // (t: to the side of the plane)
       const scale = (R) => { const a = project(at(R, 0)), b = project(at(1.02 * R, 0)); return a[2] > zN && b[2] > zN ? Math.hypot(b[0] - a[0], b[1] - a[1]) / (0.02 * R) : 0; };
       const near = (R, z) => { const q = project(at(R, z)); return q[2] > zN && q[0] > -0.3 * W && q[0] < 1.3 * W && q[1] > -0.5 * H && q[1] < 1.5 * H; };
@@ -388,6 +387,13 @@ export class IonMarks {
           });
         }
       });
+      // how much of the star's light is seen on its way to the place R, z of a side, by the share of the way done: over a whole disk seen
+      // from low down its near half hides the star and what is about it (on a face the way's end stands for it)
+      const seenOn = (R, z, side, k) => {
+        if (o.mode === 'face') return () => 1;
+        const at5 = [0.06, 0.2, 0.4, 0.7].map((f, i) => sight(f * R, side * f * z, side, `${k},${i}`)).concat(1), F = [0.06, 0.2, 0.4, 0.7, 1];
+        return (f) => { let i = 1; while (i < 4 && F[i] < f) i++; return at5[i - 1] + (at5[i] - at5[i - 1]) * Math.min(1, Math.max(0, (f - F[i - 1]) / (F[i] - F[i - 1]))); };
+      };
       // the ways into the disk of the light scattered at R and the height z0: each with its light at nine places down it
       const waysIn = (c, R, side, z0, key, i, k) => SCAT.ways[c].map(([t0, t1], m) => {
         const w = kept(this.memo, `w${c},${key},${side},${id},${m}`, () => {
@@ -421,7 +427,7 @@ export class IonMarks {
         if (out < 0.03) return;
         const s = out * sight(R, side * z, side, `${c},${n},${k}`), L = Math.hypot(e[0] - s0[0], e[1] - s0[1]), pitch = face ? SCAT.pitch : RAY.pitch;
         if (s < 0.03 || !(L > 6)) return;
-        this.bends.push({ c, a: s0, ux: (e[0] - s0[0]) / L, uy: (e[1] - s0[1]) / L, L, lo: 0, s, pitch, rate: RAY.v / pitch, start: phase(side, `${c},${n},${k}`), ways: face ? waysIn(c, R, side, zs, `${n},${k}`, n + 16 * id, k) : [] });
+        this.bends.push({ c, a: s0, za: s0[2], zb: e[2], on: seenOn(R, zs, side, `o${c},${n},${k}`), ux: (e[0] - s0[0]) / L, uy: (e[1] - s0[1]) / L, L, lo: 0, s, pitch, rate: RAY.v / pitch, near: face ? RAY.near : RAY.all, start: phase(side, `${c},${n},${k}`), ways: face ? waysIn(c, R, side, zs, `${n},${k}`, n + 16 * id, k) : [] });
       });
       // how deep each comes
       if (face) for (const c of ['fuv', 'x', 'cr']) for (const run of kept(this.memo, `d${c}`, () => depthLine(c, o.tauAt))) {
@@ -436,9 +442,9 @@ export class IonMarks {
         const xs = parts.flat().map((p) => p[0]);
         if (xs.length && Math.max(...xs) - Math.min(...xs) > 24) this.lines.push({ c, parts: parts.filter((p) => p.length > 1), s });
       }
-      if (face && s0[2] > zN) for (const side of sides) for (const [deg, c] of FREE) {
-        const a = deg * Math.PI / 180, r = o.reach, P = [u[0] * r * Math.cos(a), u[1] * r * Math.cos(a), side * r * Math.sin(a)], s = sight(0.4 * r * Math.cos(a), side * 0.4 * r * Math.sin(a), side, `f${deg}`) * w;
-        if (s > 0.03) along(S0, P, RAY.pitch, rnd(deg, side + 1, id), RAY.v / RAY.pitch, (x, y, ux, uy, f) => wave(c, x, y, ux, uy, 0.8 * s * ss(45, 130, Math.hypot(x - s0[0], y - s0[1])) * (1 - ss(0.5, 1, f))));
+      if (free && s0[2] > zN) for (const side of sides) for (const [deg, c] of free) {
+        const a = deg * Math.PI / 180, r = o.reach, P = [u[0] * r * Math.cos(a), u[1] * r * Math.cos(a), side * r * Math.sin(a)], s = (face ? sight(0.4 * r * Math.cos(a), side * 0.4 * r * Math.sin(a), side, `f${deg}`) : 1) * w, on = s > 0.03 && seenOn(r * Math.cos(a), r * Math.sin(a), side, `g${deg}`);
+        if (s > 0.03) along(S0, P, RAY.pitch, rnd(deg, side + 1, id), RAY.v / RAY.pitch, (x, y, ux, uy, f) => wave(c, x, y, ux, uy, 0.8 * s * on(f) * ss(...(face ? RAY.near : RAY.all), Math.hypot(x - s0[0], y - s0[1])) * (1 - ss(0.5, 1, f))));
       }
       // the sparks
       if (o.mode !== 'all') radii(Ra, Rb, SPARK.gap, scale, (R, lod, n, k) => {
@@ -469,11 +475,12 @@ export class IonMarks {
         if (h) this.hot.push({ ...h, s, id });
       }
     };
-    if (o.mode === 'face') o.planes.forEach((p, i) => { if (p.w > 0.02) plane(p.u, p.w, i, [1, -1], 1, ['fuv', 'x']); });
+    if (o.mode === 'face') o.planes.forEach((p, i) => { if (p.w > 0.02) plane(p.u, p.w, i, [1, -1], 1, ['fuv', 'x'], FREE); });
     else {
-      // (the cosmic rays all around; the light along every third of the ways out, its kinds by turns)
+      // (the cosmic rays all around; the light along every other of the ways out, its kinds by turns, and off over the disk on all sides, at one
+      // of its kind's angles by turns: the owner, 2026-12-25, "the FUV and so on should shoot out in the whole picture without a cut too")
       const N = 42, sides = Math.abs(eye[2]) < 0.35 * Math.hypot(...eye) ? [1, -1] : [Math.sign(eye[2])];
-      for (let i = 0; i < N; i++) { const f = 2 * Math.PI * (i + (i % 3 ? 0.6 * rnd(i, 1, 2) : 0)) / N; plane([Math.cos(f), Math.sin(f)], 1, i, sides, 2.8, i % 3 ? [] : [i % 2 ? 'x' : 'fuv']); }
+      for (let i = 0; i < N; i++) { const f = 2 * Math.PI * (i + (i % 2 ? 0.6 * rnd(i, 1, 2) : 0)) / N; plane([Math.cos(f), Math.sin(f)], 1, i, sides, 2.8, i % 2 ? [] : [i % 4 ? 'x' : 'fuv'], i % 2 ? null : [FREE.filter((v) => v[1] === (i % 4 ? 'x' : 'fuv'))[(i >> 2) % 2]]); }
     }
   }
 }

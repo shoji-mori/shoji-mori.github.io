@@ -1276,10 +1276,13 @@ export class UI {
       }
       // what ionizes the gas here (of the face's tables, the picture's own: engine/face.js ionAt), of any place the model has gas in; one
       // of the card's first readings while the picture shows it
-      if (this.e.face && !['cavity', 'jet', 'outflow'].includes(p.region) && Math.hypot(p.R, p.z) < 400) {
+      // (not within a planet's own disk, whose gas the face's tables leave out)
+      if (this.e.face && !p.cpd && !['cavity', 'jet', 'outflow'].includes(p.region) && Math.hypot(p.R, p.z) < 400) {
         const q = ionAt(this.e.face, this.e.grid, p.R, Math.abs(p.z)), pc = (v) => { const x = 100 * v / q.sum; return x >= 1 ? String(Math.round(x)) : '< 1'; };
         const rate = `${pow10(q.sum)} /s (${w.ionBy({ x: pc(q.x), cr: pc(q.cr), slr: pc(q.slr) })})`;
-        row(w.ion, q.lead === 'heat' ? w.ionHeat : q.lead === 'fuv' ? w.ionFuv : rate, '', this.app.state.look === 'ion' || (this.app.state.cut.kind && this.app.state.cut.q === 'ion'));
+        const first = this.app.state.look === 'ion' || (this.app.state.cut.kind && this.app.state.cut.q === 'ion');
+        row(w.ion, q.lead === 'heat' ? w.ionHeat : q.lead === 'fuv' ? w.ionFuv : rate, '', first);
+        row(w.xe, w.xeOf(pow10(q.xe)), '', first);
       }
       phys = said(w.physics[p.region]) || '';
     }

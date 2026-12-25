@@ -4,7 +4,7 @@ import { gridGLSL } from './grid.js';
 import { M } from '../model/disk.js';
 import { GOLDEN } from './diskmap.js';
 import { LAYERS, hexRGB, PEB_N, PEB_L, FOOT_AXIS } from './face.js';
-import { SOURCES, ION_COLORS } from '../model/ionize.js';
+import { SOURCES, ION_COLORS, XE_SHOWN } from '../model/ionize.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './looks/co.js';
 
 const G = (x) => { const s = String(+x); return /[.e]/.test(s) ? s : s + '.0'; };
@@ -1229,7 +1229,7 @@ vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la
 }
 
 // What ionizes the gas (n: face.js ion; model/ionize.js ionShares, the same per pixel): the colours of X-rays, cosmic rays and
-// radionuclides by the squares of their rates, the brighter the higher the whole rate, with a faint line at each power of ten of it;
+// radionuclides by the squares of their rates, the brighter the more ionized the gas (n.a), with a faint line at each hundredfold of that;
 // over them the heat's in the hot inner disk and the far ultraviolet's wherever it reaches. The wind and the envelope thinly, without
 // the lines, and as thinly the empty funnel along the axis (inner: 0 in it, the wind's gas starting at its wall), which else stood as a
 // band of another colour before the disk behind it, its wall a broken dark line.
@@ -1237,10 +1237,11 @@ vec4 ionFace(float R, vec4 f, vec4 l, vec4 n, float la, float hole, float inner)
   float m = max(max(n.r, 0.0), -n.g);
   vec3 w = pow(vec3(10.0), 2.0 * (vec3(n.r, 0.0, -n.g) - m));
   float fu = 1.0 - smoothstep(-0.25, 0.25, n.b), h = smoothstep(uHeat - 0.02228, uHeat + 0.02119, f.r);
-  vec3 c = (ION_X * w.x + ION_CR * w.y + ION_SLR * w.z) / (w.x + w.y + w.z) * (0.66 + 0.34 * smoothstep(-1.2, 4.0, n.a));
+  vec3 c = (ION_X * w.x + ION_CR * w.y + ION_SLR * w.z) / (w.x + w.y + w.z) * (0.6 + 0.4 * smoothstep(${G(XE_SHOWN[0])}, ${G(XE_SHOWN[1])}, n.a));
   float up = side(max(l.r, -4.0 - f.g * LN10)), d = diskShare(R) * (1.0 - up);
-  c *= 1.0 - 0.22 * d * px(abs(fract(n.a + 0.5) - 0.5) / max(fwidth(n.a), 1e-6), 1.0);
-  c = mix(mix(c, ION_HEAT, h), ION_FUV, fu);
+  float e = 0.5 * n.a;
+  c = mix(c, ION_HEAT, h) * (1.0 - 0.22 * d * px(abs(fract(e + 0.5) - 0.5) / max(fwidth(e), 1e-6), 1.0));
+  c = mix(c, ION_FUV, fu);
   float o = LA_ION * smoothstep(-11.5, -10.5, la);
   return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_ION, o, min(hole, inner)), up);
 }
