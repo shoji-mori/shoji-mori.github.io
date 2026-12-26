@@ -6,7 +6,7 @@
 // The frame: x to the right, y up, z toward the eye; the lens's rim is at the distance 1 from its middle. The light comes from the star.
 
 const EYE = 5, FLOATS = 16, MAX = 1500;   // (the eye's distance, for the perspective; numbers to a body)
-export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, sun: 8, molten: 9, bubble: 10, disk: 11, rings: 12, stone: 13 };
+export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, sun: 8, molten: 9, bubble: 10, disk: 11, rings: 12, stone: 13, chon: 14, cai: 15, core: 16 };
 
 const NOISE = `
 uint uh(ivec3 p){uvec3 q=uvec3(p)*uvec3(1597334673u,3812015801u,2798796415u);uint n=(q.x^q.y^q.z)*1597334673u;return n^(n>>15);}
@@ -102,6 +102,14 @@ void main(){
     float g=smoothstep(1.,.55,R)*smoothstep(vS.z,vS.z+.12,R)*(.62+.38*sin(vK.y*7.+R*(17.+5.*sin(vK.y*3.))))*(.3+.7*(1.-R))*(.82+.36*soft(vec3(R*9.,2.*cos(t-time*.5/(R+.15)),2.*sin(t-time*.5/(R+.15))+vK.y),2));
     vec3 e=mix(c,vec3(1.,.86,.62),exp(-5.*R));o=vec4(e*g*a*1.5,g*a*.75);return;
   }
+  if(k==${KIND.core}){   // (a cloud's core: S.x how it is turned, S.y how flat, 1 round, S.z how far it has fallen together)
+    if(rr>1.)discard;
+    vec2 q=mat2(cos(vS.x),-sin(vS.x),sin(vS.x),cos(vS.x))*p;q.y/=max(vS.y,.1);
+    float n=soft(vec3(p*1.5+vK.y,time*.03),4)-.47,m=soft(vec3(p*4.1+n*1.5+vK.y+3.,time*.05),5)-.47;
+    float R=length(q)*(1.+.55*n)+.16*m,rc=mix(.45,.10,vS.z),N=pow(1.+R*R/(rc*rc),-.75),g=1.-exp(-smoothstep(1.02,.35,R)*(mix(1.5,4.,vS.z)*N+.45)*max(0.,1.+2.2*m));
+    vec3 e=mix(c*1.15,vec3(.055,.042,.045),smoothstep(.12,.75,N))*(.75+1.5*max(m+.2,0.));   // (its outside in the light of other stars, its inside dark)
+    e+=vec3(1.,.44,.2)*vS.z*vS.z*(1.1*exp(-9.*length(q))+.34*exp(-3.2*length(q)))*(1.+1.2*m);o=vec4(e*g,g)*a;return;
+  }
   if(k==${KIND.rings}){   // (a disk as a radio telescope sees it: bright and dark rings, softened by its beam; S.x turned, S.y from above, S.z ring)
     vec2 q=mat2(cos(vS.x),-sin(vS.x),sin(vS.x),cos(vS.x))*p;float I=0.;
     for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){vec2 b=vec2(i,j)*.022,s=q+b;s.y/=vS.y;float R=length(s),g=exp(-dot(b,b)/.0016);
@@ -112,36 +120,36 @@ void main(){
     vec2 bm=(p-vec2(-.6,-.62))*vec2(1.,1.35);e=mix(e,vec3(.86),smoothstep(.046+w,.046-w,length(bm)));   // (its beam, at the corner as such images give it)
     o=vec4(pow(e,vec3(.86)),1.)*a*smoothstep(1.,1.-2.*w,r);return;
   }
-  if(k==${KIND.stone}){   // (the broken face of a stony meteorite, over the whole lens: round chondrules, white inclusions, flecks of metal in a dark matrix. S.x, S.y: how far the inclusions and the chondrules stand out from the rest)
-    vec2 x=p*1.55+vK.y;float n=soft(vec3(x*6.,1.),5),g=soft(vec3(x*21.,3.),3),dim=1.-.62*max(vS.x,vS.y);
-    vec3 al=mix(vec3(.028,.027,.031),vec3(.13,.115,.105),smoothstep(.25,.75,n))*(.45+1.1*g)*dim;vec3 N=normalize(vec3((nd(vec3(x*13.,5.)).yz)*.12,1.)),add=vec3(0.);float gl=.05;
-    float me=smoothstep(.655,.7,soft(vec3(x*9.,7.),4));al=mix(al,vec3(.5,.45,.36)*dim,me);gl=mix(gl,1.5,me);
-    for(int j=0;j<4;j++){   // (four sizes of round grains, the largest last; in each cell at most one)
-      float F=j==0?9.:j==1?5.6:j==2?3.5:2.1;vec2 c=x*F+float(j)*7.3,i=floor(c);
-      for(int e=-1;e<=1;e++)for(int f=-1;f<=1;f++){
-        vec2 u=i+vec2(f,e);vec3 h=h3(ivec3(u,j+20)),h2=h3(ivec3(u,j+40));if(h.z>.5+.04*float(j==0?4:0))continue;
-        vec2 d=c-u-.25-.5*h.xy;float R=.27+.2*h2.x,l=length(d*mat2(1.,.18*(h2.y-.5),0.,1.+.22*(h2.z-.5)))/R*(1.+.2*(n-.5));
-        if(l>1.12)continue;
-        float a1=6.283*h2.y,q=dot(d/R,vec2(cos(a1),sin(a1))),t=h2.z,m1=soft(vec3(d*9.5/R+u,float(j)),4);
-        vec3 b=mix(mix(vec3(.36,.31,.24),vec3(.46,.30,.19),smoothstep(.2,.5,h2.x)),mix(vec3(.30,.32,.27),vec3(.52,.47,.40),h.x),h.y);
-        b*=t<.3?.72+.42*smoothstep(-.5,.6,sin(q*25.+7.*n+2.*m1)):t<.82?.42+1.05*smoothstep(.3,.68,m1):.7+.6*soft(vec3(dot(d,vec2(cos(a1*3.),sin(a1*3.)))*26./R*.4,q*2.,h.x*9.),3);b*=.82+.4*g;
-        float in1=smoothstep(1.,1.-3.*w*F/R,l),rim=smoothstep(1.12,1.,l);
-        al=mix(al,vec3(.018),rim*.75);al=mix(al,b*(dim+(1.15-dim)*vS.y)*(1.+.25*vS.y),in1);N=normalize(mix(N,vec3(d/R*(.1+.3*l*l)+.1*(m1-.47),1.),in1));gl=mix(gl,.16,in1);add*=1.-in1;
-        add+=vS.y*vec3(1.,.58,.26)*.8*smoothstep(1.12,1.,l)*(1.-in1);
+  // a stony meteorite, cut and polished: its dark matrix with flecks of metal over the whole lens (stone), and on it, each a flat piece of
+  // its own, the round chondrules and the ragged white inclusions (closeups.js slab). S.x: how far it stands out (1) or steps back (-1)
+  if(k==${KIND.stone}||k==${KIND.chon}||k==${KIND.cai}){
+    vec2 g=p*7.7+vK.y;float up=1.+.55*max(vS.x,0.)+.62*min(vS.x,0.),e=1.,gl=.10;vec3 al,N=vec3(0.,0.,1.);
+    if(k==${KIND.stone}){
+      float n=soft(vec3(g,1.),5),d=soft(vec3(g*9.,3.),3),m=smoothstep(.705,.73,soft(vec3(g*2.3,7.),4));
+      al=mix(vec3(.040,.040,.044),vec3(.105,.099,.095),smoothstep(.3,.7,n))*(.35+1.3*d);
+      al=mix(al,vec3(.58,.53,.42),m);gl=mix(gl,2.2,m);N=normalize(vec3((nd(vec3(g*2.,9.)).yz)*.05*m,1.));
+    }else{
+      float an=atan(p.y,p.x),un=vK.y*9.7;
+      if(k==${KIND.chon}){   // (its kind, S.z: crystals of olivine in glass, bars, a fan of needles from its edge, or too fine to tell)
+        float l=r*(1.+.05*sin(2.*an+un)+.035*sin(3.*an+2.*un)+.05*(soft(vec3(p*2.4,un),3)-.47));e=smoothstep(1.,1.-2.2*w,l);
+        vec2 q=mat2(cos(un),-sin(un),sin(un),cos(un))*p;float t=vS.z,v=soft(vec3(p*5.,un),4);
+        if(t<.6){
+          vec2 c=(q+.16*(vec2(v,soft(vec3(p*5.,un+4.),3))-.5))*(1.5+vC.a*(13.+16.*fract(un*.37))),i0=floor(c);float f1=9.,f2=9.;vec3 id=vec3(0.);
+          for(int a1=-1;a1<=1;a1++)for(int b1=-1;b1<=1;b1++){vec2 u=i0+vec2(a1,b1);vec3 h=h3(ivec3(u,int(vK.y*97.)));vec2 d=c-u-h.xy;float z=max(abs(d.x*.94+d.y*.34),abs(d.y*.94-d.x*.34))*.6+.5*length(d);if(z<f1){f2=f1;f1=z;id=h;}else f2=min(f2,z);}
+          float cr=smoothstep(.03,.34+2.*w,f2-f1)*smoothstep(.3,.36,id.z)*(.55+.45*id.y);al=mix(vC.rgb*.46,vC.rgb*(.86+.42*id.x)*(.8+.4*v),cr);gl=mix(.08,.22,cr);
+        }else if(t<.74){float b=smoothstep(-.25,.35,sin(q.x*17.+1.2*(v-.5)));al=mix(vC.rgb*.38,vC.rgb*1.12,max(b*step(l,.84),smoothstep(.84,.88,l)));}
+        else if(t<.9){vec2 f=q-vec2(-.92,0.);float b=soft(vec3(atan(f.y,f.x)*15.,length(f)*1.2,un),3);al=vC.rgb*(.5+1.0*smoothstep(.3,.68,b));}
+        else al=vC.rgb*(.62+.35*v);
+        al*=.86+.28*soft(vec3(p*13.,un),2);al=mix(al,vec3(.05,.045,.042),.78*smoothstep(.9,.985,l));   // (its fine-grained rim)
+      }else{
+        float l=r*(1.+.16*sin(2.*an+un)+.12*sin(3.*an+1.7*un))+1.15*(soft(vec3(p*2.3,un),5)-.47);e=smoothstep(.86,.86-3.*w,l);
+        float v=soft(vec3(p*5.5,un+3.),5),f=smoothstep(.36,.6,v);
+        al=mix(vec3(.52,.47,.45),vec3(.93,.90,.86),f);al=mix(al,vec3(.74,.52,.48),.5*smoothstep(.5,.3,v)*smoothstep(.8,.3,l));
+        al=mix(al,vec3(.97,.95,.92),smoothstep(.70,.80,l));gl=.16;
       }
     }
-    vec2 c=x*1.25+3.1,i=floor(c);   // (the white inclusions, ragged)
-    for(int e=-1;e<=1;e++)for(int f=-1;f<=1;f++){
-      vec2 u=i+vec2(f,e);vec3 h=h3(ivec3(u,77));if(h.z>.62)continue;
-      vec2 d=c-u-.25-.5*h.xy;float R=.22+.2*h.z,l=length(d*mat2(1.,.5*(h.x-.5),0.,1.3))/R+1.5*(soft(vec3(x*5.5,h.x*9.),4)-.47);
-      if(l>1.25)continue;
-      float in1=smoothstep(1.,.96,l),v=soft(vec3(x*17.,h.y*9.),4);vec3 b=mix(vec3(.30,.29,.30),vec3(.80,.77,.74),smoothstep(.3,.62,v));b=mix(b,vec3(.55,.36,.35),.6*smoothstep(.6,.3,l+.9*(v-.5)));
-      al=mix(al,b*(dim+(1.2-dim)*vS.x),in1);N=normalize(mix(N,vec3(nd(vec3(x*22.,8.)).yz*.16,1.),in1));gl=mix(gl,.1,in1);add*=1.-in1;
-      add+=vS.x*vec3(.55,.8,1.)*.85*smoothstep(1.25,1.,l)*(1.-in1);
-    }
-    float df=max(dot(N,L),0.),sp=pow(max(dot(N,normalize(L+vec3(-.6*p,1.))),0.),22.);
-    vec3 c1=al*(1.55*df+T*.4)+gl*vec3(1.,.93,.8)*sp*.55*dim+add*.5;
-    o=vec4(film(c1*(1.12-.45*rr)),1.)*a;return;
+    float lit=1.02+.16*dot(p,L.xy)*(k==${KIND.stone}?1.:0.),sp=pow(max(dot(N,normalize(L+vec3(-.5*p,1.05))),0.),40.);
+    o=vec4(film(al*up*lit*1.12+gl*vec3(1.,.95,.86)*sp*.30),1.)*a*e;return;
   }
   if(k==${KIND.bubble}){   // (a ball of gas: clear, its rim bright)
     float z=sqrt(max(0.,1.-rr)),e=smoothstep(1.,1.-2.*w,r);vec3 n=vec3(p,z),H=normalize(L+vec3(0.,0.,1.));
@@ -176,7 +184,7 @@ void main(){
     if(k==${KIND.ice}){al=mix(al,vec3(.93,.98,1.),.35*smoothstep(.4,.62,f.x));gloss=.5;}
     if(k==${KIND.molten}){
       float cr=fbm(q*2.3+.7*f.yzw*.22,4).x,x=vK.w,s=1.-smoothstep(.0,.008+.085*x*x+.02*x,abs(cr-.47)),b=smoothstep(.62-.5*x,.78-.3*x,fbm(q*1.6+9.,4).x+.18*x);
-      float t=clamp(max(s*(.45+.55*x),b*x),0.,1.);al=mix(c*(.3+.75*f.x),vec3(.05,.03,.025),.3+.4*x);add=heat(t*(.35+.65*x)*(.72+.45*f.x));
+      float t=clamp(max(s*(.45+.55*x),b*x),0.,1.)*smoothstep(0.,.1,x);al=mix(c*(.3+.75*f.x),vec3(.05,.03,.025),.3+.4*x);add=heat(t*(.35+.65*x)*(.72+.45*f.x));
     }else if(vK.w>0.){add=heat(vK.w*(.35+.65*smoothstep(.42,.5,f.x)));}
   }
   if(k==${KIND.giant}){   // (c: its light bands; S.z: how strong they are; S.w: another colour, 0 warm, 1 blue)
@@ -202,7 +210,7 @@ void main(){
   c1+=al*T*.5*pow(1.-mu,4.);
   vec4 body=vec4(film(c1+add),1.)*e;
   if(air){   // (its air, over its edge and past it)
-    vec3 ac=k==${KIND.earth}?vec3(.32,.6,1.):k==${KIND.molten}?vec3(1.,.42,.12)*(.25+vK.w):mix(c,vec3(.5,.7,1.),vS.w)*(.3+.7*vK.w*2.);
+    vec3 ac=k==${KIND.earth}?vec3(.32,.6,1.):k==${KIND.molten}?vec3(1.,.42,.12)*min(1.9*vK.w,.25+vK.w):mix(c,vec3(.5,.7,1.),vS.w)*(.3+.7*vK.w*2.);
     float day=clamp(dot(n,L)*1.3+.35,0.,1.);if(k==${KIND.molten})day=1.;
     float th=k==${KIND.earth}?.055:k==${KIND.molten}?.12:.03,out1=exp(-max(r-1.,0.)/th)*smoothstep(1.35,1.1,r)*(k==${KIND.earth}?.85:.55);
     body.rgb+=e*ac*day*.6*pow(1.-mu,3.2);body+=(1.-e)*vec4(ac*day*out1,day*out1*.35);

@@ -395,10 +395,10 @@ export class Renderer {
     gl.bindVertexArray(this.vao);
     // the disk map for this moment and view, at the first frame of a picture and whenever the clock has moved (the footprint of a
     // render pixel fades its fine detail: while the picture moves, of one of its own pixels, which its frames fill in turn)
-    if ((this.n === 0 && y0 === 0) || this.dmapT !== (o.clock || 0)) {
+    if ((this.n === 0 && y0 === 0) || this.dmapT !== (o.clock || 0) || this.dmapS !== (o.stir?.key || '')) {
       this.dmap.size(this.canvas.width);
-      this.dmap.draw(cam, { pixA: 2 * cam.tanY / (this.live ? this.picSize()[1] : H), time: o.clock || 0, vao: this.vao, wakeX: o.waves || 0 });
-      this.dmapT = o.clock || 0;
+      this.dmap.draw(cam, { pixA: 2 * cam.tanY / (this.live ? this.picSize()[1] : H), time: o.clock || 0, vao: this.vao, wakeX: o.waves || 0, stir: o.stir });
+      this.dmapT = o.clock || 0; this.dmapS = o.stir?.key || '';
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.acc.fbo);
     gl.viewport(0, 0, W, H);

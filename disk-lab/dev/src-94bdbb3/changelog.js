@@ -11,11 +11,11 @@ export const CHANGES = [
     v: '2.6', date: '2026-12-26',
     ja: [
       ['惑星ができるまで', '雲がつぶれて円盤ができるところから、ほかの星の惑星まで、惑星形成の 18 の段階を、この円盤の上で順にたどれるようになりました（「場所」の「惑星ができるまで」）。円盤の誕生と寿命、塵の成長、スノーライン、1 m の壁、圧力の山にたまる小石、微惑星、原始惑星、小石集積、巨大ガス惑星、円盤の分裂、惑星の移動、巨大衝突、月の誕生、巨大惑星の軌道の変化、隕石の年代、系外惑星。日本語と英語の講義・講演のスライドでよく使われる説明を選びました。段階ごとに、動く絵、小さなグラフ、元にした論文があります。「1 / 18」を押すと目次が開きます。大きさや時間は、この模型のガスと温度から計算した目安か、観測の値です。計算していない動きは、文の中で模式図と断っています。途中で円盤を回しても続き、終えると元の惑星、切り口、眺めに戻ります。途中で「発表」を始めると、段階を矢印キーで送れます。'],
-      ['拡大鏡', '段階ごとに、円盤の絵では小さすぎて見えないものを、丸い拡大鏡の中で見られます。くっつく塵、向かい風の中の岩、小石の雲からできる微惑星、小石を食べる原始惑星、とけた地球と月になる破片、割った隕石など。押すと大きくなります。']
+      ['拡大鏡', '段階ごとに、円盤の絵では小さすぎて見えないものを、丸い拡大鏡の中で見られます。くっつく塵、向かい風の中の岩、小石の雲からできる微惑星、小石を食べる原始惑星、とけた地球と月になる破片、隕石の断面など。押すと大きくなります。']
     ],
     en: [
       ['How planets form', 'Follow planet formation in eighteen stages on this disk, from a collapsing cloud to the planets of other stars (“How planets form” under Places): the disk’s birth and lifetime, growing dust, the snow line, the metre barrier, pebbles held at a pressure peak, planetesimals, protoplanets, pebble accretion, gas giants, a disk that breaks up, migration, giant impacts, the birth of the Moon, the giant planets’ moving orbits, the ages of meteorites, and exoplanets. The explanations are the ones most often used in lectures and talks, in Japanese and in English. Each stage has a moving picture, a small graph and the papers behind it. Press “1 / 18” for the contents. Sizes and times are either measured values or estimates from this model’s gas and temperature; where the motion is not computed, the words say that it is schematic. You can turn the disk at any time, and your own planets, cut and view come back at the end. Start presenting during the story, and the arrow keys step through its stages.'],
-      ['Magnifier', 'A round magnifier shows what is far too small to see in the disk itself: dust that sticks, a rock in the headwind, planetesimals forming from a cloud of pebbles, a protoplanet feeding on pebbles, the molten Earth and the debris that becomes the Moon, the broken face of a meteorite. Press it to make it larger.']
+      ['Magnifier', 'A round magnifier shows what is far too small to see in the disk itself: dust that sticks, a rock in the headwind, planetesimals forming from a cloud of pebbles, a protoplanet feeding on pebbles, the molten Earth and the debris that becomes the Moon, the cut face of a meteorite. Press it to make it larger.']
     ]
   },
   {

@@ -19,7 +19,7 @@ export const INK = { rock: '#ffb878', ice: '#cfe8ff', dust: '#f0e4cd', body: '#f
 // The stages' times (s): `run`, over which the model's time goes from years[0] to years[1] (evenly in its logarithm), `hold`, how long
 // the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
 export const TIMES = {
-  birth: { still: 8 }, matter: { still: 0 }, drift: { still: 9 }, trap: { still: 9 }, unstable: { run: 12, hold: 4, still: 11 }, worlds: { still: 4 },
+  birth: { still: 8 }, matter: { still: 0 }, drift: { still: 9 }, trap: { still: 9 }, unstable: { wait: 0.6, run: 13, still: 9 }, worlds: { still: 4 },
   life: { run: 13, hold: 3, years: [3e5, 1.2e7], still: 8 },
   snow: { run: 17, hold: 4, years: [1e5, 1e7], still: 9 },
   pebble: { run: 13, hold: 5, years: [3e4, 2e6], still: 9 },
@@ -44,6 +44,49 @@ export function clockOf(id, t) {
 // The great impact that the Moon came from: when it is (s), and the years since then that stand for each moment after it: from hours to
 // a hundred
 export const MOON = { hit: 2.4, years: (t) => { const s = t % (TIMES.moon.run + TIMES.moon.hold) - MOON.hit; return s > 0 ? 3e-4 * Math.pow(100 / 3e-4, Math.min(1, s / 11.5)) : null; } };
+
+// What a stage asks of the disk's own picture (diskmap.js): the pattern of its turbulence calmer (calm), so that it does not vie with what
+// the stage is about; the planet's spiral waves at their physical height from afar too (full: elsewhere they are drawn weaker from there,
+// disk.js wakeFor); and a heavy disk's own arms.
+// (ARMS: a gravitationally unstable disk has about as many arms as its star is times heavier than it (Cossins et al. 2009; Dong et al.
+// 2015), 5 for one 6 times as heavy as this model's, 0.19 of the star; 10 to 15 degrees steep, and bright by about 3 in starlight (Dong et
+// al. 2015). The arms go round with the gas at rate(R): the first set as at 19 au, the second a little slower.)
+// (what goes round over it, too, was read as gathered into those stripes: calmer wherever the disk is seen from above while its solids move)
+const CALM = { snow: 0.4, drift: 0.4, trap: 0.5, clump: 0.35, oligarch: 0.4, pebble: 0.4, gas: 0.6, unstable: 0.3, migrate: 0.45 }, FULL = new Set(['trap', 'gas', 'migrate']);
+export const ARMS = { m: 5, m2: 4, wind: 1 / Math.tan(13 * Math.PI / 180), rate: (R) => turnRate(R, 14, 15) };
+const armPhase = (s) => [ARMS.m * ARMS.rate(19) * s, ARMS.m2 * ARMS.rate(22) * s + 1.3];
+// (as diskmap.js armsOf has it, without the ends of the disk)
+export const armsAt = (R, w, s) => { const [a, b] = armPhase(s), l = Math.log(R), e = (x) => Math.exp(3 * (Math.cos(x) - 1)); return 1.7 * e(ARMS.m * (w + ARMS.wind * l) - a) + 1.5 * e(ARMS.m2 * (w + 1.12 * ARMS.wind * l) - b); };
+// the clumps, each where the arms are strongest at its radius when it begins to gather (from), then round with the gas
+let clumps = null;
+export function clumpsAt(s) {
+  clumps ||= [[16, 5.6], [20.5, 6.3], [25.5, 6.9], [29, 7.4]].map(([R, from], j) => {
+    let best = 0, w0 = 0;
+    for (let i = 0; i < 720; i++) { const w = TAU * i / 720, v = armsAt(R, w, from) * (0.7 + 0.3 * Math.cos(w - 2.1 * j - 0.5)); if (v > best) { best = v; w0 = w; } }
+    return { R, from, w0 };
+  });
+  // (the third is torn apart again by the disk's shear)
+  return clumps.map((c, j) => ({ R: c.R, w: c.w0 + ARMS.rate(c.R) * (s - c.from), on: ss(c.from, c.from + 2.6, s) * (j === 2 ? 1 - ss(9.6, 11.6, s) : 1), born: c.from }));
+}
+export function stirOf(id, t) {
+  if (!CALM[id]) return null;
+  const full = FULL.has(id);
+  if (id !== 'unstable') return { calm: CALM[id], full, key: id };
+  const c = TIMES.unstable, s = Math.min(Math.max(0, t - c.wait), c.run), [a, b] = armPhase(s), on = 0.75 * ss(0.2, 5, s) * (1 - 0.62 * ss(8.5, c.run, s)), g = new Float32Array(16);
+  // (what gathers in a clump is seen in the gas until the planet has it)
+  clumpsAt(s).forEach((k, j) => g.set([k.R, k.w % TAU, 2.6 * k.on * (1 - ss(k.born + 2.4, k.born + 5, s)), 1.3 + 0.03 * k.R], 4 * j));
+  return { calm: 1 - (1 - CALM[id]) * ss(0, 1.5, s), full, arms: { a: [on, ARMS.m, a % TAU, ARMS.wind], b: [b % TAU, ARMS.m2], clumps: g }, key: id + s.toFixed(3) };
+}
+// (whether that moves at its time t: then the picture is drawn anew all the while)
+export const stirGoes = (id, t) => id === 'unstable' && t < TIMES.unstable.wait + TIMES.unstable.run;
+
+// The planetesimal that the magnifier follows as it comes to be: which filament, which of its clumps (DRAW.clump, closeups.js clump)
+const HERO = [7, 1];
+// The giant impacts' largest planet and what it came from: at each impact the heavier of the two (all: form.js impacts)
+export const heirs = (all) => { const out = [all.filter((b) => b.into < 0).reduce((p, q) => (q.m > p.m ? q : p))]; for (;;) { const i = all.indexOf(out.at(-1)), from = all.filter((b) => b.into === i); if (!from.length) return out; out.push(from.reduce((p, q) => (q.m > p.m ? q : p))); } };
+// when the magnifier shows an impact: those on that planet's way (s of the stage's run), the last first, that leave it 4 s from one to the next
+let hits = null;
+export const hitsSeen = () => (hits ||= heirs(F.impacts()).map((b) => b.t0 * TIMES.impact.run).filter((x) => x > 0).reduce((l, x) => (l.length && l[0] - x < 4 ? l : [x, ...l]), []));
 
 // how fast a body at R goes round (rad s^-1): once in P seconds at R0, as Kepler has it, but not much faster close to the star, where
 // the eye could not follow
@@ -87,7 +130,7 @@ const DRAW = {
   // on the cut's face: grains that grow and sink to the midplane, from the inside out
   settle(pic, t, o) {
     const { years, fade } = clockOf('settle', t), alpha = pic.memo('alpha', () => M.parDerived().alphaDead);
-    const all = pic.memo('grains', () => Array.from({ length: 900 }, (_, i) => {
+    const all = pic.memo('grains', () => Array.from({ length: 1700 }, (_, i) => {
       const R = 0.5 + 12.5 * Math.pow(rnd(i, 1, 2), 0.8), g = Math.sqrt(-2 * Math.log(1 - 0.94 * rnd(i, 2, 2))) * Math.cos(TAU * rnd(i, 3, 2));
       return { R, g, side: i & 1 ? 1 : -1, H: Hof(R), St: F.stokes(1, R), ice: F.icy(R) > 0.5, keep: rnd(i, 4, 2), w: 0.5 + rnd(i, 5, 2) };
     }));
@@ -98,7 +141,7 @@ const DRAW = {
       const k = 1 - ss(0, 0.15, 0.62 * big - b.keep);
       if (!(k > 0)) continue;
       const wob = 0.22 * h * Math.sin(b.w * t + i), R = b.side * (b.R + 0.4 * wob);
-      pic.dot([o.across[0] * R, o.across[1] * R, h * b.g + wob], 0.7 + 1.7 * big, b.ice ? 'ice' : 'rock', k * fade * (0.45 + 0.5 * big));
+      pic.dot([o.across[0] * R, o.across[1] * R, h * b.g + wob], 0.55 + 0.75 * big, b.ice ? 'ice' : 'rock', k * fade * (0.5 + 0.45 * big));
     }
   },
   // pebbles on their way in: ice and rock outside the snow line; there the ice goes, half of what they are, and rock goes on. The line
@@ -133,25 +176,41 @@ const DRAW = {
     }
     for (let i = 0; i < 22; i++) { const R = 2 + 17 * (i + 0.5) / 22; pic.body(pic.round(R, TAU * rnd(i, 1, 8) + spin(R) * t), 5.2, 'mercury'); }
   },
-  // pebbles outside the snow line gather into filaments, these into clumps, and the clumps fall together under their own gravity
+  // pebbles outside the snow line gather into filaments, these into clumps, and the clumps fall together under their own gravity. The
+  // filaments are many, narrow and unevenly spaced, as in simulations of the streaming instability (there some 0.2 of the gas's scale
+  // height apart, Yang & Johansen 2014: far closer than can be drawn); each makes a few planetesimals, many small ones and few large (as
+  // many of the mass M as M^-1.6, Simon et al. 2017: more than r across, as r^-1.8), and some of the pebbles are left over (0.38 of
+  // them, chosen for the eye)
   clump(pic, t, o) {
-    const { s, fade } = clockOf('clump', t), rows = [[1.3, 5], [1.7, 6], [2.18, 7]].map(([k, n]) => ({ R: k * o.snow, n })), spin = (R) => turnRate(R, 1.6 * o.snow, 14);
-    const thin = ss(2.6, 6.6, s), in1 = ss(6.2, 9.2, s), gone = ss(8.6, 9.8, s);
-    pic.spot = pic.round(rows[1].R, 5 * TAU / rows[1].n + spin(rows[1].R) * s);
+    const { s, fade } = clockOf('clump', t), spin = (R) => turnRate(R, 1.6 * o.snow, 14), lo = 1.06 * o.snow, hi = 2.5 * o.snow;
+    // (each filament: its radius, how far its pebbles come from, when it gathers (late), its planetesimals: where, how large (px), when)
+    const rows = pic.memo('rows', () => {
+      const n = 11, R = Array.from({ length: n }, (_, j) => lo * Math.pow(hi / lo, (j + 0.5 + 0.75 * (rnd(j, 1, 42) - 0.5)) / n));
+      return R.map((r, j) => {
+        const late = j === HERO[0] ? 0.2 : 1.1 * rnd(j, 2, 42), many = 3 + Math.floor(3 * rnd(j, 3, 42));
+        return { R: r, to: j < n - 1 ? Math.sqrt(r * R[j + 1]) : hi, late, at: Array.from({ length: many }, (_, k) => { const top = j === HERO[0] && k === HERO[1]; return { w: TAU * (k + 0.75 * rnd(k, j, 43)) / many, r: top ? 5.6 : Math.min(4.6, 1.5 * Math.pow(rnd(k, j, 44), -1 / 1.8)), born: 8.4 + late + (top ? 0 : 0.7 * rnd(k, j, 45)) }; }) };
+      });
+    });
+    const hero = rows[HERO[0]]; pic.spot = pic.round(hero.R, hero.at[HERO[1]].w + spin(hero.R) * s);
     // (how long the orbits' own rates go on pulling the pebbles apart: till a filament holds them)
     const sheared = (x) => { let q = 0; for (let i = 0; i < 40; i++) q += (1 - ss(2.6, 6.6, x * (i + 0.5) / 40)) * x / 40; return q; }, S = sheared(s), S1 = pic.memo('S1', () => sheared(20));
-    for (let i = 0; i < 1000 && gone < 1; i++) {
-      const R0 = o.snow * (1.06 + 1.44 * rnd(i, 1, 9)), j = R0 < 1.5 * o.snow ? 0 : R0 < 1.94 * o.snow ? 1 : 2, F0 = rows[j], dw = spin(R0) - spin(F0.R), all = TAU * rnd(i, 2, 9) + dw * S1;
-      const k = Math.round(all / TAU * F0.n), off = all - k * TAU / F0.n, R = mix(R0, F0.R + 0.05 * o.snow * (rnd(i, 3, 9) - 0.5) * (1 - 0.3 * in1), thin);
-      const ph = k * TAU / F0.n + (off - dw * (S1 - S)) * (1 - 0.975 * in1) + spin(F0.R) * s;
-      pic.grain(pic.round(R, ph), pic.round(R, ph - 0.16 * spin(R)), 0.8 + 1.1 * rnd(i, 4, 9), 'ice', (0.55 + 0.4 * rnd(i, 5, 9)) * fade * (1 - gone));
+    const all = pic.memo('pebbles', () => Array.from({ length: 1500 }, (_, i) => {
+      const R0 = Math.sqrt(lo * lo + (hi * hi - lo * lo) * rnd(i, 1, 9)), f = rows.find((q) => R0 <= q.to) || rows.at(-1), dw = spin(R0) - spin(f.R), w = TAU * rnd(i, 2, 9);
+      const b = f.at.reduce((x, y) => (Math.abs(wrap(w - y.w)) < Math.abs(wrap(w - x.w)) ? y : x));
+      return { R0, f, b, dw, off: wrap(w - b.w), side: rnd(i, 3, 9) + rnd(i, 6, 9) - 1, left: rnd(i, 7, 9) < 0.38, r: 0.7 + 0.8 * rnd(i, 4, 9), a: 0.5 + 0.45 * rnd(i, 5, 9) };
+    }));
+    for (const p of all) {
+      const { f, b } = p, thin = ss(2.2 + f.late, 6.2 + f.late, s), in1 = ss(6 + f.late, 8.9 + f.late, s) * (p.left ? 0.3 : 0.98), gone = p.left ? 0.45 * ss(8.6, 11, s) : ss(b.born - 0.1, b.born + 1, s);
+      if (gone >= 1) continue;
+      const off = (p.off - p.dw * (S1 - S)) * (1 - in1), R = mix(p.R0, f.R * (1 + 0.007 * p.side * (1 - 0.4 * in1) + 0.006 * Math.sin(3 * (b.w + off) + f.R * 9)), thin), ph = b.w + off + spin(f.R) * s;
+      pic.grain(pic.round(R, ph), pic.round(R, ph - 0.1 * spin(R)), p.r, 'ice', p.a * fade * (1 - gone));
     }
-    if (gone > 0) for (const [j, f] of rows.entries()) for (let k = 0; k < f.n; k++) {
-      const P = pic.round(f.R, k * TAU / f.n + spin(f.R) * s), d = 0.7 * rnd(j, k, 10), e = s - 8.6 - d;
+    for (const f of rows) for (const b of f.at) {
+      const e = s - b.born, w = b.w + spin(f.R) * s, P = pic.round(f.R, w);
       if (e < 0) continue;
-      pic.glow(P, 6 + 26 * ss(0, 1.4, e), 0.8 * (1 - ss(0.2, 1.6, e)) * fade);
-      pic.wake(f.R, k * TAU / f.n + spin(f.R) * s, 0.3 * ss(0, 2, e), 'ice', 0.6 * fade, 1.4);
-      pic.body(P, 5.6 * ss(0, 0.8, e), 'rock', fade);
+      pic.glow(P, 4 + 4 * b.r * ss(0, 1.2, e), 0.6 * (1 - ss(0.2, 1.6, e)) * fade);
+      if (b.r > 3) pic.wake(f.R, w, 0.3 * ss(0, 2, e), 'ice', 0.6 * fade, 1.3);
+      pic.body(P, b.r * ss(0, 0.8, e), 'rock', fade);
     }
   },
   // planetesimals eaten by the largest among them, the inner ones first, until each has emptied its reach
@@ -194,19 +253,20 @@ const DRAW = {
     pic.spot = [0, 0, 0];
     pic.ring(o.from, 'orbit', 0.75, 1.2, [6, 6]);
     pic.ring(p.a, 'body', 0.85, 1.4);
-    const gap = o.from - p.a;
-    if (gap * pic.scale > 26) for (let i = 0; i < 6; i++) { const w = turned + TAU * (i + 0.5) / 6; pic.arrow(pic.round(o.from - 0.12 * gap, w), pic.round(p.a + 0.14 * gap, w), 'body', 0.9); }
+    // (which way its orbit goes, at the orbit itself: arrows that came in from outside read as gas flowing in)
+    for (let i = 0; i < 4; i++) { const w = turned + TAU * (i + 0.5) / 4; pic.arrow(pic.round(0.97 * p.a, w), pic.round(0.97 * p.a - Math.max(0.2 * p.a, 13 / pic.scale), w), 'body', 0.95); }
   },
   // the gas gone: orbits that cross, bodies that meet
   impact(pic, t) {
-    const { s, u, fade } = clockOf('impact', t), run = TIMES.impact.run, spin = (a) => turnRate(a, 1, 5.5), all = pic.memo('all', () => F.impacts({ turn: (a) => spin(a) * run }));
+    const { s, u, fade } = clockOf('impact', t), run = TIMES.impact.run, spin = (a) => turnRate(a, 1, 5.5), all = pic.memo('all', () => F.impacts({ turn: (a) => spin(a) * run })), line = pic.memo('line', () => new Set(heirs(all)));
     const place = (b, e, ph) => pic.round(b.a * (1 - e * Math.cos(ph - b.w)), ph);
     for (const b of all) {
       if ((b.into >= 0 && s >= b.t1 * run) || (b.t0 > 0 && s < b.t0 * run)) continue;
       const e = b.e * Math.pow(Math.min(1, Math.max(0, (u - b.t0) / (b.t1 - b.t0))), 1.2), ph = b.ph + spin(b.a) * (s - b.t1 * run);
       pic.loop((w) => place(b, e, w), 'orbit', 0.4 * fade, 0.9);
       if (b.m > 0.3) { const at = []; for (let j = 0; j <= 12; j++) at.push(place(b, e, ph - 0.055 * j)); pic.tail(at, 'body', 0.7 * fade, 1.5); }
-      pic.body(place(b, e, ph), 2.4 + 7.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
+      const P = place(b, e, ph); pic.body(P, 2.4 + 7.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
+      if (line.has(b)) pic.spot = P;
     }
     // (the flash where two met, and what flies off)
     for (let i = 0; i < all.length; i++) {
@@ -215,8 +275,7 @@ const DRAW = {
       const e = s - b.t0 * run;
       if (e < 0 || e > 1.3) continue;
       const ph = b.ph + spin(b.a) * (b.t0 - b.t1) * run, P = pic.round(b.a, ph + spin(b.a) * e);
-      pic.glow(P, 14 + 52 * ss(0, 0.5, e), (1 - ss(0.1, 1.3, e)) * fade);
-      pic.spot = P;
+      pic.glow(P, 10 + 46 * Math.cbrt(b.m) * ss(0, 0.5, e), (1 - ss(0.1, 1.3, e)) * fade);
       for (let j = 0; j < 9; j++) { const w = TAU * rnd(i, j, 15), v = (0.05 + 0.13 * rnd(i, j, 16)) * Math.sqrt(b.a) * e; pic.dot([P[0] + v * Math.cos(w), P[1] + v * Math.sin(w), 0.5 * v * (2 * rnd(i, j, 17) - 1)], 1.2, 'rock', 0.95 * (1 - ss(0.3, 1.3, e)) * fade); }
     }
   },
@@ -234,14 +293,23 @@ const DRAW = {
       pic.dot(P, 0.7 + 0.8 * rnd(i, 4, 18), ink, 0.95 * end);
     }
   },
-  // the gas on its way out: off the disk's faces, turning ever slower as it goes; less as less is left
+  // the gas on its way out: off both faces of the disk, up and outward along lines that lean from the axis and turn with the disk where
+  // they begin, ever less as they widen (it keeps the spin it has). Whole ways, faint, and gas that runs along them; less as less is left
   life(pic, t) {
     const { years, fade } = clockOf('life', t), left = (1 - ss(Math.log(2e6), Math.log(8e6), Math.log(years))) * fade;
     if (!(left > 0.02)) return;
-    for (let i = 0; i < 300; i++) {
-      const T = 4.5 + 2 * rnd(i, 1, 23), go = rnd(i, 2, 23) + t / T, turn = Math.floor(go), u = go - turn, R0 = 2 + 24 * rnd(i, turn, 24), a0 = TAU * rnd(i, turn, 25), up = i & 1 ? 1 : -1;
-      const at = (x) => { const z = 3 * Hof(R0) + 15 * x * x + 5 * x, R = R0 + 0.55 * (z - 3 * Hof(R0)); return pic.round(R, a0 + turnRate(R0, 10, 14) * T * x * R0 / R, up * z); };
-      pic.tail([0, 1, 2, 3, 4].map((j) => at(Math.max(0, u - 0.035 * j))), 'gas', 0.75 * left * ss(0, 0.12, u) * (1 - ss(0.6, 1, u)), 1.3);
+    // (x: how far along, 0 to 1. The angle it goes round by: the spin it left with times the time spent, both falling as 1 / R^2 and with
+    // its speed; so nearly all of it close to the disk)
+    const at = (R0, a0, up, x) => { const rise = R0 * (0.25 * x + 1.5 * x * x), R = R0 * (1 + 0.95 * x + 0.35 * x * x); return pic.round(R, a0 + 0.9 * (1 - (R0 / R) ** 2), up * (3 * Hof(R0) + rise)); };
+    const ways = [[5, 7], [10, 9], [17, 11], [25, 12]], round = (R0) => turnRate(R0, 10, 40) * t;
+    for (const [k, [R0, n]] of ways.entries()) for (let i = 0; i < n; i++) for (const up of [1, -1]) {
+      const a0 = TAU * (i + 0.37 * k) / n + round(R0);
+      pic.tail(Array.from({ length: 15 }, (_, j) => at(R0, a0, up, j / 14)), 'gas', 0.5 * left, 1.1);
+      for (let q = 0; q < 3; q++) {
+        const go = rnd(8 * i + k, q, 24) + q / 3 + t / (3.4 + 0.12 * R0), u = go % 1, v = Math.pow(u, 1.25);
+        pic.tail([0, 1, 2, 3, 4].map((j) => at(R0, a0, up, Math.max(0, v - 0.022 * j * (0.4 + v)))), 'gas', 0.95 * left * ss(0, 0.08, u) * (1 - ss(0.7, 1, u)), 1.9);
+        pic.dot(at(R0, a0, up, v), 1.1, 'gas', left * ss(0, 0.08, u) * (1 - ss(0.7, 1, u)));
+      }
     }
   },
   // pebbles come in to the planet's outer gap edge, where the pressure is the highest, and stay; those inside have gone on to the star
@@ -280,19 +348,19 @@ const DRAW = {
     pic.body(P, 1.75 * bodyPx(m), 'body', fade, 0.8 * (1 - ss(-0.5, 0.5, since)) + 0.25);
     pic.spot = P;
   },
-  // a heavy disk's own gravity: arms gather, and in them clumps, some of which hold together
+  // a heavy disk's own gravity: arms gather in the gas itself (stirOf, diskmap.js), and in them clumps, some of which hold together. Over
+  // the picture: some of the gas on its way through the arms, slower where they are, and what the clumps become
+  // (at the height of the surface that the starlight shows, where the arms are seen, LIFT scale heights up)
   unstable(pic, t) {
-    const { s, fade } = clockOf('unstable', t), A = 0.86 * ss(0.6, 5.5, s) * (1 - 0.35 * ss(9, 12, s)), wind = 3.2, om = TAU / 16, spin = (R) => turnRate(R, 14, 15), from = pic.memo('from', () => spread(4, 29));
-    const seeds = [[15.5, 0], [19.5, 1], [23.5, 0], [26.5, 1]].map(([R, arm], j) => ({ R, w: arm * Math.PI - wind * Math.log(R) + om * Math.min(s, 6 + 0.5 * j) + spin(R) * Math.max(0, s - 6 - 0.5 * j) + 0.12, on: ss(5.4 + 0.5 * j, 8 + 0.5 * j, s) * (j === 3 ? 1 - ss(9.5, 11.5, s) : 1) }));
-    for (let i = 0; i < 1500; i++) {
-      const R0 = from(rnd(i, 1, 33)), z = 0.35 * Hof(R0) * (rnd(i, 3, 33) - 0.5);
-      let w = TAU * rnd(i, 2, 33) + 0.35 * spin(R0) * s, R = R0;
-      const x = w - om * s + wind * Math.log(R0); w -= A / 2 * Math.sin(2 * x);
-      let P = pic.round(R, w, z), near = 0;
-      for (const c of seeds) { if (!(c.on > 0)) continue; const Q = pic.round(c.R, c.w), d = Math.hypot(P[0] - Q[0], P[1] - Q[1]); if (d < 3.6) { const f = c.on * (1 - ss(1.2, 3.6, d)); near = Math.max(near, f); P = P.map((v, k) => mix(v, Q[k] || 0, 0.82 * f)); } }
-      pic.dot(P, 1.25, near > 0.4 ? 'rock' : 'gas', fade * (0.42 + 0.4 * A * Math.max(0, Math.cos(2 * x)) + 0.2 * near));
+    const LIFT = 3.2;
+    const c = TIMES.unstable, s = Math.max(0, t - c.wait), at = clumpsAt(s), from = pic.memo('from', () => spread(6, 33)), on = ss(1, 4, s);
+    for (let i = 0; i < 420; i++) {
+      const R0 = from(rnd(i, 1, 33)), w0 = TAU * rnd(i, 2, 33) + ARMS.rate(R0) * s, z = (LIFT + rnd(i, 3, 33) - 0.5) * Hof(R0);
+      let P = pic.round(R0, w0, z), near = 0;
+      for (const k of at) if (k.on > 0) { const Q = pic.round(k.R, k.w, LIFT * Hof(k.R)), d = Math.hypot(P[0] - Q[0], P[1] - Q[1]); if (d < 4.2) { const f = k.on * (1 - ss(1.4, 4.2, d)); near = Math.max(near, f); P = P.map((v, n) => mix(v, Q[n] || 0, 0.85 * f)); } }
+      pic.dot(P, 1, near > 0.4 ? 'rock' : 'gas', on * (0.12 + 0.3 * Math.min(1, armsAt(R0, w0, Math.min(s, c.run)) / 1.7) + 0.35 * near) * (1 - 0.7 * ss(9, c.run, s)));
     }
-    seeds.forEach((c, j) => { const P = pic.round(c.R, c.w); pic.glow(P, 26, 0.75 * c.on * fade); pic.body(P, 7.5 * c.on, 'jupiter', c.on * fade); if (j === 1 && s > 4.5) pic.spot = P; });
+    at.forEach((k, j) => { const P = pic.round(k.R, k.w, LIFT * Hof(k.R)), own = ss(k.born + 1.8, k.born + 4.4, s) * (j === 2 ? k.on : 1); pic.glow(P, 24, 0.7 * k.on); pic.tail(Array.from({ length: 13 }, (_, n) => pic.round(k.R, k.w - 0.025 * own * n, LIFT * Hof(k.R))), 'body', 0.6 * own, 1.4); pic.body(P, 7 * own, 'jupiter', own); if (j === 1 && s > k.born) pic.spot = P; });
   },
   // the Earth to be, and the last that crosses its way
   moon(pic, t, o) {
@@ -305,7 +373,7 @@ const DRAW = {
     } else {
       pic.glow(pic.round(1, ph), 16 + 60 * ss(0, 0.6, e), (1 - ss(0.1, 1.6, e)) * fade);
       const q = pic.at(P), a = 2 + 0.95 * e * 0.6;
-      if (q) { pic.oval(q, 13, 6, 'rock', 0.7 * fade * ss(0, 0.8, e) * (1 - ss(6.5, 11.5, e))); pic.bodyAt([q[0] + 15 * Math.cos(a), q[1] - 7 * Math.sin(a)], 2.6 * ss(5.5, 10, e), 'mercury', fade); }
+      if (q) { pic.oval(q, 13, 6, 'rock', 0.7 * fade * ss(0, 0.8, e) * (1 - ss(6.5, 11.5, e))); pic.bodyAt([q[0] + 15 * Math.cos(a), q[1] - 7 * Math.sin(a)], 2.7 * Math.cbrt(F.moonAt(MOON.years(t))), 'mercury', fade); }
     }
     pic.body(P, 7, e < 0 || e > 9 ? 'earth' : 'body', fade); pic.word(P, o.names.earth, 12);
     pic.spot = P;
