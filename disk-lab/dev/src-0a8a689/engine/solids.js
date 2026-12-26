@@ -14,7 +14,11 @@ import * as F from '../model/form.js';
 import { rnd } from './marks.js';
 
 const { Hof, ss } = M, TAU = 2 * Math.PI;
-export const INK = { rock: '#ffb878', ice: '#cfe8ff', dust: '#f0e4cd', body: '#fff3df', orbit: '#c9d6ec', gas: '#a9c6ff', ore: '#9fb0c4', snow: '#8fdcff', glow: '255,206,146' };
+export const INK = { rock: '#ffb878', ice: '#cfe8ff', dust: '#f0e4cd', body: '#fff3df', orbit: '#c9d6ec', gas: '#a9c6ff', ore: '#9fb0c4', snow: '#8fdcff', glow: '255,206,146', star: '255,240,214' };
+const RGB = Object.fromEntries(Object.entries(INK).map(([k, v]) => [k, v[0] === '#' ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).join() : v]));
+// the bodies whose axis stays as it is while the starlight comes from another side as they go round (their bands, their rings); a rock is turned whole
+const FIXED = new Set(['venus', 'earth', 'mars', 'jupiter', 'saturn', 'uranus', 'neptune']);
+export const SIDES = 12;
 
 // The stages' times (s): `run`, over which the model's time goes from years[0] to years[1] (evenly in its logarithm), `hold`, how long
 // the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
@@ -51,7 +55,8 @@ export const MOON = { hit: 2.4, years: (t) => { const s = t % (TIMES.moon.run + 
 // (ARMS: a gravitationally unstable disk has about as many arms as its star is times heavier than it (Cossins et al. 2009; Dong et al.
 // 2015), 5 for one 6 times as heavy as this model's, 0.19 of the star; 10 to 15 degrees steep, and bright by about 3 in starlight (Dong et
 // al. 2015). The arms go round with the gas at rate(R): the first set as at 19 au, the second a little slower.)
-const CALM = { trap: 0.5, gas: 0.6, unstable: 0.3, migrate: 0.45 }, FULL = new Set(['trap', 'gas', 'migrate']);
+// (what goes round over it, too, was read as gathered into those stripes: calmer wherever the disk is seen from above while its solids move)
+const CALM = { snow: 0.4, drift: 0.4, trap: 0.5, clump: 0.35, oligarch: 0.4, pebble: 0.4, gas: 0.6, unstable: 0.3, migrate: 0.45 }, FULL = new Set(['trap', 'gas', 'migrate']);
 export const ARMS = { m: 5, m2: 4, wind: 1 / Math.tan(13 * Math.PI / 180), rate: (R) => turnRate(R, 14, 15) };
 const armPhase = (s) => [ARMS.m * ARMS.rate(19) * s, ARMS.m2 * ARMS.rate(22) * s + 1.3];
 // (as diskmap.js armsOf has it, without the ends of the disk)
@@ -78,6 +83,14 @@ export function stirOf(id, t) {
 }
 // (whether that moves at its time t: then the picture is drawn anew all the while)
 export const stirGoes = (id, t) => id === 'unstable' && t < TIMES.unstable.wait + TIMES.unstable.run;
+
+// The planetesimal that the magnifier follows as it comes to be: which filament, which of its clumps (DRAW.clump, closeups.js clump)
+const HERO = [7, 1];
+// The giant impacts' largest planet and what it came from: at each impact the heavier of the two (all: form.js impacts)
+export const heirs = (all) => { const out = [all.filter((b) => b.into < 0).reduce((p, q) => (q.m > p.m ? q : p))]; for (;;) { const i = all.indexOf(out.at(-1)), from = all.filter((b) => b.into === i); if (!from.length) return out; out.push(from.reduce((p, q) => (q.m > p.m ? q : p))); } };
+// when the magnifier shows an impact: those on that planet's way (s of the stage's run), the last first, that leave it 4 s from one to the next
+let hits = null;
+export const hitsSeen = () => (hits ||= heirs(F.impacts()).map((b) => b.t0 * TIMES.impact.run).filter((x) => x > 0).reduce((l, x) => (l.length && l[0] - x < 4 ? l : [x, ...l]), []));
 
 // how fast a body at R goes round (rad s^-1): once in P seconds at R0, as Kepler has it, but not much faster close to the star, where
 // the eye could not follow
@@ -121,9 +134,11 @@ const DRAW = {
   // on the cut's face: grains that grow and sink to the midplane, from the inside out
   settle(pic, t, o) {
     const { years, fade } = clockOf('settle', t), alpha = pic.memo('alpha', () => M.parDerived().alphaDead);
-    const all = pic.memo('grains', () => Array.from({ length: 1700 }, (_, i) => {
-      const R = 0.5 + 12.5 * Math.pow(rnd(i, 1, 2), 0.8), g = Math.sqrt(-2 * Math.log(1 - 0.94 * rnd(i, 2, 2))) * Math.cos(TAU * rnd(i, 3, 2));
-      return { R, g, side: i & 1 ? 1 : -1, H: Hof(R), St: F.stokes(1, R), ice: F.icy(R) > 0.5, keep: rnd(i, 4, 2), w: 0.5 + rnd(i, 5, 2) };
+    // (their places, and which of them are left as they grow fewer, are evenly spread: a sequence of low discrepancy, not chance, which
+    // leaves holes and heaps in a layer so thin)
+    const all = pic.memo('grains', () => Array.from({ length: 2600 }, (_, i) => {
+      const n = i >> 1, right = i & 1, R = 0.35 + 12.65 * Math.pow((0.5 + 0.31 * right + 0.7548776662 * n) % 1, 0.8), g = Math.sqrt(-2 * Math.log(1 - 0.94 * rnd(i, 2, 2))) * Math.cos(TAU * rnd(i, 3, 2));
+      return { R, g, side: right ? 1 : -1, H: Hof(R), St: F.stokes(1, R), ice: F.icy(R) > 0.5, keep: (0.5 + 0.43 * right + 0.5698402910 * n) % 1, w: 0.5 + rnd(i, 5, 2) };
     }));
     pic.spot = [o.across[0] * 4.2, o.across[1] * 4.2, 0];
     for (const [i, b] of all.entries()) {
@@ -132,8 +147,9 @@ const DRAW = {
       const k = 1 - ss(0, 0.15, 0.62 * big - b.keep);
       if (!(k > 0)) continue;
       const wob = 0.22 * h * Math.sin(b.w * t + i), R = b.side * (b.R + 0.4 * wob);
-      pic.dot([o.across[0] * R, o.across[1] * R, h * b.g + wob], 0.55 + 0.75 * big, b.ice ? 'ice' : 'rock', k * fade * (0.5 + 0.45 * big));
+      pic.dot([o.across[0] * R, o.across[1] * R, h * b.g + wob], 0.5 + 0.55 * big, b.ice ? 'ice' : 'rock', k * fade * (0.45 + 0.5 * big) * (1 - ss(10.5, 13, b.R)));
     }
+    pic.glow([0, 0, 0], 13, 1, 'star'); pic.glow([0, 0, 0], 4.5, 1, 'star');   // (the star itself: far less than a pixel across here)
   },
   // pebbles on their way in: ice and rock outside the snow line; there the ice goes, half of what they are, and rock goes on. The line
   // itself comes nearer to the star as the disk ages (F.snowAt), over the orbits of the Earth and Mars
@@ -142,7 +158,7 @@ const DRAW = {
     let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (way(m)[0] > s) lo = m; else hi = m; }
     const cross = lo;
     for (const [id, a] of [['earth', 1], ['mars', F.SOLAR.mars[0]]]) { const ph = (id === 'earth' ? 0.6 : 2.7) + turnRate(a, 1.6, 9) * t; pic.ring(a, 'orbit', 0.45, 1, [2, 5]); pic.body(pic.round(a, ph), id === 'earth' ? 6 : 4.4, id); pic.word(pic.round(a, ph), o.names[id], 9); }
-    pic.ring(s, 'snow', 0.95 * fade, 2, [9, 6]); pic.word(pic.round(s, -1.25), o.words.line, 6, 'snow');
+    pic.ring(s, 'snow', 0.95 * fade, 2, [9, 6]); pic.beside(s, -1.25, o.words.line, 'snow');
     pic.spot = pic.round(s, -0.35);
     for (let i = 0; i < 620; i++) {
       const go = rnd(i, 1, 3) + t / T, turn = Math.floor(go), u = go - turn, [R, ph] = way(u), a0 = TAU * rnd(i, turn, 4), end = ss(0, 0.03, u) * (1 - ss(0.96, 1, u)), z = 0.1 * Hof(R) * (2 * rnd(i, 2, 3) - 1);
@@ -150,7 +166,7 @@ const DRAW = {
       if (u < cross) { pic.grain(P, A, size + 0.2, 'ice', (0.55 + 0.45 * rnd(i, 4, 3)) * end); continue; }
       if (i & 1) pic.grain(P, A, 0.85 * size, 'rock', 0.95 * end);
       const e = (u - cross) * T;   // (s since it crossed: the vapour)
-      if (e < 1.3) pic.circle(pic.round(R, a0 + ph, z), 2 + 6 * e / 1.3, 'ice', 0.55 * (1 - e / 1.3));
+      if (e < 1.8) pic.glow(pic.round(R, a0 + ph, z), 3 + 9 * Math.sqrt(e / 1.8), 0.5 * ss(0, 0.15, e) * (1 - e / 1.8) ** 1.5 * end, 'ice');
     }
   },
   // three sizes at once: dust that goes with the gas, metre-sized bodies that fall in, planetesimals the gas does not hold up
@@ -167,25 +183,41 @@ const DRAW = {
     }
     for (let i = 0; i < 22; i++) { const R = 2 + 17 * (i + 0.5) / 22; pic.body(pic.round(R, TAU * rnd(i, 1, 8) + spin(R) * t), 5.2, 'mercury'); }
   },
-  // pebbles outside the snow line gather into filaments, these into clumps, and the clumps fall together under their own gravity
+  // pebbles outside the snow line gather into filaments, these into clumps, and the clumps fall together under their own gravity. The
+  // filaments are many, narrow and unevenly spaced, as in simulations of the streaming instability (there some 0.2 of the gas's scale
+  // height apart, Yang & Johansen 2014: far closer than can be drawn); each makes a few planetesimals, many small ones and few large (as
+  // many of the mass M as M^-1.6, Simon et al. 2017: more than r across, as r^-1.8), and some of the pebbles are left over (0.38 of
+  // them, chosen for the eye)
   clump(pic, t, o) {
-    const { s, fade } = clockOf('clump', t), rows = [[1.3, 5], [1.7, 6], [2.18, 7]].map(([k, n]) => ({ R: k * o.snow, n })), spin = (R) => turnRate(R, 1.6 * o.snow, 14);
-    const thin = ss(2.6, 6.6, s), in1 = ss(6.2, 9.2, s), gone = ss(8.6, 9.8, s);
-    pic.spot = pic.round(rows[1].R, 5 * TAU / rows[1].n + spin(rows[1].R) * s);
+    const { s, fade } = clockOf('clump', t), spin = (R) => turnRate(R, 1.6 * o.snow, 14), lo = 1.06 * o.snow, hi = 2.5 * o.snow;
+    // (each filament: its radius, how far its pebbles come from, when it gathers (late), its planetesimals: where, how large (px), when)
+    const rows = pic.memo('rows', () => {
+      const n = 11, R = Array.from({ length: n }, (_, j) => lo * Math.pow(hi / lo, (j + 0.5 + 0.75 * (rnd(j, 1, 42) - 0.5)) / n));
+      return R.map((r, j) => {
+        const late = j === HERO[0] ? 0.2 : 1.1 * rnd(j, 2, 42), many = 3 + Math.floor(3 * rnd(j, 3, 42));
+        return { R: r, to: j < n - 1 ? Math.sqrt(r * R[j + 1]) : hi, late, at: Array.from({ length: many }, (_, k) => { const top = j === HERO[0] && k === HERO[1]; return { w: TAU * (k + 0.75 * rnd(k, j, 43)) / many, r: top ? 5.6 : Math.min(4.6, 1.5 * Math.pow(rnd(k, j, 44), -1 / 1.8)), born: 8.4 + late + (top ? 0 : 0.7 * rnd(k, j, 45)) }; }) };
+      });
+    });
+    const hero = rows[HERO[0]]; pic.spot = pic.round(hero.R, hero.at[HERO[1]].w + spin(hero.R) * s);
     // (how long the orbits' own rates go on pulling the pebbles apart: till a filament holds them)
     const sheared = (x) => { let q = 0; for (let i = 0; i < 40; i++) q += (1 - ss(2.6, 6.6, x * (i + 0.5) / 40)) * x / 40; return q; }, S = sheared(s), S1 = pic.memo('S1', () => sheared(20));
-    for (let i = 0; i < 1000 && gone < 1; i++) {
-      const R0 = o.snow * (1.06 + 1.44 * rnd(i, 1, 9)), j = R0 < 1.5 * o.snow ? 0 : R0 < 1.94 * o.snow ? 1 : 2, F0 = rows[j], dw = spin(R0) - spin(F0.R), all = TAU * rnd(i, 2, 9) + dw * S1;
-      const k = Math.round(all / TAU * F0.n), off = all - k * TAU / F0.n, R = mix(R0, F0.R + 0.05 * o.snow * (rnd(i, 3, 9) - 0.5) * (1 - 0.3 * in1), thin);
-      const ph = k * TAU / F0.n + (off - dw * (S1 - S)) * (1 - 0.975 * in1) + spin(F0.R) * s;
-      pic.grain(pic.round(R, ph), pic.round(R, ph - 0.16 * spin(R)), 0.8 + 1.1 * rnd(i, 4, 9), 'ice', (0.55 + 0.4 * rnd(i, 5, 9)) * fade * (1 - gone));
+    const all = pic.memo('pebbles', () => Array.from({ length: 1500 }, (_, i) => {
+      const R0 = Math.sqrt(lo * lo + (hi * hi - lo * lo) * rnd(i, 1, 9)), f = rows.find((q) => R0 <= q.to) || rows.at(-1), dw = spin(R0) - spin(f.R), w = TAU * rnd(i, 2, 9);
+      const b = f.at.reduce((x, y) => (Math.abs(wrap(w - y.w)) < Math.abs(wrap(w - x.w)) ? y : x));
+      return { R0, f, b, dw, off: wrap(w - b.w), side: rnd(i, 3, 9) + rnd(i, 6, 9) - 1, left: rnd(i, 7, 9) < 0.38, r: 0.7 + 0.8 * rnd(i, 4, 9), a: 0.5 + 0.45 * rnd(i, 5, 9) };
+    }));
+    for (const p of all) {
+      const { f, b } = p, thin = ss(2.2 + f.late, 6.2 + f.late, s), in1 = ss(6 + f.late, 8.9 + f.late, s) * (p.left ? 0.3 : 0.98), gone = p.left ? 0.45 * ss(8.6, 11, s) : ss(b.born - 0.1, b.born + 1, s);
+      if (gone >= 1) continue;
+      const off = (p.off - p.dw * (S1 - S)) * (1 - in1), R = mix(p.R0, f.R * (1 + 0.007 * p.side * (1 - 0.4 * in1) + 0.006 * Math.sin(3 * (b.w + off) + f.R * 9)), thin), ph = b.w + off + spin(f.R) * s;
+      pic.grain(pic.round(R, ph), pic.round(R, ph - 0.1 * spin(R)), p.r, 'ice', p.a * fade * (1 - gone));
     }
-    if (gone > 0) for (const [j, f] of rows.entries()) for (let k = 0; k < f.n; k++) {
-      const P = pic.round(f.R, k * TAU / f.n + spin(f.R) * s), d = 0.7 * rnd(j, k, 10), e = s - 8.6 - d;
+    for (const f of rows) for (const b of f.at) {
+      const e = s - b.born, w = b.w + spin(f.R) * s, P = pic.round(f.R, w);
       if (e < 0) continue;
-      pic.glow(P, 6 + 26 * ss(0, 1.4, e), 0.8 * (1 - ss(0.2, 1.6, e)) * fade);
-      pic.wake(f.R, k * TAU / f.n + spin(f.R) * s, 0.3 * ss(0, 2, e), 'ice', 0.6 * fade, 1.4);
-      pic.body(P, 5.6 * ss(0, 0.8, e), 'rock', fade);
+      pic.glow(P, 4 + 4 * b.r * ss(0, 1.2, e), 0.6 * (1 - ss(0.2, 1.6, e)) * fade);
+      if (b.r > 3) pic.wake(f.R, w, 0.3 * ss(0, 2, e), 'ice', 0.6 * fade, 1.3);
+      pic.body(P, b.r * ss(0, 0.8, e), 'rock', fade);
     }
   },
   // planetesimals eaten by the largest among them, the inner ones first, until each has emptied its reach
@@ -233,14 +265,15 @@ const DRAW = {
   },
   // the gas gone: orbits that cross, bodies that meet
   impact(pic, t) {
-    const { s, u, fade } = clockOf('impact', t), run = TIMES.impact.run, spin = (a) => turnRate(a, 1, 5.5), all = pic.memo('all', () => F.impacts({ turn: (a) => spin(a) * run }));
+    const { s, u, fade } = clockOf('impact', t), run = TIMES.impact.run, spin = (a) => turnRate(a, 1, 5.5), all = pic.memo('all', () => F.impacts({ turn: (a) => spin(a) * run })), line = pic.memo('line', () => new Set(heirs(all)));
     const place = (b, e, ph) => pic.round(b.a * (1 - e * Math.cos(ph - b.w)), ph);
     for (const b of all) {
       if ((b.into >= 0 && s >= b.t1 * run) || (b.t0 > 0 && s < b.t0 * run)) continue;
       const e = b.e * Math.pow(Math.min(1, Math.max(0, (u - b.t0) / (b.t1 - b.t0))), 1.2), ph = b.ph + spin(b.a) * (s - b.t1 * run);
       pic.loop((w) => place(b, e, w), 'orbit', 0.4 * fade, 0.9);
       if (b.m > 0.3) { const at = []; for (let j = 0; j <= 12; j++) at.push(place(b, e, ph - 0.055 * j)); pic.tail(at, 'body', 0.7 * fade, 1.5); }
-      pic.body(place(b, e, ph), 2.4 + 7.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
+      const P = place(b, e, ph); pic.body(P, 2.4 + 7.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
+      if (line.has(b)) pic.spot = P;
     }
     // (the flash where two met, and what flies off)
     for (let i = 0; i < all.length; i++) {
@@ -249,8 +282,7 @@ const DRAW = {
       const e = s - b.t0 * run;
       if (e < 0 || e > 1.3) continue;
       const ph = b.ph + spin(b.a) * (b.t0 - b.t1) * run, P = pic.round(b.a, ph + spin(b.a) * e);
-      pic.glow(P, 14 + 52 * ss(0, 0.5, e), (1 - ss(0.1, 1.3, e)) * fade);
-      pic.spot = P;
+      pic.glow(P, 10 + 46 * Math.cbrt(b.m) * ss(0, 0.5, e), (1 - ss(0.1, 1.3, e)) * fade);
       for (let j = 0; j < 9; j++) { const w = TAU * rnd(i, j, 15), v = (0.05 + 0.13 * rnd(i, j, 16)) * Math.sqrt(b.a) * e; pic.dot([P[0] + v * Math.cos(w), P[1] + v * Math.sin(w), 0.5 * v * (2 * rnd(i, j, 17) - 1)], 1.2, 'rock', 0.95 * (1 - ss(0.3, 1.3, e)) * fade); }
     }
   },
@@ -299,7 +331,7 @@ const DRAW = {
       const w = TAU * rnd(i, turn, 27) + ph + spin(Rt) * stay;
       pic.grain(pic.round(R + off, w), pic.round(R + off, w - 0.16 * spin(R)), 0.8 + 1.3 * rnd(i, 4, 26), F.icy(R) > 0.5 ? 'ice' : 'rock', (0.55 + 0.45 * rnd(i, 5, 26)) * end);
     }
-    pic.word(pic.round(1.1 * Rt, -2.95), o.words.peak, 0);
+    pic.beside(1.04 * Rt, -2.95, o.words.peak);
   },
   // a protoplanet that eats the pebbles going by; once heavy enough it holds them off, and none come to the inner disk
   pebble(pic, t, o) {
@@ -348,9 +380,14 @@ const DRAW = {
     } else {
       pic.glow(pic.round(1, ph), 16 + 60 * ss(0, 0.6, e), (1 - ss(0.1, 1.6, e)) * fade);
       const q = pic.at(P), a = 2 + 0.95 * e * 0.6;
-      if (q) { pic.oval(q, 13, 6, 'rock', 0.7 * fade * ss(0, 0.8, e) * (1 - ss(6.5, 11.5, e))); pic.bodyAt([q[0] + 15 * Math.cos(a), q[1] - 7 * Math.sin(a)], 2.6 * ss(5.5, 10, e), 'mercury', fade); }
+      if (q) for (const near of [false, true]) {   // (what is behind it, itself, what is before it)
+        if (near) pic.body(P, 7, e > 9 ? 'earth' : 'body', fade);
+        pic.oval(q, 13, 6, 'rock', 0.7 * fade * ss(0, 0.8, e) * (1 - ss(6.5, 11.5, e)), near);
+        if (Math.sin(a) < 0 === near) pic.bodyAt([q[0] + 15 * Math.cos(a), q[1] - 7 * Math.sin(a)], 2.7 * Math.cbrt(F.moonAt(MOON.years(t))), 'mercury', fade);
+      }
     }
-    pic.body(P, 7, e < 0 || e > 9 ? 'earth' : 'body', fade); pic.word(P, o.names.earth, 12);
+    if (e < 0) pic.body(P, 7, 'earth', fade);
+    pic.word(P, o.names.earth, 12);
     pic.spot = P;
   },
   // the giant planets and the small icy bodies outside them: these are thrown about, and the planets' orbits widen (Jupiter's shrinks)
@@ -403,12 +440,12 @@ const DRAW = {
       if (go > 1 && u < 0.12) pic.glow(pic.round(1, home(t)), 9 + 160 * u, 0.9 * (1 - u / 0.12));
     }
     pic.body(pic.round(1, home(t)), 6.4, 'earth'); pic.word(pic.round(1, home(t)), o.names.earth, 10);
-    pic.word(pic.round(3.85, -1.25), o.words.belt, 0);
+    pic.beside(3.45, 0.2, o.words.belt);
     const ph = 0.15 + spin(2.75) * t; pic.spot = pic.round(2.75, ph); pic.body(pic.spot, 5.4, 'rock', 1, 0.4);
   },
   // another star's planets beside our own, to one scale: the six of Kepler-11 within the orbit of Venus
   worlds(pic, t, o) {
-    for (const id of ['mercury', 'venus', 'earth']) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.5, 1, [4, 6]); pic.word(pic.round(a, -0.95), o.names[id], 5); }
+    for (const id of ['mercury', 'venus', 'earth']) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.5, 1, [4, 6]); pic.beside(a, -0.95, o.names[id]); }
     F.KEPLER11.forEach(([a, r, name], i) => {
       const ph = 0.8 + 2.39996 * i + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph);
       pic.ring(a, 'rock', 0.6, 1.1); pic.wake(a, ph, 0.8, 'rock', 0.8, 1.6); pic.body(P, 2.6 * r, ['venus', 'uranus', 'neptune', 'uranus', 'venus', 'neptune'][i]);
@@ -454,8 +491,9 @@ class Picture {
     list.push(p[0], p[1], q[0], q[1]);
   }
   path(Ps, ink, a, w, o = {}) { if (a > 0.02) this.lines.push({ pts: Ps.map((P) => this.at(P)), ink, a, w, ...o }); }
-  loop(place, ink, a, w, dash = null) { if (a > 0.02) this.path(Array.from({ length: 97 }, (_, i) => place(TAU * i / 96)), ink, a, w, { dash }); }
-  ring(R, ink, a, w, dash = null) { this.loop((f) => this.round(R, f), ink, a, w, dash); }
+  loop(place, ink, a, w, dash = null, n = 128) { if (a > 0.02) this.path(Array.from({ length: n + 1 }, (_, i) => place(TAU * i / n)), ink, a, w, { dash }); }
+  // (in so many straight pieces that none leaves the circle by more than a sixth of a pixel)
+  ring(R, ink, a, w, dash = null) { this.loop((f) => this.round(R, f), ink, a, w, dash, Math.min(720, Math.max(96, Math.ceil(5.5 * Math.sqrt(R * this.scale))))); }
   tail(Ps, ink, a, w) { this.path(Ps, ink, a, w, { fades: true }); }
   arrow(A, B, ink, a) {
     const p = this.at(A), q = this.at(B);
@@ -465,82 +503,106 @@ class Picture {
     const x = (q[0] - p[0]) / L, y = (q[1] - p[1]) / L, h = Math.min(7, 0.5 * L);
     this.lines.push({ pts: [p, q], ink, a, w: 1.7 }, { pts: [[q[0] - h * x - 0.6 * h * y, q[1] - h * y + 0.6 * h * x], q, [q[0] - h * x + 0.6 * h * y, q[1] - h * y - 0.6 * h * x]], ink, a, w: 1.7 });
   }
-  circle(P, r, ink, a) { const q = a > 0.03 && this.at(P); if (q) this.lines.push({ round: [q[0], q[1], r], ink, a, w: 1 }); }
   // a small ball of r pixels, lit from the star's side; halo: how much it glows
   body(P, r, name, a = 1, halo = 0) { const q = a > 0.03 && r > 0.4 && this.at(P); if (q) this.bodyAt(q, r, name, a, halo); }
   bodyAt(q, r, name, a = 1, halo = 0) { if (r > 0.4) this.bodies.push([q[0], q[1], r, name, a, halo]); }
   // the way it has come along its orbit, `long` rad of it, fading
   wake(R, ph, long, ink, a, w) { if (long > 0.02) this.tail(Array.from({ length: 15 }, (_, i) => this.round(R, ph - long * i / 14)), ink, a, w); }
-  oval([x, y], a, b, ink, k) { if (k > 0.02) this.lines.push({ pts: Array.from({ length: 33 }, (_, i) => [x + a * Math.cos(TAU * i / 32), y + b * Math.sin(TAU * i / 32)]), ink, a: k, w: 1.6 }); }
+  // a small ring about a body: its half behind it, or before it (near), over the body then
+  oval([x, y], a, b, ink, k, near) { if (k > 0.02) this.lines.push({ pts: Array.from({ length: 17 }, (_, i) => [x + a * Math.cos(Math.PI * i / 16), y + (near ? b : -b) * Math.sin(Math.PI * i / 16)]), ink, a: k, w: 1.6, over: near }); }
   // a faint band of dust in the disk's plane, brightest at R (au) and gone at R - w and R + w: a round gradient laid onto the plane (as if
   // from far off: the eye's perspective is left out of it)
   haze(R, w, rgb, a) {
     const c = this.sun, far = R + w, p = c && this.at([far, 0, 0]), q = c && this.at([-far, 0, 0]), r = c && this.at([0, far, 0]), s = c && this.at([0, -far, 0]);
     if (p && q && r && s && a > 0.01) this.hazes.push({ m: [(p[0] - q[0]) / 2, (p[1] - q[1]) / 2, (r[0] - s[0]) / 2, (r[1] - s[1]) / 2, (p[0] + q[0] + r[0] + s[0]) / 4, (p[1] + q[1] + r[1] + s[1]) / 4], from: Math.max(0, (R - w) / far), mid: R / far, rgb, a });
   }
-  glow(P, r, a) { const q = a > 0.03 && this.at(P); if (q) this.glows.push([q[0], q[1], r, a]); }
+  glow(P, r, a, ink = 'glow') { const q = a > 0.03 && this.at(P); if (q) this.glows.push([q[0], q[1], r, a, RGB[ink]]); }
   word(P, text, off, ink = null) { const q = text && this.at(P); if (q) this.words.push([q[0] + off, q[1] - off, text, ink]); }
-  // (each with a dark edge, for the light parts of the picture. art(name): the ball's picture, { canvas, fill }, fill its radius over half
-  // the canvas's; none: a dot)
+  // words outside the ring of the radius R at the angle w, clear of its line (their middle, and the way out from it)
+  beside(R, w, text, ink = null) {
+    const q = this.at(this.round(R, w)), a = q && this.at(this.round(R, w - 0.02)), b = q && this.at(this.round(R, w + 0.02));
+    if (!a || !b) return;
+    let x = b[1] - a[1], y = a[0] - b[0]; const l = Math.hypot(x, y) || 1, out = this.sun && x * (q[0] - this.sun[0]) + y * (q[1] - this.sun[1]) < 0 ? -1 : 1;
+    this.words.push([q[0], q[1], text, ink, [out * x / l, out * y / l]]);
+  }
+  // the lines, those over the bodies or the rest, each on a darker one. What fades does so along the straight way from its head to its end,
+  // in one stroke: in pieces, each a little fainter, their round ends would show like beads
+  strokes(over) {
+    const { g, amp } = this;
+    for (const dark of [true, false]) for (const l of this.lines) {
+      if (!!l.over !== over || (dark && l.w < 1)) continue;
+      const pts = l.fades ? l.pts.slice(0, (l.pts.indexOf(null) + 1 || l.pts.length + 1) - 1) : l.pts;
+      if (l.fades && pts.length < 2) continue;
+      let ink = dark ? '#0b1020' : INK[l.ink];
+      if (l.fades) {
+        const n = pts.length - 1, [p, q] = [pts[0], pts[n]], X = q[0] - p[0], Y = q[1] - p[1], D = X * X + Y * Y;
+        if (D < 0.25) continue;
+        const f = g.createLinearGradient(p[0], p[1], q[0], q[1]), rgb = dark ? '11,16,32' : RGB[l.ink];
+        let far = 0; for (let i = 0; i <= n; i++) { far = Math.min(1, Math.max(far, ((pts[i][0] - p[0]) * X + (pts[i][1] - p[1]) * Y) / D)); f.addColorStop(far, `rgba(${rgb},${(1 - i / n).toFixed(3)})`); }
+        ink = f;
+      }
+      g.strokeStyle = ink; g.lineWidth = l.w + (dark ? 1.8 : 0); g.globalAlpha = l.a * amp * (dark ? 0.3 : 1);
+      if (l.dash) g.setLineDash(l.dash);
+      g.beginPath();
+      let on = false; for (const p of pts) { if (!p) { on = false; continue; } if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; }
+      g.stroke();
+      if (l.dash) g.setLineDash([]);
+    }
+  }
+  // (each with a dark edge, for the light parts of the picture. art(name, side): the ball's picture, { canvas, fill }, fill its radius over
+  // half the canvas's; none: a dot. side: which of SIDES its light comes from, -1: from the left, to be turned)
   paint(art = null) {
     const { g, amp } = this;
-    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.imageSmoothingQuality = 'high';   // (the balls' pictures are several times the size they are painted at)
     for (const { m, from, mid, rgb, a } of this.hazes) {
       const f = g.createRadialGradient(0, 0, 0, 0, 0, 1), on = (k) => `rgba(${rgb},${(k * a).toFixed(3)})`;
       f.addColorStop(from, on(0)); f.addColorStop((from + mid) / 2, on(0.45)); f.addColorStop(mid, on(1)); f.addColorStop((1 + mid) / 2, on(0.4)); f.addColorStop(1, on(0));
       g.save(); g.transform(...m); g.globalAlpha = amp; g.fillStyle = f; g.beginPath(); g.arc(0, 0, 1, 0, TAU); g.fill(); g.restore();
     }
-    for (const [x, y, r, a] of this.glows) {
+    for (const [x, y, r, a, rgb] of this.glows) {
       const f = g.createRadialGradient(x, y, 0, x, y, r);
-      f.addColorStop(0, `rgba(${INK.glow},${a.toFixed(3)})`); f.addColorStop(1, `rgba(${INK.glow},0)`);
+      f.addColorStop(0, `rgba(${rgb},${a.toFixed(3)})`); f.addColorStop(0.5, `rgba(${rgb},${(0.3 * a).toFixed(3)})`); f.addColorStop(1, `rgba(${rgb},0)`);
       g.globalAlpha = amp; g.fillStyle = f; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
     }
-    for (const dark of [true, false]) for (const l of this.lines) {
-      if (dark && l.w < 1) continue;
-      g.strokeStyle = dark ? '#0b1020' : INK[l.ink]; g.lineWidth = l.w + (dark ? 1.8 : 0);
-      if (l.dash) g.setLineDash(l.dash);
-      const n = l.fades ? l.pts.length - 1 : 1;
-      if (l.fades) for (let i = 0; i < n; i++) {
-        const p = l.pts[i], q = l.pts[i + 1];
-        if (!p || !q) continue;
-        g.globalAlpha = l.a * amp * (1 - i / n) * (dark ? 0.3 : 1); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
-      } else {
-        g.globalAlpha = l.a * amp * (dark ? 0.3 : 1); g.beginPath();
-        if (l.round) g.arc(l.round[0], l.round[1], l.round[2], 0, TAU);
-        else { let on = false; for (const p of l.pts) { if (!p) { on = false; continue; } if (on) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); on = true; } }
-        g.stroke();
-      }
-      if (l.dash) g.setLineDash([]);
+    this.strokes(false);
+    // (pebbles: the way each came as a wedge that ends in a point; the dots as lines of no length with round ends, quicker than circles)
+    for (const [k, list] of this.traces) {
+      const [ink, b, r] = k.split(',');
+      g.fillStyle = INK[ink]; g.globalAlpha = 0.42 * b / NB * amp; g.beginPath();
+      for (let i = 0; i < list.length; i += 4) { const x = list[i], y = list[i + 1], X = list[i + 2], Y = list[i + 3], l = Math.hypot(X - x, Y - y); if (l < 1) continue; const h = 0.85 * r / l, u = -(Y - y) * h, v = (X - x) * h; g.moveTo(x + u, y + v); g.lineTo(X, Y); g.lineTo(x - u, y - v); }
+      g.fill();
     }
     for (const dark of [true, false]) for (const [k, list] of this.traces) {
-      const [ink, b, r] = k.split(','), a = b / NB * amp;
-      if (!dark) { g.strokeStyle = INK[ink]; g.lineWidth = 1.5 * r; g.globalAlpha = 0.3 * a; g.beginPath(); for (let i = 0; i < list.length; i += 4) { g.moveTo(list[i], list[i + 1]); g.lineTo(list[i + 2], list[i + 3]); } g.stroke(); }
-      // (the dots as lines of no length with round ends: quicker than as many circles)
-      g.strokeStyle = dark ? '#0b1020' : INK[ink]; g.lineWidth = 2 * r + (dark ? 1.4 : 0); g.globalAlpha = a * (dark ? 0.26 : 1); g.beginPath();
+      const [ink, b, r] = k.split(',');
+      g.strokeStyle = dark ? '#0b1020' : INK[ink]; g.lineWidth = 2 * r + (dark ? 1.4 : 0); g.globalAlpha = b / NB * amp * (dark ? 0.26 : 1); g.beginPath();
       for (let i = 0; i < list.length; i += 4) { g.moveTo(list[i], list[i + 1]); g.lineTo(list[i] + 0.01, list[i + 1]); }
       g.stroke();
     }
     for (const dark of [true, false]) for (const [k, list] of this.dots) {
       const [ink, b] = k.split(',');
       g.fillStyle = dark ? '#0b1020' : INK[ink]; g.globalAlpha = b / NB * amp * (dark ? 0.32 : 1); g.beginPath();
-      for (let i = 0; i < list.length; i += 3) { const r = list[i + 2] + (dark ? 0.9 : 0); g.moveTo(list[i] + r, list[i + 1]); g.arc(list[i], list[i + 1], r, 0, TAU); }
+      for (let i = 0; i < list.length; i += 3) { const r = list[i + 2] + (dark ? Math.min(0.9, 0.55 * list[i + 2] + 0.15) : 0); g.moveTo(list[i] + r, list[i + 1]); g.arc(list[i], list[i + 1], r, 0, TAU); }
       g.fill();
     }
     for (const [x, y, r, name, a, halo] of this.bodies) {
-      const pic = art && art(name);
+      const w = this.sun ? Math.atan2(y - this.sun[1], x - this.sun[0]) : 0, still = FIXED.has(name), at = ((w / TAU + 1) % 1) * SIDES, side = Math.floor(at), pic = art && art(name, still ? side : -1);
       if (halo > 0.03) { const R = 3.4 * r, f = g.createRadialGradient(x, y, 0.6 * r, x, y, R); f.addColorStop(0, `rgba(${INK.glow},${(0.55 * halo).toFixed(3)})`); f.addColorStop(1, `rgba(${INK.glow},0)`); g.globalAlpha = amp * a; g.fillStyle = f; g.beginPath(); g.arc(x, y, R, 0, TAU); g.fill(); }
       g.globalAlpha = 0.5 * amp * a; g.fillStyle = '#060912'; g.beginPath(); g.arc(x, y, r + 1, 0, TAU); g.fill(); g.globalAlpha = amp * a;
       if (!pic) { g.fillStyle = INK.body; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); continue; }
-      const R = r / pic.fill, w = this.sun ? Math.atan2(y - this.sun[1], x - this.sun[0]) : 0;
+      const R = r / pic.fill;
+      // (lit from between two sides that there are pictures for: the one, and over it the next, as near as it is)
+      if (still) { g.drawImage(pic.canvas, x - R, y - R, 2 * R, 2 * R); const next = art(name, (side + 1) % SIDES); if (next) { g.globalAlpha = amp * a * (at - side); g.drawImage(next.canvas, x - R, y - R, 2 * R, 2 * R); } continue; }
       g.save(); g.translate(x, y); g.rotate(w); g.drawImage(pic.canvas, -R, -R, 2 * R, 2 * R); g.restore();
     }
+    this.strokes(true);
     if (this.words.length) {
       g.globalAlpha = amp; g.font = "500 12px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif"; g.textBaseline = 'middle';
       g.strokeStyle = 'rgba(6,9,17,.75)'; g.lineWidth = 3;
       // (those in colour say what the stage is about; a name that would run into one written before it waits till it has gone by)
       const put = [];
-      for (const [x, y, text, ink] of this.words.sort((a, b) => !!b[3] - !!a[3])) {
+      for (let [x, y, text, ink, out] of this.words.sort((a, b) => !!b[3] - !!a[3])) {
         const w = g.measureText?.(text)?.width || 0;
+        if (out) { const d = Math.abs(out[0]) * w / 2 + Math.abs(out[1]) * 7 + 6; x += out[0] * d - w / 2; y += out[1] * d; }
         if (put.some(([X, Y, W]) => Math.abs(y - Y) < 14 && x < X + W + 5 && X < x + w + 5)) continue;
         put.push([x, y, w]); g.fillStyle = ink ? INK[ink] : 'rgba(245,248,254,.96)'; g.strokeText(text, x, y); g.fillText(text, x, y);
       }

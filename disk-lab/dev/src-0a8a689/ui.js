@@ -25,6 +25,7 @@ import { glass } from './glass.js';
 import { putAway } from './sheet.js';
 import { labelPosition, roomAt, tickSide } from './layout.js';
 import { names, nameShown } from './names.js';
+import { tied } from './words.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -1171,7 +1172,7 @@ export class UI {
     this.showContents(false);
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
     $('h2', cap).textContent = said.title;
-    $('p', cap).replaceChildren(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text, h('small', { class: 'src' }, w.source + said.src + w.sizes));
+    $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
     ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size))));

@@ -48,7 +48,7 @@ export const STAGES = [
   { id: 'pebble', chapter: 2, view: { el: 52, az: 0.61, d: 34 }, fitW: 9, see: [0.35, 0], names: ['star'], rung: 3, time: 'since' },
   { id: 'gas', chapter: 2, view: { p: 1, el: 36, az: 112, d: 12.5, tz: 0.3 }, fitW: 2.9, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap', 'ring'], rung: 4, time: 'took', once: true },
   { id: 'unstable', chapter: 2, view: { el: 56, az: 0.61, d: 104 }, fitW: 27, see: [0.7, 0], names: ['star'], rung: 4, once: true },
-  { id: 'migrate', chapter: 3, view: { el: 50, az: 0.61, d: 40 }, fitW: 10.5, see: [0.8, 1], planets: [[8, 1, 1]], names: ['star', 'planet', 'gap'], rung: 4, time: 'took', once: true },
+  { id: 'migrate', chapter: 3, view: { el: 50, az: 0.61, d: 40 }, fitW: 10.5, see: [0.8, 1], planets: [[8, 1, 1]], names: ['star', 'planet'], rung: 4, time: 'took', once: true },
   { id: 'impact', chapter: 3, view: { el: 46, az: -65, d: 8.6 }, fitW: 1.95, see: [1, 0], planets: [[5.2, 1, 1]], names: ['star'], rung: 4, time: 'gone' },
   { id: 'moon', chapter: 3, view: { el: 44, az: -65, d: 7.6 }, fitW: 1.7, see: [0, 0], names: ['star'], rung: 4, time: 'after' },
   { id: 'scatter', chapter: 3, view: { el: 52, az: 0.61, d: 142 }, fitW: 37, see: [0, 0], names: ['star'], rung: 4, time: 'gone' },

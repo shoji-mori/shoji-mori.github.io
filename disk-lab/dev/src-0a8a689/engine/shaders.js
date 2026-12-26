@@ -1222,9 +1222,10 @@ vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la
 #endif
   c = mix(c, LAY_MRI, side(uLayR.x - R));
   float r = max(length(vec2(R, az)), 1e-6), cav = side(az / r - ENV_CAV.x * (1.0 - ENV_CAV.y * uEnvRc / r));
-  vec4 wind = vec4(LAY_WIND, 1.0) * (LA_WIND * smoothstep(-11.5, -10.5, ldw));
+  // (as the wind's gas ends the envelope takes its place: no gap between them)
+  float share = side(ex) * smoothstep(-11.5, -10.5, ldw);
   vec4 env = vec4(LAY_ENV, 1.0) * (LA_ENV * smoothstep(-11.5, -10.5, la) * (1.0 - cav));
-  vec4 p = mix(mix(env, vec4(c, 1.0), diskShare(R)), mix(env, wind, side(ex)), side(max(l.r, -4.0 - f.g * LN10)));
+  vec4 p = mix(mix(env, vec4(c, 1.0), diskShare(R)), mix(env, vec4(LAY_WIND, 1.0) * LA_WIND, share), side(max(l.r, -4.0 - f.g * LN10)));
   return mix(p, vec4(LAY_JET, 1.0) * LA_JET, uJetF * side(az - JET_Z0) * side(min(JET_RL + JET_BASE * az, JET_RC + JET_TAN * az) - R));
 }
 
@@ -1268,7 +1269,7 @@ vec4 magFace(vec3 p, float R, float az, bool lay, out float cover) {
 vec4 faceSide(float R, float az, vec4 f, vec4 n, vec2 gs, vec2 q0, float low, float hole, float body, float zp, float pxF, out float kfl) {
   vec4 l = texture(uLay, gs), fl = texture(uFlux, gs);
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
-  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW, 1e-30)) / LN10);
+  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
   kfl = footLine(gs, q0, fl.r, tangle(R, zp, l.r, pxF));
   if (uCutQ == 3) return layersFace(R, az, f, l, ex, ldw, la, low > 0.5 ? uLayLow : uLayR.y) * hole;
   if (uCutQ == 4) return ionFace(R, f, l, n, la, hole, inner);
@@ -1311,8 +1312,10 @@ vec4 face(vec3 rd) {
   vec4 pcU = faceSide(R, az, f, texture(uIon, g), vec2(g.x, 0.5 * g.y), q0, 0.0, hole, body, p.z, pxF, kfU), pcD = faceSide(R, az, f, texture(uIon, g), vec2(g.x, 0.5 * g.y + 0.5), q0, 1.0, hole, body, p.z, pxF, kfD);
   vec4 pc = mix(pcD, pcU, up);
 #else
+  // (the envelope takes the place as the wind's gas ends, inner: where only the pressures told, the wall of the funnel about the axis had
+  // neither, and what is behind the face shone through a gap some 0.02 au wide, a dotted line)
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
-  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW, 1e-30)) / LN10);
+  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
   vec4 pc;
   if (uCutQ == 3) pc = layersFace(R, az, f, l, ex, ldw, la) * hole;
   else if (uCutQ == 4) pc = ionFace(R, f, l, texture(uIon, g), la, hole, inner);

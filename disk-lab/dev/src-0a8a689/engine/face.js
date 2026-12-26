@@ -191,7 +191,7 @@ export function faceAlpha(face, grid, q, C, o) {
   const lsum = (x, y) => Math.max(x, y) + Math.log10(1 + Math.pow(10, -Math.abs(x - y)));
   const inner = sm(0.8 * R_IN, 1.3 * R_IN, Math.exp(at(face.flux, 2))), ex = at(face.lay, 3) + Math.log(Math.max(inner, 1e-30));
   const shW = sm(-FACE_K.EXCL_W, FACE_K.EXCL_W, ex), ldw = lsum(at(face.data, 3), at(face.flux, 1) + Math.log10(Math.max(inner * shW, 1e-30)));
-  const la = lsum(ldw, at(face.data, 2) + Math.log10(Math.max(1 - shW, 1e-30)));
+  const la = lsum(ldw, at(face.data, 2) + Math.log10(Math.max(1 - shW * inner, 1e-30)));
   if (q === 2) return sm(-10.5, -9.5, la) * reach;
   const xl = at(face.data, 1) * Math.LN10;
   const left = diskShare(R, face.rc ?? MODEL_M.ENV.RC);
@@ -201,8 +201,8 @@ export function faceAlpha(face, grid, q, C, o) {
   let al = LAYERS.A.ENV + (1 - LAYERS.A.ENV) * left;
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
   else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
-    if (ex > 0) al = LAYERS.A.WIND * sm(-11.5, -10.5, ldw);
-    else al = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
+    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
+    al = env + (LAYERS.A.WIND - env) * (ex > 0 ? sm(-11.5, -10.5, ldw) : 0);
   }
   return al * hole * reach;
 }

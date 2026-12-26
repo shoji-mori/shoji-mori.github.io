@@ -6,6 +6,8 @@
 
 import { Lens } from './engine/lens.js';
 import { BODIES, CLOSEUPS } from './engine/closeups.js';
+import { SIDES } from './engine/solids.js';
+import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
 const MOMENTS = { matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 5, moon: 6.5, ages: 13, worlds: 3 };
@@ -22,7 +24,7 @@ export class LensView {
   get ok() { return !!this.lens?.ok; }
   // made at the first stage told, not with the page
   ready() {
-    if (!this.lens) { this.lens = new Lens(document.createElement('canvas')); this.app.engine.solids.art = (name) => this.art(name); }
+    if (!this.lens) { this.lens = new Lens(document.createElement('canvas')); this.app.engine.solids.art = (name, side) => this.art(name, side); }
     return this.ok;
   }
   // the close-up of a stage (null: none)
@@ -40,7 +42,7 @@ export class LensView {
   say() {
     if (!this.id) return;
     const w = this.app.words.story.lens;
-    this.el.querySelector('span').textContent = w[this.id];
+    this.el.querySelector('span').textContent = tied(w[this.id]);
     this.el.setAttribute('aria-label', `${w.title}: ${w[this.id]}`); this.el.title = this.big ? w.smaller : w.larger;
   }
   // where it is over the picture, for the lines from its rim
@@ -59,10 +61,11 @@ export class LensView {
     if (this.face.width !== px) this.face.width = this.face.height = px;
     this.g.drawImage(this.lens.canvas, 0, 0);
   }
-  // a small ball: { canvas, fill } (null: not to be had)
-  art(name) {
-    let v = this.kept.get(name);
-    if (v === undefined) { const canvas = this.ok && BODIES[name] ? this.lens.sprite(BODIES[name], 112) : null; v = canvas && { canvas, fill: BODIES[name].fill }; if (v || this.ok) this.kept.set(name, v); }
+  // a small ball: { canvas, fill } (null: not to be had); lit from the left, or from one of SIDES round about it (solids.js)
+  art(name, side = -1) {
+    const key = side < 0 ? name : `${name}/${side}`;
+    let v = this.kept.get(key);
+    if (v === undefined) { const canvas = this.ok && BODIES[name] ? this.lens.sprite((b) => BODIES[name](b, side < 0 ? null : 2 * Math.PI * side / SIDES), 112) : null; v = canvas && { canvas, fill: BODIES[name].fill }; if (v || this.ok) this.kept.set(key, v); }
     return v;
   }
   // the ladder's rungs, as pictures' addresses

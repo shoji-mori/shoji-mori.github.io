@@ -43,14 +43,17 @@ export const DISKS = [['AS 205', 0.029, 0.9, 46], ['Elias 24', 0.117, 0.9, 127],
   ['VSSG 1', 0.029, 0.8, 33], ['SR 4', 0.004, 0.8, 20], ['SR 13', 0.012, 1.0, 26], ['WSB 52', 0.007, 1.1, 26], ['DoAr 33', 0.007, 1.1, 38], ['WL 18', 0.011, 0.8, 14]];
 export const observed = ([, m, g, c], R) => (2 - g) * m * MSUN / (2 * Math.PI * (c * AU) ** 2) * Math.pow(R / c, -g) * Math.exp(-Math.pow(R / c, 2 - g));   // (g cm^-2)
 // Where water freezes as the disk ages (Mori et al. 2021, their Figure 6, read off its curves): [yr, au where magnetic fields carry the gas
-// in, whose heat is set free high up; au where turbulence does, which heats the midplane]. In between, even in the logarithms
+// in, whose heat is set free high up; au where turbulence does, which heats the midplane]. In between, in the logarithms, a smooth curve
+// through the values that never turns back between two of them (Fritsch & Carlson 1980)
 export const SNOW = [[1e5, 2.16, 9.64], [2e5, 1.86, 6.99], [3e5, 1.42, 5.75], [6e5, 0.98, 4.13], [1e6, 0.78, 3.24], [2e6, 0.59, 2.34], [3e6, 0.5, 1.93], [5e6, 0.42, 1.51], [1e7, 0.34, 1.09]];
 export function snowAt(years, turbulent = false) {
   const k = turbulent ? 2 : 1, t = Math.min(SNOW.at(-1)[0], Math.max(SNOW[0][0], years));
   let i = 0;
   while (i < SNOW.length - 2 && SNOW[i + 1][0] < t) i++;
-  const [a, b] = [SNOW[i], SNOW[i + 1]], f = Math.log(t / a[0]) / Math.log(b[0] / a[0]);
-  return a[k] * Math.pow(b[k] / a[k], f);
+  const lnT = (j) => Math.log(SNOW[j][0]), ln = (j) => Math.log(SNOW[j][k]), d = (j) => (ln(j + 1) - ln(j)) / (lnT(j + 1) - lnT(j)), last = SNOW.length - 1;
+  // (the slope at a value: the harmonic mean of those on its two sides, all of one sign here)
+  const m = (j) => (j === 0 ? d(0) : j === last ? d(last - 1) : 2 / (1 / d(j - 1) + 1 / d(j))), h = lnT(i + 1) - lnT(i), f = (Math.log(t) - lnT(i)) / h, g = 1 - f;
+  return Math.exp((1 + 2 * f) * g * g * ln(i) + f * g * g * h * m(i) + f * f * (3 - 2 * f) * ln(i + 1) - f * f * g * h * m(i + 1));
 }
 // the share of the stars of an age (yr) that still have their disks
 export const withDisk = (years) => Math.exp(-years / T_DISK);

@@ -350,6 +350,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #caption h2{margin:0 26px 6px 0;font-size:15px;font-weight:600;letter-spacing:.01em}
 #caption p{margin:0 -10px 0 0;padding-right:10px;scrollbar-color:var(--line-2) transparent;font-size:13px;line-height:1.7;color:var(--text-2);text-wrap:pretty}   /* (its bar runs in the card's margin, not over the ends of the lines) */
+:is(#caption h2,#lens span,#panel .note):lang(ja){word-break:auto-phrase}   /* (lines end between phrases, where the browser can tell them apart, not within a word) */
 #caption .close{position:absolute;top:8px;right:10px;width:26px;height:26px;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
 #caption .close:hover{color:var(--text);background:var(--wash)}
 /* Scroll the explanation alone, leaving the tour controls within reach. */
@@ -404,12 +405,15 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .ladder.drawn .done::before{opacity:.85}
 #caption .ladder.drawn [aria-current]::before{background:var(--pic) center/contain no-repeat;box-shadow:none;opacity:1;transform:translate(-50%,-50%) scale(1.22);filter:drop-shadow(0 0 5px rgba(242,178,107,.75))}
 #caption .ladder b{display:block;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
+@media (max-width:385px){#caption .ladder b{font-size:9.8px;letter-spacing:-.02em}}   /* (Planetesimals and Protoplanets side by side) */
 #caption .ladder small{display:block;font-size:10px;white-space:nowrap}
 #caption .ladder .done{color:var(--text-2)}
 #caption .ladder [aria-current]{color:var(--text)}
 #caption .ladder [aria-current]::before{background:#f2b26b;box-shadow:0 0 0 3px rgba(242,178,107,.28)}
 #caption .src{display:block;margin-top:7px;font-size:10.5px;line-height:1.4;color:var(--text-3)}
 .tourNav{display:flex;align-items:center;gap:8px;margin-top:12px}
+.tourNav .chip{white-space:nowrap}
+@media (max-width:460px){.tourNav{gap:5px}.tourNav .chip{padding-inline:10px}.tourNav .count:not(:disabled){padding:0 5px}}   /* (four of them in one row on a phone) */
 .tourNav .count{font-size:12px;color:var(--text-3);min-width:44px;height:32px;padding:0 4px;text-align:center;white-space:nowrap;border-radius:10px}
 .tourNav .count:not(:disabled){padding:0 9px;color:var(--text-2);font-variant-numeric:tabular-nums}
 .tourNav .count:not(:disabled)::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 2px 7px;border:solid currentColor;border-width:0 1.3px 1.3px 0;transform:rotate(-135deg) translate(-2px,-2px)}
