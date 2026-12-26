@@ -1104,7 +1104,7 @@ export class Engine {
       if (L.drawn) pic.getContext('2d').drawImage(L.canvas, 0, 0);
     }
     if (mk) this.marks.draw(L.g, cam, w / dpr, h / dpr, dpr, mk);
-    if (so) this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so);
+    if (so) { this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so); this.emit('solids'); }
     L.drawn = true;
   }
   // `share` of the lines as a cut shows them (lines.js lay)

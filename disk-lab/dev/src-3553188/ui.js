@@ -140,6 +140,7 @@ export class UI {
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
+    $('#caption .count').addEventListener('click', () => this.showContents($('#toc').hidden));
     $('#caption .again').addEventListener('click', () => this.app.story.again());
     $('#caption .end').addEventListener('click', () => this.endTour());
     const tour = $('#hint .tour');
@@ -307,10 +308,13 @@ export class UI {
       });
       body.append(grid);
       body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
-        // (how planets form, told on the disk: story.js)
-        h('button', { type: 'button', class: 'chip', 'data-choice': 'story', on: { click: (ev) => { this.toggle(null); this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); } } }, w.story.start),
+        // (how planets form, told on the disk: story.js; with the bodies its ladder goes through)
+        h('button', { type: 'button', class: 'chip tale', 'data-choice': 'story', on: { click: (ev) => { this.toggle(null); this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); } } }, h('i', { 'aria-hidden': 'true' }), w.story.start),
         // (the opening again, from the Earth: opening.js)
         h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
+      const tale = $('#panel .tale i'), put = () => tale.replaceChildren(...(this.rungs = this.rungs?.length ? this.rungs : this.app.lens?.rungs() || []).map((src) => h('img', { src, alt: '' })));
+      // (once the panel is there: the first time, the magnifier's programs are made for it)
+      if (this.rungs?.length) put(); else setTimeout(() => { if (tale.isConnected) put(); }, 350);
     } else if (id === 'look') {
       const seg = h('div', { class: 'seg looks', role: 'group', 'aria-label': w.dock.look });
       for (const k of ['model', 'ion', 'optical', 'mir', 'mm', 'co']) {
@@ -631,7 +635,7 @@ export class UI {
     $('.t', key).textContent = words.title;
     for (const el of ['.bar', '.ticks', '.sw']) $(el, key).hidden = true;
     $('.lines', key).replaceChildren();
-    this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, title: words.title }) };
+    this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, names: this.w.opening, many: this.storyNumbers().many, title: words.title }) };
     $('.graph', key).innerHTML = this.plot.svg;
     this.stageNow(this.e.solids.t);
   }
@@ -641,7 +645,7 @@ export class UI {
     if (!s || !this.plot) return;
     const pl = this.app.story.set, now = this.plot.now && $('#key .graph .now'), at = now ? this.plot.now(t, pl.length ? { m: pl[0][2] * 317.83 } : {}) : '';
     if (now && this.plot.at !== at) now.innerHTML = this.plot.at = at;
-    const years = s.time ? yearsAt(s.id, t, pl) : null, line = $('#key .time'), text = years >= 1 ? w[s.time](w.yr(years)) : '\u00a0';
+    const years = s.time ? yearsAt(s.id, t, pl) : null, line = $('#key .time'), text = years > 0 ? w[s.time](w.yr(years)) : '\u00a0';
     line.hidden = !s.time;
     if (line.textContent !== text) line.textContent = text;
   }
@@ -1134,11 +1138,12 @@ export class UI {
     const cap = $('#caption'), said = this.captionWords(id);
     $('h2', cap).textContent = said.title;
     $('p', cap).textContent = said.text;
-    $('.ladder', cap).hidden = $('.again', cap).hidden = true;
+    this.showContents(false);
+    $('.ladder', cap).hidden = $('.again', cap).hidden = $('.chap', cap).hidden = true;
     const nav = $('.tourNav', cap);
     nav.hidden = !this.tour;
     if (this.tour) {
-      $('.count', nav).textContent = this.w.tour.of(this.tour.i + 1, PLACES.length);
+      $('.count', nav).textContent = this.w.tour.of(this.tour.i + 1, PLACES.length); $('.count', nav).disabled = true; $('.count', nav).title = '';
       $('.prev', nav).disabled = this.tour.i === 0;
       const last = this.tour.i === PLACES.length - 1;
       $('.next', nav).textContent = last ? this.w.tour.end : this.w.tour.next;
@@ -1163,13 +1168,19 @@ export class UI {
     const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1;
     this.dismissIntro();
     this.captionFor = null;
+    this.showContents(false);
+    $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
     $('h2', cap).textContent = said.title;
     $('p', cap).replaceChildren(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text, h('small', { class: 'src' }, w.source + said.src));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
     ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size))));
+    // (each rung a small body, drawn once: lensview.js; plain dots without it)
+    this.rungs ||= this.app.lens?.rungs() || [];
+    ladder.classList.toggle('drawn', this.rungs.length > 0);
+    [...ladder.children].forEach((li, i) => { if (this.rungs[i]) li.style.setProperty('--pic', `url(${this.rungs[i]})`); });
     ladder.hidden = nav.hidden = false;
-    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length);
+    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length); $('.count', nav).disabled = false; $('.count', nav).title = w.contents;
     $('.prev', nav).disabled = story.i === 0;
     $('.next', nav).textContent = last ? w.end : this.w.tour.next;
     $('.again', nav).textContent = w.again;
@@ -1179,6 +1190,18 @@ export class UI {
     this.placeActions();
     cap.hidden = false;
     if (enter) { $('p', cap).scrollTop = 0; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; }
+  }
+  // The list of the stages, by chapters, in the words' place: any of them may be told first (a lecture's own order)
+  showContents(on) {
+    const cap = $('#caption'), toc = $('#toc'), { story } = this.app, w = this.w.story;
+    toc.hidden = !on; $('p', cap).hidden = on; $('.count', cap).setAttribute('aria-expanded', String(on));
+    if (!on) { toc.replaceChildren(); if (this.tour?.story) $('.ladder', cap).hidden = false; return; }
+    $('.ladder', cap).hidden = true;
+    toc.setAttribute('aria-label', w.contents);
+    toc.replaceChildren(...w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
+      h('li', {}, h('button', { type: 'button', ...(i === story.i ? { 'aria-current': 'step' } : {}), on: { click: () => { story.go(i); $('.next', cap).focus({ preventScroll: true }); } } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))]))))));
+    this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => { const at = $(`[data-pic=${id}]`, toc); if (!at) return false; at.append(pic); });
+    $('[aria-current]', toc)?.scrollIntoView({ block: 'nearest' });
   }
   // (kept for the model's values: the words are made again with each planet's model too)
   storyNumbers() {

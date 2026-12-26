@@ -1,17 +1,18 @@
-// How planets form, in nine stages: the explanations that lectures on planet formation have in common (the owner, 2026-12-26: "look for the
-// slides on planet formation out there, and let the typical explanations and understanding in them be had here too"; 30 decks and notes
-// were read for them: notes/journal.md), told on this disk. Each stage has a view, what it leaves of the picture, what moves over it
-// (engine/solids.js), a small graph (plot.js) and its words (words.js story). It is told in the caption's card, as the tour is; the
-// visitor may turn the disk meanwhile. What the visitor had set, the planets, the look, the cut and the view, is there again when it ends.
+// How planets form, in eighteen stages of four chapters: the explanations that lectures on planet formation have in common (the owner,
+// 2026-12-26: "look for the slides on planet formation out there, and let the typical explanations and understanding in them be had here
+// too", and "find as many more (English) slides as you can": notes/journal.md has which), told on this disk. Each stage has a view, what
+// it leaves of the picture, what moves over it (engine/solids.js), a close-up (engine/closeups.js, in the magnifier), a small graph
+// (plot.js) and its words (words.js story). It is told in the caption's card, as the tour is; the visitor may turn the disk meanwhile. What the visitor had set, the planets, the look, the cut and the view, is there again when it ends.
 
 import { placeById, placeView, STAGES, stageAt } from './places.js';
-import { clockOf, TIMES } from './engine/solids.js';
+import { clockOf, MOON, TIMES } from './engine/solids.js';
 import * as F from './model/form.js';
+import { COUNT } from './model/worlds.js';
 import { samePlanets } from './state.js';
 
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
-const HIDE = ['field', 'jet', 'wind', 'env'];   // (none of them has a part in it)
+const HIDE = ['field', 'jet', 'wind', 'env'];   // (none of them has a part in it, but where a stage keeps it: places.js)
 const TO = 2.5;   // (au: where the migrating planet is left)
 
 // The planets of a stage at its time t, for those that change them: the gas giant's mass, the migrating one's orbit
@@ -22,24 +23,30 @@ export function planetsAt(id, t) {
   return null;
 }
 // How much of the gas is left: it goes at the beginning of the last stage; and, while the protoplanets grow, as the disk's lifetime
-// passes, before the outer ones are done (nearly all: the picture keeps a trace of the disk)
+// passes, before the outer ones are done, and in the stage of that lifetime itself (nearly all: the picture keeps a trace of the disk)
 export function gasLeft(id, t) {
   if (id === 'impact') return 1 - ss(0.4, TIMES.impact.wait, t);
-  if (id !== 'oligarch') return 1;
-  const { years, s, turn } = clockOf(id, t), left = 1 - 0.88 * ss(Math.log(F.T_DISK), Math.log(4 * F.T_DISK), Math.log(years));
+  if (id !== 'oligarch' && id !== 'life') return 1;
+  const { years, s, turn } = clockOf(id, t), left = 1 - 0.88 * ss(Math.log(F.T_DISK), Math.log((id === 'life' ? 3.6 : 4) * F.T_DISK), Math.log(years));
   return turn && s < 0.6 ? 0.12 + (left - 0.12) * ss(0, 0.6, s) : left;
 }
 // The model's time (yr) that a stage has come to: from the start, or since the stage before
 export function yearsAt(id, t, planets) {
   if (id === 'gas') { const m = planets[0][2] * M_J; return m >= 317 ? F.runaway() : F.runaway() * (1 - Math.pow(m / 10, -3)); }
   if (id === 'migrate') { let y = 0; const n = 24, to = planets[0][0]; for (let i = 0; i < n; i++) { const a = 8 * Math.pow(to / 8, (i + 0.5) / n); y += F.migration(317.8, a) * Math.log(8 / to) / n; } return y; }
-  return clockOf(id, t).years;
+  return id === 'moon' ? MOON.years(t) : clockOf(id, t).years;
 }
 
 // The numbers its words quote, from the model
 export function storyNumbers(snow) {
   const way = F.descent(100, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
-  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.migration(10, 5.2) };
+  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.migration(10, 5.2), wind: F.headwind(5), hold: F.hold(5.2), quick: held(), many: 6, worlds: COUNT };
+}
+// (when a protoplanet at 5.2 au that eats pebbles holds them off, yr)
+function held() {
+  let lo = 1e4, hi = 1e8;
+  for (let i = 0; i < 40; i++) { const m = Math.sqrt(lo * hi); if (F.onPebbles(m) < 0.999 * F.hold(5.2)) lo = m; else hi = m; }
+  return lo;
 }
 
 export class Story {
@@ -83,8 +90,9 @@ export class Story {
     e.follow = s.view.p ? app.state.planets.findIndex((p) => p[1]) : -1;
     const to = view || placeView(s, e.aspect, app.planetAt());
     app.setCut(s.cut ? s.cut.kind : null, s.cut ? s.cut.q : 'T', s.cut ? e.cutAz(s.cut.kind, to) : null, true);
-    e.setSolids(s.id, { names: app.words.opening, from: s.planets ? s.planets[0][0] : 0 });
+    e.setSolids(s.id, { names: app.words.opening, words: app.words.story.marks, from: s.planets ? s.planets[0][0] : 0 });
     app.applyShow(); app.applyTune();
+    app.lens?.show(s.id);
     if (quiet) ui.hideCaption(); else ui.showStage();
     ui.updateKey(app.faceMaps);
     if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : {}); }
@@ -110,6 +118,7 @@ export class Story {
     // (by steps that show, and to where it comes to rest)
     if (Math.abs(gas - this.gas) > 0.02 || (gas !== this.gas && gas === this.gasWas)) { this.gas = gas; app.applyTune(true); }
     this.gasWas = gas;
+    app.lens?.place();
     app.ui.stageNow(t);
   }
   // the share seen of each part of the picture (palette.js OP_KEYS: the gas, the pebbles) while it is told
@@ -117,7 +126,7 @@ export class Story {
   // whether the lines that annotate the disk are there: the snow line's ring, the star's reach on a cut. Only where the words speak of them
   get annot() { const s = this.stage; return !s || s.names.includes('snow'); }
   // the switches of the show panel: its own, but for those that the visitor has pressed meanwhile
-  shown(show) { return this.on ? { ...show, ...Object.fromEntries(HIDE.filter((k) => !this.freed.has(k)).map((k) => [k, false])) } : show; }
+  shown(show) { return this.on ? { ...show, ...Object.fromEntries(HIDE.filter((k) => !this.freed.has(k)).map((k) => [k, !!this.stage.keep?.includes(k)])) } : show; }
 
   // its end. restore: what the visitor had before is set again (not where another place, a scene or a link sets its own)
   end({ restore = true } = {}) {
@@ -127,6 +136,7 @@ export class Story {
     this.on = false; this.busy = true; this.gas = 1;
     st.stage = null;
     app.engine.setSolids(null);
+    app.lens?.show(null);
     app.engine.follow = -1;
     app.ui.placeTitle();
     if (app.ui.tour?.story) { app.ui.tour = null; app.ui.hideCaption(); }
