@@ -14,6 +14,7 @@ import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
 import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
+import { Solids, TIMES } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
 
@@ -143,6 +144,7 @@ export class Engine {
     this.lines = new FieldLines(this.linesCanvas || document.createElement('canvas'));
     this.lines.on = true; this.lines.amp = 1; this.linesKey = '';
     this.marks = new IonMarks(); this.marks.on = true;   // (the sources of ionization on their way: marksStep)
+    this.solids = new Solids();   // (the dust and what becomes of it, in the stages of "how planets form": setSolids)
     if (tune) this.tuneSet(tune);
     this.timer = this.r.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.pending = [];
@@ -1024,7 +1026,7 @@ export class Engine {
     const c = this.r.cut;
     return c.kind ? (c.q === 'ion' ? 'face' : null) : this.lookId === 'ion' ? 'all' : null;
   }
-  marksRun() { return !!(this.r && this.marks.on && this.marksMode()) && !this.reduced && !this.resting && !this.hidden && !this.manual && !this.lost; }
+  marksRun() { return !!(this.r && ((this.marks.on && this.marksMode()) || this.solids?.stage)) && !this.reduced && !this.resting && !this.hidden && !this.manual && !this.lost; }
   marksStep(t) {
     const m = this.marks, mode = this.marksMode(), dt = Math.min(t - (this.marksT || t), 100);
     if (dt < 28 && !this.moving && !this.manual && this.marksT) return;   // (a still's frames come faster)
@@ -1033,6 +1035,17 @@ export class Engine {
     const goal = m.on && mode ? 1 : 0;
     m.amp = this.reduced || !mode ? goal : goal > m.amp ? Math.min(goal, m.amp + dt / 600) : Math.max(goal, m.amp - dt / 300);
     if (this.manual) m.t = t / 1000; else if (this.marksRun()) m.t += dt / 1000;
+    const s = this.solids;
+    if (!s?.stage) return;
+    s.amp = this.reduced ? 1 : Math.min(1, s.amp + dt / 500);
+    if (this.reduced) s.t = TIMES[s.stage].still; else if (this.manual || this.marksRun()) s.t += dt / 1000;
+  }
+  // The bodies of a stage of "how planets form" (solids.js), moving over the picture as the marks do; from its beginning, or none (null)
+  setSolids(stage, data) { this.solids.set(stage, data); this.marksT = 0; this.linesKey = ''; this.request(); this.marksTick(); }
+  solidsOf() {
+    if (!this.solids?.stage || this.lookId !== 'model') return null;
+    const cut = this.r.cut, [a] = this.r.cutPlanes(cut);
+    return { model: String(Model.M.parGen), across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, clock: this.r.opt.clock || 0 };
   }
   marksTick() {
     const run = this.marksRun();
@@ -1076,21 +1089,22 @@ export class Engine {
     const a = (o.annot ?? 1) && !now.kind && this.lookId === 'model' ? Math.min(1, Math.log(d / lo) / 0.4, Math.log(hi / (d * Math.min(1, this.aspect))) / 0.4) * (1 - left) : 0;
     if (a > 0) Object.assign(views[0], { ring: { R, a, seen: (P) => Math.min(1, Math.max(0, (this.seen(P, cam, 24, true) - 0.1) / 0.3)) }, key: views[0].key + ',ring' + [R, a.toFixed(3), o.see[0], o.show[0]].join() });
     const base = [...cam.pos, ...cam.fwd, ...cam.up, ...cam.at, this.size.w, this.size.h, ...views.map((v) => v.key), this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
-    const mk = this.marksOf(cam), key = base + (mk ? [mk.view, mk.quick, this.marks.amp, this.marks.t] : '');
+    const mk = this.marksOf(cam), so = this.solidsOf(), key = base + (mk ? [mk.view, mk.quick, this.marks.amp, this.marks.t] : '') + (so ? [this.solids.stage, this.solids.t, this.solids.amp, so.planet?.a, so.planet?.m] : '');
     if (key === this.linesKey) return;
     this.linesKey = key;
     const { w, h, dpr } = this.size;
-    let pic = mk && this.linesPic;
+    let pic = (mk || so) && this.linesPic;
     if (pic && pic.base === base) { L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.clearRect(0, 0, w, h); L.g.drawImage(pic, 0, 0); }
     else L.draw(cam, w, h, dpr, ...views);
-    if (!mk) { this.linesPic = null; return; }
+    if (!mk && !so) { this.linesPic = null; return; }
     // (the marks move over lines that stand: these are kept as they are drawn once)
     if (!pic || pic.base !== base) {
       pic = this.linesPic || (this.linesPic = document.createElement('canvas'));
       pic.width = w; pic.height = h; pic.base = base;
       if (L.drawn) pic.getContext('2d').drawImage(L.canvas, 0, 0);
     }
-    this.marks.draw(L.g, cam, w / dpr, h / dpr, dpr, mk);
+    if (mk) this.marks.draw(L.g, cam, w / dpr, h / dpr, dpr, mk);
+    if (so) this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so);
     L.drawn = true;
   }
   // `share` of the lines as a cut shows them (lines.js lay)

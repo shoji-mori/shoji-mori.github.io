@@ -31,6 +31,22 @@ export const PLACES = [
 
 export const placeById = (id) => PLACES.find((p) => p.id === id) || null;
 
+// The stages of "how planets form" (story.js), each seen as a place is (view, fitW). see: the share left of the gas and of the model's own pebbles, over the visitor's. planets: the
+// model's while it is told, none unless given. names: the names in the picture that its words speak of. rung: how far up the ladder of
+// sizes it is, words.js story.rungs
+export const STAGES = [
+  { id: 'matter', view: { el: 50, az: 0.61, d: 124 }, fitW: 32.5, see: [1, 0.6], names: ['star'], rung: 0 },
+  { id: 'settle', view: { el: 5, az: -65, d: 36 }, fitW: 6.5, see: [1, 0], cut: { kind: 'half', q: 'rho' }, names: ['star'], rung: 1, time: 'since' },
+  { id: 'snow', view: { el: 46, az: -65, d: 11.5 }, fitW: 3.1, see: [0.3, 0], names: ['star', 'snow'], rung: 1 },
+  { id: 'drift', view: { el: 52, az: 0.61, d: 72 }, fitW: 19.5, see: [0.35, 0], names: ['star'], rung: 1 },
+  { id: 'clump', view: { el: 50, az: -65, d: 12 }, fitW: 3, see: [0.28, 0], names: ['star', 'snow'], rung: 2 },
+  { id: 'oligarch', view: { el: 54, az: 0.61, d: 36 }, fitW: 9.5, see: [0.35, 0], names: ['star'], rung: 3, time: 'since' },
+  { id: 'gas', view: { p: 1, el: 36, az: 112, d: 12.5, tz: 0.3 }, fitW: 2.9, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap', 'ring'], rung: 4, time: 'took', once: true },
+  { id: 'migrate', view: { el: 50, az: 0.61, d: 40 }, fitW: 10.5, see: [0.8, 1], planets: [[8, 1, 1]], names: ['star', 'planet', 'gap'], rung: 4, time: 'took', once: true },
+  { id: 'impact', view: { el: 46, az: -65, d: 8.6 }, fitW: 1.95, see: [1, 0], planets: [[5.2, 1, 1]], names: ['star'], rung: 4, time: 'gone' }
+];
+export const stageAt = (id) => STAGES.findIndex((s) => s.id === id);
+
 // A place as a stage of this aspect frames it (tall); and whether it then looks at something other than the star
 const framed = (place, aspect) => (place.tall && aspect < 0.8 ? { ...place, fitW: place.tall.fitW, view: { ...place.view, tx: place.tall.tx, ty: place.tall.ty } } : place);
 export const looksAside = (place, aspect) => !!place && (!!place.view.p || !!framed(place, aspect).view.tx);

@@ -5,7 +5,7 @@
 // through by the presenter: the picture alone, full screen, the scenes (with none of one's own, the nine places) on a clicker's
 // keys, the screen kept awake.
 
-import { PLACES, placeById, placeView, sideD } from './places.js';
+import { PLACES, STAGES, placeById, placeView, sideD } from './places.js';
 import { placePlanets } from './planets.js';
 import { defaults, fromHash, toHash, SHOW_KEYS } from './state.js';
 import { parToLink } from './params.js';
@@ -58,7 +58,8 @@ export class Talk {
     this.pace = Object.hasOwn(PACES, pace) ? pace : 'normal';
     this.scenes = read(KEEP) || [];
     this.presenting = false;
-    this.at = -1;                      // the presenter's scene (or place) now
+    this.at = -1;                      // the presenter's scene (or place, or stage) now
+    this.tells = false;                // whether the presenter goes through the stages of "how planets form" (story.js): begun while it was told
     this.lastPress = 0;
     this.wasFull = false;              // full screen seen while presenting (its end, the browser's own Esc, ends the presenter)
     this.wake = null;
@@ -140,7 +141,7 @@ export class Talk {
     this.playing = name;
     app.clearPlace();
     // (a move that takes the eye to other scales leaves the place's words behind; the planet's move ends at its place, its words then)
-    if (name === 'powers' || name === 'planet') app.ui.hideCaption();
+    if (name === 'powers' || name === 'planet') { if (app.story?.on) app.story.end(); app.ui.hideCaption(); }
     if (name === 'powers') app.engine.follow = -1;   // (it leaves the planet followed for the star)
     this.changed();
     if (name === 'timelapse') {
@@ -195,7 +196,8 @@ export class Talk {
   }
   add() {
     if (this.scenes.length >= MAX_SCENES) { this.app.ui.toast(this.w.full(MAX_SCENES), 3000); return; }
-    const pl = this.app.state.place, name = pl && this.app.words.places[pl] ? this.app.words.places[pl].title : this.w.viewN(this.scenes.length + 1);
+    const pl = this.app.state.place, told = this.app.story?.stage, w = this.app.words;
+    const name = told ? w.story.stages[told.id].title : pl && w.places[pl] ? w.places[pl].title : this.w.viewN(this.scenes.length + 1);
     this.scenes.push({ name, h: this.hashNow() });
     this.keep();
   }
@@ -310,8 +312,11 @@ export class Talk {
   before(st) {
     const app = this.app;
     app.clearPlace();
-    if (!samePlanets(st.planets, app.state.planets)) app.setPlanets(st.planets);
-    app.engine.follow = st.view && st.follow ? app.state.planets.findIndex((q) => q[1]) : -1;   // (before its flight, which turns with it)
+    // (a stage of "how planets form", story.js, brings its own planets, look and cut)
+    const told = app.story && st.stage;
+    if (!told) app.story?.leave();
+    if (!told && !samePlanets(st.planets, app.state.planets)) app.setPlanets(st.planets);
+    if (!told) app.engine.follow = st.view && st.follow ? app.state.planets.findIndex((q) => q[1]) : -1;   // (before its flight, which turns with it)
     if (parToLink(st.par) !== parToLink(app.state.par)) app.setParams(st.par);
     if (!!st.asym !== !!app.state.asym) app.setAsym(st.asym);   // (the one-sided wind, the model's as they are: the old scenes' asym)
     if (SHOW_KEYS.some((k) => app.state.show[k] !== st.show[k])) { Object.assign(app.state.show, st.show); app.applyShow(); }
@@ -325,7 +330,8 @@ export class Talk {
       const az = st.cut.kind ? st.cut.az ?? (st.view ? app.engine.cutAz(st.cut.kind, st.view) : null) : null;
       if ((st.cut.kind || null) !== (app.state.cut.kind || null) || st.cut.q !== app.state.cut.q || (az != null && az !== app.engine.cutTo.az)) app.setCut(st.cut.kind, st.cut.q, az, !!st.view);
     };
-    if (!late) looks();
+    if (told) app.story.start(st.stage, { view: st.view, step: false, quiet: !app.ui.tour?.story, fly: false });
+    else if (!late) looks();
     app.setClock({ t: st.time.t, speed: st.time.speed, run: false });
     return late ? looks : null;
   }
@@ -352,13 +358,14 @@ export class Talk {
       if (token === this.token) { this.playing = ''; this.changed(); }
     }
   }
-  count() { return this.scenes.length || PLACES.length; }
+  count() { return this.tells ? STAGES.length : this.scenes.length || PLACES.length; }
   // the i-th of the list stepped through: a scene, or a place
   step0(i) {
+    if (this.tells) { this.app.story.go(i); return true; }
     if (this.scenes.length) return this.show(this.scenes[i]);
     return this.app.goPlace(PLACES[i].id, { pace: this.k, step: false });
   }
-  nameOf(i) { return this.scenes.length ? this.scenes[i].name : this.app.words.places[PLACES[i].id].title; }
+  nameOf(i) { return this.tells ? this.app.words.story.stages[STAGES[i].id].title : this.scenes.length ? this.scenes[i].name : this.app.words.places[PLACES[i].id].title; }
 
   // ---- the presenter ----
   // (the old present, L3655-3670: full screen where the browser allows it, else the window; the screen kept awake)
@@ -378,6 +385,9 @@ export class Talk {
       const ui = this.app.ui;
       ui.stopPicking();
       ui.toggle(null);
+      const { story } = this.app;
+      this.tells = !!story?.on;
+      if (this.tells) { this.at = story.i; ui.tour = null; }   // (the story goes on, without its words)
       ui.hideCaption();   // (and the tour with it)
       this.wasFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
       this.fullscreen(true);
@@ -389,6 +399,8 @@ export class Talk {
       this.black(false);
       this.keepAwake(false);
       this.hud('', '');
+      if (this.tells && this.app.story.on) { this.app.ui.tour = { i: this.app.story.i, story: true }; this.app.ui.showStage(); }
+      this.tells = false;
     }
     this.changed();
   }

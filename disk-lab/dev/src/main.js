@@ -20,6 +20,7 @@ import { letter, bigLettering } from './lettering.js';
 import { videoBusy } from './video.js';
 import { takeOldLink } from './oldscenes.js';
 import { openingWanted, startOpening } from './opening.js';
+import { Story } from './story.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
 // display options still starts on the whole disk, with the picture unobstructed.
@@ -142,6 +143,7 @@ const app = {
     const p = placeById(id);
     if (!p) return Promise.resolve(false);
     if (step && (this.ui.tour || this.state.place !== id)) this.stepAway();
+    this.story?.leave();
     this.ui.stopPicking();
     this.state.place = id;
     this.ui.placeTitle();
@@ -156,6 +158,7 @@ const app = {
 
   // what a place shows: its look, its cut, its field lines (its words and the flight aside: goPlace; the talk's move to the planet)
   placeShows(p) {
+    this.story?.leave();
     if (p.look && p.look !== this.state.look) this.setLook(p.look);
     // (the planets its words need: planets.js placePlanets)
     const to = placePlanets(p, this.state.planets);
@@ -178,6 +181,7 @@ const app = {
   setLang(lang) {
     this.state.lang = lang;
     storeSet('dl-dev-lang', lang);
+    if (this.story?.on) this.engine.solids.data.names = this.words.opening;   // (the planets' names in the picture)
     this.ui.text();
     this.writeHash();
   },
@@ -196,6 +200,7 @@ const app = {
   // its card, which speaks of the look or the cut shown instead: ui.js captionWords)
   setLook(k) {
     if (!Object.hasOwn(LOOKS, k)) return;
+    if (k !== 'model') this.story?.leave();   // (how planets form is told on the model)
     const was = this.state.look;
     this.state.look = k;
     if (this.state.place && placeById(this.state.place).look !== k) this.clearPlace();
@@ -285,16 +290,19 @@ const app = {
   // (several at once: the gas's body and its lit surface, one switch in the show panel)
   setShows(o) {
     Object.assign(this.state.show, o);
+    if (this.story?.on) for (const k of Object.keys(o)) this.story.freed.add(k);
     this.applyShow();
     this.writeHash();
   },
 
+  // (what is shown: a stage of "how planets form" leaves out what has no part in it, story.js)
+  shows() { return this.story ? this.story.shown(this.state.show) : this.state.show; },
   applyShow() {
-    const s = this.state.show, o = this.engine.r.opt;
+    const s = this.shows(), o = this.engine.r.opt;
     const to = { show: [s.gas ? 1 : 0, s.skin ? 1 : 0, s.wind ? 1 : 0, s.jet ? 1 : 0], env: s.env ? null : 0, sky: s.stars ? 1 : 0.0 };
     // (a cut's face has the field lines in its plane, with the lines' see-through: applyTune; and its own lines, annotations as the
     // labels are: the old ANN.CUT)
-    const face = { flines: s.field ? this.state.op[5] : 0, annot: s.labels ? 1 : 0 };
+    const face = { flines: s.field ? this.state.op[5] : 0, annot: s.labels && (this.story?.annot ?? true) ? 1 : 0 };
     if (Object.entries(this.engine.r.cut.kind ? { ...to, ...face } : to).some(([k, v]) => String(v) !== String(o[k]))) this.engine.keepShown();
     Object.assign(o, to, face);
     const tune = this.tuneNow();
@@ -330,11 +338,11 @@ const app = {
     const s = this.state, see = s.op.slice();
     if (!s.show.gas && !s.show.skin) see[0] = 0;
     if (!s.show.pebbles) see[1] = 0;
-    return { see, gas: s.show.gas, cols: s.col, wind: s.wb, stars: s.nstars };
+    return { see: this.story ? this.story.see(see) : see, gas: s.show.gas, cols: s.col, wind: s.wb, stars: s.nstars };
   },
   applyTune(move = false) {
     const s = this.state, e = this.engine;
-    e.r.opt.flines = s.show.field ? s.op[5] : 0;   // (the field lines in the cut's plane, with the others: the old sliceFG's opacity, disk3d.js L8849)
+    e.r.opt.flines = this.shows().field ? s.op[5] : 0;   // (the field lines in the cut's plane, with the others: the old sliceFG's opacity, disk3d.js L8849)
     e.setTune(this.tuneNow(), move);
     this.ui.updateKey(FACE_MAPS);   // (the lines' entry in the cut's key, gone with them)
     this.ui.tuneShown();
@@ -369,6 +377,7 @@ const app = {
     if (seq) { Promise.resolve(this.talk.fromLink(seq)).then((ok) => { if (ok) this.ui.toggle('talk'); }); this.writeHash(true); return; }
     if (this.opening) this.opening.stop();
     this.talk.stop();
+    this.story.end({ restore: false });
     const st = pageState({ ...defaults(), lang: this.state.lang, quality: this.state.quality }, hash);
     const p = placeById(st.place);
     if (this.ui.tour) this.ui.endTour(false);
@@ -424,6 +433,7 @@ const app = {
     this.ui.modelShown();
     this.ui.faceShown();
     this.ui.clockShown();
+    if (st.stage) this.story.start(st.stage, { view: st.view, step: false });
     this.ui.updateLabels(true);
     this.ui.updateRail();
   },
@@ -514,6 +524,7 @@ async function start() {
     onFlight: (on) => { if (!on) app.writeHash(); }
   });
   app.talk = new Talk(app);
+  app.story = new Story(app);
   app.ui = new UI(app);
   // the first view: the link's, or its place's, or the whole disk (the place's field lines unless the link hides them)
   app.applyShow();
@@ -526,6 +537,7 @@ async function start() {
   // (the cut faces as the link says, or the eye of the first view: the link's, or the place's)
   if (app.state.cut && app.state.cut.kind) app.setCut(app.state.cut.kind, app.state.cut.q, app.state.cut.az);
   app.ui.placeTitle();
+  if (app.state.stage) app.story.start(app.state.stage, { view: app.state.view, step: false });
   // (the first view's line, ui.js maybeIntro; or, while the opening plays, the engine given to it, which flies here at its end and
   // then shows the line)
   if (app.opening) app.opening.engineIn(); else app.ui.maybeIntro();
@@ -558,8 +570,9 @@ async function start() {
   // 15 s while unfocused) a running clock stops so the still picture finishes and the GPU rests at 0 fps, resuming on real input
   // (never sensor events; suspended during a tour, talk, opening or video export).
   let lastInput = performance.now(), restT = 0, lastX = -1, lastY = -1;
-  const restWait = () => (document.hidden || !document.hasFocus() ? 15000 : (e.coarse || window.innerWidth <= 640 ? 30000 : 60000));
-  const restExempt = () => !!(app.talk.playing || app.talk.presenting || app.ui.tour || videoBusy() || app.opening);
+  // (while how planets form is told, whose stages move as they are read: longer; it is no reason to keep the picture from resting)
+  const restWait = () => (app.story.on && !document.hidden ? (document.hasFocus() ? 300000 : 120000) : document.hidden || !document.hasFocus() ? 15000 : (e.coarse || window.innerWidth <= 640 ? 30000 : 60000));
+  const restExempt = () => !!(app.talk.playing || app.talk.presenting || (app.ui.tour && !app.ui.tour.story) || videoBusy() || app.opening);
   const armRest = app.armRest = () => {
     clearTimeout(restT);
     restT = 0;
@@ -636,6 +649,7 @@ async function start() {
     if (ui.tour && !ui.captionCovered && (ev.key === 'ArrowLeft' || ev.key === 'PageUp')) { app.ui.tourStep(-1); ev.preventDefault(); return; }
     if (/^[1-9]$/.test(ev.key)) {
       const i = +ev.key - 1;
+      if (app.ui.tour?.story) { app.story.go(i); return; }
       if (app.ui.tour) app.ui.tour.i = i;
       if (app.ui.open === 'places') app.ui.toggle(null);
       app.goPlace(PLACES[i].id, { step: !app.ui.tour });

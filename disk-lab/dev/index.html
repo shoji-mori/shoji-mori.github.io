@@ -30,9 +30,9 @@
 <link rel="modulepreload" href="src/layout.js"><link rel="modulepreload" href="src/lettering.js"><link rel="modulepreload" href="src/mp4.js">
 <link rel="modulepreload" href="src/names.js"><link rel="modulepreload" href="src/oldscenes.js"><link rel="modulepreload" href="src/opening.js">
 <link rel="modulepreload" href="src/palette.js"><link rel="modulepreload" href="src/params.js"><link rel="modulepreload" href="src/places.js">
-<link rel="modulepreload" href="src/planets.js"><link rel="modulepreload" href="src/qr.js"><link rel="modulepreload" href="src/share.js">
+<link rel="modulepreload" href="src/planets.js"><link rel="modulepreload" href="src/plot.js"><link rel="modulepreload" href="src/qr.js"><link rel="modulepreload" href="src/share.js">
 <link rel="modulepreload" href="src/sheet.js">
-<link rel="modulepreload" href="src/state.js"><link rel="modulepreload" href="src/stills.js"><link rel="modulepreload" href="src/talk.js">
+<link rel="modulepreload" href="src/state.js"><link rel="modulepreload" href="src/stills.js"><link rel="modulepreload" href="src/story.js"><link rel="modulepreload" href="src/talk.js">
 <link rel="modulepreload" href="src/ui.js"><link rel="modulepreload" href="src/video.js"><link rel="modulepreload" href="src/view.js">
 <link rel="modulepreload" href="src/words.js"><link rel="modulepreload" href="src/engine/beam.js">
 <link rel="modulepreload" href="src/engine/camera.js"><link rel="modulepreload" href="src/engine/diskmap.js">
@@ -41,9 +41,10 @@
 <link rel="modulepreload" href="src/engine/fields.js"><link rel="modulepreload" href="src/engine/gl.js">
 <link rel="modulepreload" href="src/engine/grid.js"><link rel="modulepreload" href="src/engine/lines.js"><link rel="modulepreload" href="src/engine/marks.js">
 <link rel="modulepreload" href="src/engine/renderer.js"><link rel="modulepreload" href="src/engine/shaders.js">
+<link rel="modulepreload" href="src/engine/solids.js">
 <link rel="modulepreload" href="src/engine/tables.js"><link rel="modulepreload" href="src/engine/work.js">
 <link rel="modulepreload" href="src/model/disk.js"><link rel="modulepreload" href="src/model/disk3d-model.js">
-<link rel="modulepreload" href="src/model/flux.js"><link rel="modulepreload" href="src/model/ionize.js">
+<link rel="modulepreload" href="src/model/flux.js"><link rel="modulepreload" href="src/model/form.js"><link rel="modulepreload" href="src/model/ionize.js">
 <link rel="modulepreload" href="src/engine/looks/co.js"><link rel="modulepreload" href="src/engine/looks/ion.js">
 <link rel="modulepreload" href="src/engine/looks/continuum.js"><link rel="modulepreload" href="src/engine/looks/index.js">
 <link rel="modulepreload" href="src/engine/looks/mm.js"><link rel="modulepreload" href="src/engine/looks/model.js">
@@ -79,7 +80,7 @@
     </div>
   </header>
 
-  <details id="key" class="lg" hidden open><summary class="t"></summary><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div></details>
+  <details id="key" class="lg" hidden open><summary class="t"></summary><div class="bar"></div><div class="ticks"></div><div class="sw" hidden></div><div class="lines"></div><div class="graph" hidden></div><div class="time" hidden></div></details>
   <aside id="rail" aria-label="Scale">
     <div class="track"></div>
     <div class="ticks"></div>
@@ -90,12 +91,14 @@
 
   <section id="caption" class="lg" hidden>
     <h2></h2>
+    <ol class="ladder" hidden></ol>
     <p></p>
     <div class="actions" hidden></div>
     <nav class="tourNav" hidden>
       <button type="button" class="prev chip"></button>
       <span class="count"></span>
       <button type="button" class="next chip primary"></button>
+      <button type="button" class="again chip ghost" hidden></button>
       <button type="button" class="end chip ghost"></button>
     </nav>
     <small id="stillWhy"></small>

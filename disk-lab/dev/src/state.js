@@ -11,6 +11,7 @@
 // (mp=md3e-7_ls10: the model's parameters not at their defaults, the first page's form, params.js)
 // (asym=1: the wind one-sided, the field aligned with the rotation (Mori, Bai & Tomida 2025), the first page's asym; left out for
 // the symmetric wind, the default)
+// (stage=drift: "how planets form" at that stage, story.js, which sets the planets, the cut and what is shown: these are left out)
 // (p=1: the view follows the planet, with the view alone: the first Disk Lab's p, its planet's place's; engine.js turnStep)
 // (op=, col=, wb=, stars=: the display settings, each part's see-through and colour, the wind's brightness and the stars' number,
 // the first page's forms, palette.js)
@@ -23,7 +24,7 @@ export const QUALITIES = ['low', 'mid', 'high', 'max'];   // the finished pictur
 
 import { parFromLink, parToLink } from './params.js';
 import { opDef, opFromLink, opToLink, colFromLink, colToLink, wbFrom, stFrom, factorToLink } from './palette.js';
-import { placeById } from './places.js';
+import { placeById, stageAt } from './places.js';
 import { LOOKS, isModelLook } from './engine/looks/index.js';
 import { CO_LOOK } from './engine/looks/co.js';
 import { cutAzOf } from './engine/camera.js';
@@ -43,6 +44,7 @@ export function defaults() {
   return {
     lang: ['ja', 'en'].includes(lg) ? lg : (ja ? 'ja' : 'en'),
     place: 'whole',
+    stage: null,    // the stage of "how planets form" that is told (story.js; places.js STAGES)
     view: null,
     look: 'model',
     co: { mode: 'chan', v: 2 },   // the gas line's map and channel (the old page's coMode, coV: 2 km/s)
@@ -73,6 +75,7 @@ export function fromHash(st, hash = location.hash) {
   // (the view's roll about the line of sight, degrees: the first Disk Lab's roll= of its round 18a, with the view alone)
   if (q.has('roll') && st.view) { const r = Number(q.get('roll')); if (Number.isFinite(r)) st.view.roll = ((r % 360) + 540) % 360 - 180; }
   if (q.has('v')) st.follow = q.get('p') === '1';
+  if (stageAt(q.get('stage')) >= 0) { st.stage = q.get('stage'); st.place = null; }
   const place = placeById(q.get('place') ?? st.place);
   st.place = place?.id ?? null;
   // Older shared cuts omitted look=model even at a place that defaults to an observation.
@@ -122,11 +125,12 @@ export function toHash(st, view) {
   const parts = [`v=${v.join(',')}`];
   if (Math.abs(view.roll || 0) >= 0.05) parts.push(`roll=${round(view.roll, 10)}`);
   if (st.follow) parts.push('p=1');
+  if (st.stage) parts.push(`stage=${st.stage}`);
   if (st.place) parts.push(`place=${st.place}`);
   if (st.look !== 'model' || (st.place && placeById(st.place)?.look !== 'model')) parts.push(`look=${st.look}`);
   if (st.look === 'co') parts.push(`co=${st.co.mode}${st.co.mode === 'chan' ? ':' + round(st.co.v, 100) : ''}`);
   if (st.beam && !isModelLook(st.look)) parts.push('beam=1');
-  if (st.cut && st.cut.kind) {
+  if (st.cut && st.cut.kind && !st.stage) {
     // (the azimuth the cut faces, where it is not as opened from the view by more than the link's own rounding)
     const da = st.cut.az == null ? 0 : st.cut.az - cutAzOf(view, st.cut.kind), turnedOff = Math.abs(da - 360 * Math.round(da / 360)) > 0.005;
     parts.push(`cut=${st.cut.kind}:${st.cut.q}${turnedOff ? ':' + round(st.cut.az - 360 * Math.round(st.cut.az / 360), 100) : ''}`);
@@ -134,7 +138,7 @@ export function toHash(st, view) {
   if (st.faceOp != null && st.faceOp !== FACE_OPACITY) parts.push(`faceop=${round(st.faceOp, 100)}`);
   const hidden = Object.entries(st.show).filter(([, on]) => !on).map(([k]) => k);
   if (hidden.length) parts.push(`hide=${hidden.join(',')}`);
-  if (st.planets && !samePlanets(st.planets, PLANETS_DEF)) parts.push(`planets=${st.planets.length ? st.planets.map((p) => (p[1] ? `${+p[0].toPrecision(4)}:${+p[2].toPrecision(3)}` : '-')).join(',') : 'none'}`);
+  if (st.planets && !st.stage && !samePlanets(st.planets, PLANETS_DEF)) parts.push(`planets=${st.planets.length ? st.planets.map((p) => (p[1] ? `${+p[0].toPrecision(4)}:${+p[2].toPrecision(3)}` : '-')).join(',') : 'none'}`);
   if (st.waves) parts.push('waves=1');
   if (st.asym) parts.push('asym=1');
   const mp = parToLink(st.par);

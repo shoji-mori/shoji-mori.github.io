@@ -8,6 +8,15 @@
 
 export const CHANGES = [
   {
+    v: '2.6', date: '2026-12-26',
+    ja: [
+      ['惑星ができるまで', '塵から惑星までの九つの段階を、この円盤の上で順にたどれるようになりました（「場所」の「惑星ができるまで」）。塵がくっついて沈む、スノーラインの外で材料が増える、1 m の岩が星へ落ちる、小石が集まって微惑星になる、原始惑星が育つ、芯がガスをまとう、惑星が動く、最後にぶつかり合う。大学の講義や講演のスライドでよく使われる説明を選び、段階ごとに動く絵と小さなグラフを付けました。大きさや時間は、この模型のガスと温度から計算した目安です（数倍の幅があります）。微惑星が生まれる動きと衝突の順番は模式図です。途中で円盤を回しても続き、終えると元の惑星、切り口、眺めに戻ります。この途中で「発表」を始めると、九つの段階を矢印キーで送れます。']
+    ],
+    en: [
+      ['How planets form', 'Follow nine stages from dust to planets on this disk (“How planets form” under Places). Dust sticks and settles, ice adds material beyond the snow line, metre-sized rocks fall into the star, pebbles gather into planetesimals, protoplanets grow, a core gathers gas, planets migrate, and the last ones collide. The explanations are the ones most often used in university lectures and talks, each with a moving picture and a small graph. Sizes and times are estimates from this model’s gas and temperature, good to a factor of a few. The birth of planetesimals and the order of the impacts are schematic. You can turn the disk at any time, and your own planets, cut and view come back at the end. Start presenting during the story, and the arrow keys step through its nine stages.']
+    ]
+  },
+  {
     v: '2.5', date: '2026-12-24',
     ja: [
       ['電離源', '円盤のガスを何が電離しているかを、色で見られるようになりました。「見え方」と「切り口」の「電離源」で、遠紫外線・X 線・宇宙線・短寿命の放射性核種・熱のうち、その場所で最もよく効くものの色を塗ります。宇宙線はあらゆる向きから飛び込む短い筋、星の遠紫外線と X 線は波の矢印（それが届いた所から、散乱された分が小さな波になって円盤の奥へ広がります）、²⁶Al の崩壊は小さな火花、熱電離は煮え立つガスと、閃光から飛び出す電子で描きます。筋と矢印はガスに止められるにつれて薄れ、遠紫外線・X 線・宇宙線が届く深さの目安を細い破線で示します（どれも「表示」の「電離源の動き」で消せます）。色の明るさは電離度（ガス 1 分子あたりの電子の数）で、模型の密度と温度から計算します。'],

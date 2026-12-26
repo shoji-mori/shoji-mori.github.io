@@ -2,7 +2,7 @@
 // picture, the first visit's invitation, sharing. It reads and writes the state through the app (main.js) and the eye through the
 // view control; it never draws into the picture.
 
-import { PLACES, LANDMARKS, placeById, looksAside, scaleOf, landmarkD, nearestLandmark, sideD } from './places.js';
+import { PLACES, STAGES, LANDMARKS, placeById, looksAside, scaleOf, landmarkD, nearestLandmark, sideD } from './places.js';
 import { D_MIN, D_MAX } from './view.js';
 import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
 import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
@@ -14,6 +14,8 @@ import { BEAMS, beamAu, beamAuText } from './engine/beam.js';
 import { aOf, sliderOfA, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './planets.js';
 import { PAR_GROUPS, parDef, parOf, parPos, parText, parValue, sci } from './params.js';
 import { MOVES, PACES } from './talk.js';
+import { storyNumbers, yearsAt } from './story.js';
+import { plotOf } from './plot.js';
 import { EX_SIZE, EX_FPS, EX_HOLD, videoOpt, setVideoOpt, planVideo, videoConfig, videoAsked, makeVideo, cancelVideo, videoOffered } from './video.js';
 import { citeLine, markShown, setMarkShown, qrFor } from './share.js';
 import { OP_KEYS, OP_LOOKS, COL_OF, colValue, opPos, opOf, wbPos, wbOf, stPos, stOf, factorText } from './palette.js';
@@ -138,6 +140,7 @@ export class UI {
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
+    $('#caption .again').addEventListener('click', () => this.app.story.again());
     $('#caption .end').addEventListener('click', () => this.endTour());
     const tour = $('#hint .tour');
     tour.addEventListener('blur', () => { if (!$('#hint').classList.contains('gone')) this.fadeHint(2000); });
@@ -210,7 +213,7 @@ export class UI {
     $('#caption .next').textContent = w.tour.next;
     $('#caption .end').textContent = w.tour.end;
     this.placeTitle();
-    if (this.captionFor) this.showCaption(this.captionFor, false);
+    if (this.captionFor || this.tour?.story) this.recaption();
     this.updateKey(this.app.faceMaps);
     $('#rail').setAttribute('aria-label', w.scale.title);
     const scale = $('#rail .now');
@@ -227,8 +230,8 @@ export class UI {
   }
 
   placeTitle() {
-    const p = this.app.state.place;
-    $('#placeTitle').textContent = p ? this.w.places[p].title : '';
+    const p = this.app.state.place, told = this.app.story?.stage;
+    $('#placeTitle').textContent = told ? this.w.story.stages[told.id].title : p ? this.w.places[p].title : '';
     if (this.open === 'places') for (const b of document.querySelectorAll('#panel .places button')) b.setAttribute('aria-current', String(b.dataset.place === p));
     this.placeActions();   // (the way back when the view has left its place)
   }
@@ -277,7 +280,7 @@ export class UI {
     this.e.standAt(roomAt(stage, sheet, {
       top: Math.max(box('#top')?.bottom || 0, over ? key.bottom : 0),
       right: rail ? rail.right - RAIL_W : stage.w,
-      beside: !placeById(this.captionFor)?.cut && matchMedia('(min-width:521px) and (max-width:999px) and (max-height:600px)').matches
+      beside: !(this.app.story?.stage || placeById(this.captionFor))?.cut && matchMedia('(min-width:521px) and (max-width:999px) and (max-height:600px)').matches
     }), instant || this.app.reduce || !this.e.stats.first);
   }
   // whether the panel stands at the side of the picture (a wide stage: style.css, the same width) rather than as a sheet over it
@@ -299,11 +302,13 @@ export class UI {
         const art = h('span', { class: 'art', 'aria-hidden': 'true',
           html: `<svg viewBox="0 0 50 28">${PLACE_ART[p.id]}</svg>` });
         grid.append(h('button', { type: 'button', 'data-place': p.id, 'aria-current': String(st.place === p.id),
-          'aria-keyshortcuts': key, title: name.title, on: { click: () => { this.endTour(false); this.app.goPlace(p.id); this.toggle(null); } } },
+          'aria-keyshortcuts': key, title: name.title, on: { click: () => { if (!this.tour?.story) this.endTour(false); this.app.goPlace(p.id); this.toggle(null); } } },
           h('span', { class: 'n', 'aria-hidden': 'true' }, key), art, name.short));
       });
       body.append(grid);
       body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
+        // (how planets form, told on the disk: story.js)
+        h('button', { type: 'button', class: 'chip', 'data-choice': 'story', on: { click: (ev) => { this.toggle(null); this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); } } }, w.story.start),
         // (the opening again, from the Earth: opening.js)
         h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
     } else if (id === 'look') {
@@ -447,12 +452,13 @@ export class UI {
       return b;
     };
     const cells = [];
+    const shows = this.app.story ? this.app.story.shown(st.show) : st.show;   // (a stage of "how planets form" leaves some of them out)
     for (const k of SHOW_KEYS) {
       if (k === 'skin') continue;   // (with the gas, on its switch)
       if (k === 'marks' && st.look !== 'ion' && !(st.cut.kind && st.cut.q === 'ion')) continue;   // (the ionization's own)
       const both = k === 'gas', dis = both ? off.includes('gas') && off.includes('skin') : off.includes(k);
       const inp = h('input', { type: 'checkbox', disabled: dis, on: { change: (ev) => { const on = ev.target.checked; this.app.setShows(both ? { gas: on, skin: on } : { [k]: on }); } } });
-      inp.checked = both ? (!off.includes('gas') && st.show.gas) || (!off.includes('skin') && st.show.skin) : st.show[k];
+      inp.checked = both ? (!off.includes('gas') && shows.gas) || (!off.includes('skin') && shows.skin) : shows[k];
       const p = OP_KEYS.includes(k) || k === 'stars' ? k : null, cls = dis ? 'off' : '';
       if (p && has(p)) cells.push({ p, el: h('div', { class: 'tg' }, h('label', { class: cls }, inp, ws[k]), swatch(p)) });
       else cells.push({ el: h('label', { class: cls }, inp, ws[k], COL_OF[k] ? h('i', { class: 'sw', style: `background:${colValue(st.col, COL_OF[k][0])}` }) : null) });
@@ -611,8 +617,33 @@ export class UI {
   // the face. (The gas line's key holds a control: open.) Once the visitor has folded or opened it, as they left it.
   foldKey() {
     const { look, cut } = this.app.state;
-    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || ((cut.q === 'layers' || cut.q === 'ion' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
+    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || (this.tour?.story && matchMedia('(max-width:520px)').matches) || ((cut.q === 'layers' || cut.q === 'ion' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
     if (!this.keyHeld) $('#key').open = !short || look === 'co' || $('#app').hasAttribute('data-present');
+  }
+
+  // The key's place while "how planets form" is told: the stage's small graph (plot.js), drawn once for the stage, the language and the
+  // model's values, and the time it has come to (stageNow). (A cut that the visitor opens meanwhile goes without its key.)
+  storyKey(key, s) {
+    const w = this.w.story, words = w.plots[s.id], sig = [s.id, this.app.state.lang, this.e.model.M.parGen].join();
+    key.hidden = false;
+    if (this.plot?.sig === sig) return;
+    this.keySpec = null;
+    $('.t', key).textContent = words.title;
+    for (const el of ['.bar', '.ticks', '.sw']) $(el, key).hidden = true;
+    $('.lines', key).replaceChildren();
+    this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, title: words.title }) };
+    $('.graph', key).innerHTML = this.plot.svg;
+    this.stageNow(this.e.solids.t);
+  }
+  // (ten times a second: story.js tick)
+  stageNow(t) {
+    const s = this.app.story?.stage, w = this.w.story;
+    if (!s || !this.plot) return;
+    const pl = this.app.story.set, now = this.plot.now && $('#key .graph .now'), at = now ? this.plot.now(t, pl.length ? { m: pl[0][2] * 317.83 } : {}) : '';
+    if (now && this.plot.at !== at) now.innerHTML = this.plot.at = at;
+    const years = s.time ? yearsAt(s.id, t, pl) : null, line = $('#key .time'), text = years >= 1 ? w[s.time](w.yr(years)) : '\u00a0';
+    line.hidden = !s.time;
+    if (line.textContent !== text) line.textContent = text;
   }
 
   // the cut's key: the colour bar of the quantity shown, or the regions' colours (each at the face's own opacity over the key's
@@ -625,6 +656,10 @@ export class UI {
     key.classList.toggle('co', co);
     if (!co && this.coVel) { this.coVel.remove(); this.coVel = null; }
     this.coSig = co ? this.coSig : null;
+    const told = this.app.story?.stage;
+    $('.graph', key).hidden = $('.time', key).hidden = !told;
+    if (told) { this.storyKey(key, told); return; }
+    this.plot = null;
     if (co) { this.coKey(key); return; }
     $('.ticks', key).classList.remove('away');
     // (none without a cut, and none for the cut alone, whose face shows no quantity; but the look of the ionization's sources has their
@@ -742,7 +777,7 @@ export class UI {
   }
   // whether the point looked at is off the star, by the rule of the chip under the picture (not at a place that looks at something
   // else, the planet's); and the flight back to the star (no planet followed then)
-  aimOff() { return this.offStar() && !looksAside(placeById(this.app.state.place), this.e.aspect); }
+  aimOff() { return this.offStar() && !looksAside(this.app.story?.stage || placeById(this.app.state.place), this.e.aspect); }
   offStar() {
     const v = this.e.view, off = Math.hypot(v.tx, v.ty, v.tz);
     return off > 0.02 * Math.max(v.d, 0.05) && off > 1e-3;
@@ -844,7 +879,7 @@ export class UI {
     t.scenes.forEach((sc, i) => {
       const name = h('input', { type: 'text', value: sc.name, 'aria-label': w.nameOf(i + 1), maxlength: 80,
         on: { change: (ev) => t.rename(i, ev.target.value), keydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); } } });
-      list.append(h('div', { class: 'scene' + (t.presenting && t.at === i ? ' now' : '') },
+      list.append(h('div', { class: 'scene' + (t.presenting && !t.tells && t.at === i ? ' now' : '') },
         h('span', { class: 'i' }, String(i + 1)), name,
         h('button', { type: 'button', class: 'go', 'aria-label': w.goTo(i + 1), on: { click: () => t.go(i) } }, w.go),
         h('button', { type: 'button', 'aria-label': w.up(i + 1), disabled: i === 0, on: { click: () => t.shift(i, -1) } }, '\u2191'),
@@ -993,6 +1028,7 @@ export class UI {
     }
     if (made) {
       this.recaption();
+      if (this.app.story?.on) this.updateKey(this.app.faceMaps);   // (its graph, with the model's values)
       this.updateLabels(true);
       // (the names that quote the model's numbers, and the rail's mark of the disk, which goes with its radius)
       for (const row of document.querySelectorAll('#panel .param.phys')) {
@@ -1098,6 +1134,7 @@ export class UI {
     const cap = $('#caption'), said = this.captionWords(id);
     $('h2', cap).textContent = said.title;
     $('p', cap).textContent = said.text;
+    $('.ladder', cap).hidden = $('.again', cap).hidden = true;
     const nav = $('.tourNav', cap);
     nav.hidden = !this.tour;
     if (this.tour) {
@@ -1105,6 +1142,7 @@ export class UI {
       $('.prev', nav).disabled = this.tour.i === 0;
       const last = this.tour.i === PLACES.length - 1;
       $('.next', nav).textContent = last ? this.w.tour.end : this.w.tour.next;
+      $('.end', nav).textContent = this.w.tour.end;
       $('.end', nav).hidden = last;
     }
     this.placeActions();
@@ -1114,7 +1152,40 @@ export class UI {
   }
 
   // (made again as what they speak of changes: a model's numbers, the look, the gas line's map, the cut)
-  recaption() { if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false); }
+  recaption() {
+    if (this.tour?.story) { if (this.app.story.on) this.showStage(false); }
+    else if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
+  }
+
+  // The card of a stage of "how planets form" (story.js): its words with the model's numbers, how far up the ladder of sizes it has
+  // come, the papers its numbers rest on, and the steps on and back
+  showStage(enter = true) {
+    const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1;
+    this.dismissIntro();
+    this.captionFor = null;
+    $('h2', cap).textContent = said.title;
+    $('p', cap).replaceChildren(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text, h('small', { class: 'src' }, w.source + said.src));
+    const ladder = $('.ladder', cap);
+    ladder.setAttribute('aria-label', w.ladder);
+    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size))));
+    ladder.hidden = nav.hidden = false;
+    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length);
+    $('.prev', nav).disabled = story.i === 0;
+    $('.next', nav).textContent = last ? w.end : this.w.tour.next;
+    $('.again', nav).textContent = w.again;
+    $('.again', nav).hidden = !s.once;   // (a stage that runs once)
+    $('.end', nav).textContent = w.end;
+    $('.end', nav).hidden = last;
+    this.placeActions();
+    cap.hidden = false;
+    if (enter) { $('p', cap).scrollTop = 0; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; }
+  }
+  // (kept for the model's values: the words are made again with each planet's model too)
+  storyNumbers() {
+    const gen = this.e.model.M.parGen;
+    if (this.told?.gen !== gen) this.told = { gen, n: storyNumbers(this.app.numbers().snow) };
+    return this.told.n;
+  }
 
   // What the card says: the place's words, which speak of the picture in the place's own look and cut; while it is in another look, or
   // its cut is changed or closed, what is in the picture instead (other), in the words of the look's panel or of the cut's.
@@ -1179,6 +1250,7 @@ export class UI {
 
   tourStep(k) {
     if (!this.tour) return;
+    if (this.tour.story) { this.app.story.step(k); return; }
     const i = this.tour.i + k;
     if (i >= PLACES.length) { this.endTour(); return; }
     if (i < 0) return;
@@ -1188,6 +1260,7 @@ export class UI {
 
   endTour(hide = true) {
     if (!this.tour) return;
+    if (this.tour.story) { this.app.story.end({ restore: hide }); return; }
     this.tour = null;
     if (hide) this.hideCaption();
     else if (this.captionFor) this.showCaption(this.captionFor);
@@ -1196,7 +1269,7 @@ export class UI {
   // ---- intro, hint, toast ----
   // One line above the dock fades at the first touch. The tour is always available under Places.
   maybeIntro() {
-    if (this.captionFor || this.open) { this.dismissIntro(); return; }
+    if (this.captionFor || this.tour || this.open) { this.dismissIntro(); return; }
     const first = window.frameElement?.dataset.firstVisit === '1' || !storeGet('dl-dev-seen');
     $('#hint').classList.toggle('first', first);
     $('#hint').classList.remove('gone');
@@ -1504,6 +1577,9 @@ export class UI {
   // a name's fade for the view's distance: 0 at its range's ends and beyond, 1 from 0.4 in ln d within them (a planet's from `near`
   // while the view looks at it: the planet's place). The page's names and the saved picture's and the video's (lettering.js) alike.
   labelFade(L, v) {
+    // (a stage of "how planets form" names only what its words speak of)
+    const told = this.app?.story?.stage;
+    if (told && !told.names.includes(L.id)) return 0;
     if ((L.needs && this.partHidden(L.needs)) || (L.shown && !L.shown(v))) return 0;
     if (L.i != null) {
       const p = this.e.model.planets[L.i];

@@ -349,7 +349,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
   animation:fade .35s var(--ease)}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #caption h2{margin:0 26px 6px 0;font-size:15px;font-weight:600;letter-spacing:.01em}
-#caption p{margin:0;font-size:13px;line-height:1.7;color:var(--text-2);text-wrap:pretty}
+#caption p{margin:0 -10px 0 0;padding-right:10px;scrollbar-color:var(--line-2) transparent;font-size:13px;line-height:1.7;color:var(--text-2);text-wrap:pretty}   /* (its bar runs in the card's margin, not over the ends of the lines) */
 #caption .close{position:absolute;top:8px;right:10px;width:26px;height:26px;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
 #caption .close:hover{color:var(--text);background:var(--wash)}
 /* Scroll the explanation alone, leaving the tour controls within reach. */
@@ -388,6 +388,19 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .actions .chip.next{margin:0 -8px 0 auto}   /* the way on, in the card's same corner at every place */
 #caption .actions .next span{display:inline-flex}
 #caption .actions .next svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* "how planets form" (ui.js showStage): the ladder of sizes, the rung it has come to lit, and the papers its numbers rest on */
+#caption .ladder{--dot:4px;list-style:none;display:grid;grid-template-columns:repeat(5,1fr);margin:3px -6px 9px;padding:0;font-size:11px;line-height:1.35;text-align:center;color:var(--text-3);flex:none}
+#caption .ladder[hidden]{display:none}
+#caption .ladder li{position:relative;padding-top:17px;min-width:0}
+#caption .ladder li:nth-child(2){--dot:5.5px}#caption .ladder li:nth-child(3){--dot:7px}#caption .ladder li:nth-child(4){--dot:9px}#caption .ladder li:nth-child(5){--dot:12px}
+#caption .ladder li::before{content:'';position:absolute;top:7px;left:50%;width:var(--dot);height:var(--dot);border-radius:50%;background:currentColor;transform:translate(-50%,-50%)}
+#caption .ladder li+li::after{content:'';position:absolute;top:6.5px;left:calc(-50% + 11px);width:calc(100% - 22px);height:1px;background:currentColor;opacity:.45}
+#caption .ladder b{display:block;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
+#caption .ladder small{display:block;font-size:10px;white-space:nowrap}
+#caption .ladder .done{color:var(--text-2)}
+#caption .ladder [aria-current]{color:var(--text)}
+#caption .ladder [aria-current]::before{background:#f2b26b;box-shadow:0 0 0 3px rgba(242,178,107,.28)}
+#caption .src{display:block;margin-top:7px;font-size:10.5px;line-height:1.4;color:var(--text-3)}
 .tourNav{display:flex;align-items:center;gap:8px;margin-top:12px}
 .tourNav .count{font-size:12px;color:var(--text-3);min-width:44px;text-align:center}
 .tourNav .end{margin-left:auto}
@@ -448,6 +461,23 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .sw{display:flex;flex-wrap:wrap;gap:4px 12px;margin:1px 0 7px}
 #key .sw div{display:flex;align-items:center;gap:6px}
 #key .sw i{width:11px;height:11px;border-radius:2px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}   /* (the dead zone's navy is close to the glass) */
+#key .graph{margin:3px -4px 0 -3px}
+#key .graph svg{display:block;width:100%;height:auto;overflow:hidden}
+#key .graph text{font-size:9.5px;fill:var(--text-2);paint-order:stroke;stroke:rgba(20,25,37,.85);stroke-width:2.5px;stroke-linejoin:round;font-variant-numeric:tabular-nums}
+#key .graph .ref{fill:#98a2b3}
+#key .graph path{fill:none;stroke-linejoin:round}
+#key .graph .grid{stroke:rgba(255,255,255,.1)}
+#key .graph .axis{stroke:rgba(255,255,255,.35)}
+#key .graph .when{stroke:rgba(255,255,255,.5)}
+#key .graph .dot{stroke:#141925;stroke-width:1.5}
+#key .graph .cold{fill:rgba(140,190,255,.1)}
+#key .graph .late{fill:rgba(255,255,255,.08)}
+#key .time{margin-top:3px;color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums}
+#key :is(.graph,.time)[hidden]{display:none}
+/* (the graph over the card on a wide page: the card's words scroll before it reaches the graph) */
+@media (min-width:1000px) and (min-height:601px){
+  #app[data-state=ready]:has(#key[open] .graph:not([hidden])) #caption{max-height:calc(100% - var(--safe-t) - var(--safe-b) - 376px)}
+}
 #key .lines{display:grid;gap:3px;margin-top:4px}
 #key .lines div{display:flex;align-items:center;gap:8px}
 #key .lines i{width:22px;height:0;border-top:1.5px solid #fff3df;flex:none}
@@ -774,6 +804,9 @@ dialog#news p.old a{color:var(--accent)}
   #panel .routes .chip{font-size:12px;padding-inline:5px}
   #caption{bottom:calc(var(--safe-b) + 76px);left:var(--sheet-x);width:calc(100vw - 2 * var(--sheet-x));padding:12px 14px}
   #caption p{font-size:12.5px;max-height:28vh;overflow:auto}
+  #caption .ladder{font-size:10.5px;margin-bottom:6px}
+  #caption .ladder small{font-size:9.5px}
+  @media (max-height:745px){#caption .ladder{margin-bottom:4px}#caption .ladder small{display:none}}
   /* The widest readout (0.005 au) is about 64px across, centred on the track. */
   #rail{--rail-h:54%;width:44px;top:16%;bottom:30%;right:calc(16px + var(--safe-x))}
   #rail .track{right:20px}
