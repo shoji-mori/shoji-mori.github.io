@@ -3,6 +3,9 @@
 // kept (checked against the first ones; the Japanese with the page's half-width parentheses); a text may be a function of the
 // model's numbers (n: { snow, rTI, rOut }), and so may a physical value's name (physics.names).
 
+// a number stays on one line with its unit (1 万 au, 250 years)
+export const tied = (s) => s.replace(/([\d万億]) (?=[^\s\d(])/g, '$1\u00a0');
+
 export const WORDS = {
   ja: {
     title: 'Disk Lab',
@@ -26,7 +29,7 @@ export const WORDS = {
       contents: '目次', chapters: ['円盤ができる', '塵から微惑星へ', '惑星が育つ', '惑星系ができあがる'],
       marks: { line: 'スノーライン', peak: '圧力の山', belt: '小惑星帯' },
       lens: { title: '拡大鏡', larger: '拡大鏡を大きくする', smaller: '拡大鏡を小さくする',
-        birth: '差し渡し約 1 万 au の雲の芯が、つぶれて平たくなる', matter: '円盤の重さを 100 粒で: 青 水素、金 ヘリウム、塵は 1 粒', life: '同じ年ごろの星たち。円盤がひとつずつ消えていく',
+        birth: '差し渡し約 1 万 au の雲の芯が、つぶれて平たくなる', matter: '円盤の重さを 100 粒で: 青 水素、金 ヘリウム、塵は 1 粒', life: '同じ年ごろの星たち。円盤がひとつずつ消えていく',
         settle: '1 µm ほどの粒が、触れた所でくっつく', snow: '氷の小石(mm〜cm)が線を越えると、氷は蒸気になり岩の粒が残る', drift: '1 m ほどの岩と、ガスの向かい風', trap: '電波望遠鏡で見たようす(模式図)。左下の白は見分けられる細かさ',
         clump: '小石の群れがつぶれて微惑星に(二つがくっついた形の例)', oligarch: '重力が、小さな天体の道を曲げて引き寄せる', pebble: 'ガスで勢いを失った小石が落ちてくる(計算した道筋、橙はつかまるもの)', gas: '芯とガスの衣。やがてガスの惑星へ',
         unstable: '腕の一部が縮んで、一気にガスの惑星へ', migrate: '星のすぐそばを数日で回る「ホット・ジュピター」', impact: '原始惑星どうしがぶつかり、とけ合う', moon: '火星ほどの天体がぶつかり、飛び散ったものが月になる', scatter: '氷の巨大惑星が、小さな氷の天体を投げ飛ばす', ages: '隕石を切った面。白い粒が CAI、丸い粒がコンドルール', worlds: '同じ縮尺で: 木星型、海王星より小さい惑星、大きな岩の惑星、地球' },
@@ -454,7 +457,7 @@ export const WORDS = {
         trap: { title: 'Pressure of the gas', orbit: 'Orbit (au)', press: 'Pressure (1 at 5 au)', planet: 'planet', peak: 'pebbles gather' },
         clump: { title: 'Leaping over the metre barrier', size: 'Size', fall: 'Fall time from 5 au (years)', life: 'Life of the gas', pebble: 'Pebbles', planetesimal: 'Planetesimals' },
         oligarch: { title: 'Mass of the protoplanets', orbit: 'Orbit (au)', mass: 'Mass (Earth = 1)', core: 'Can gather gas' },
-        pebble: { title: 'Growth of a core at 5.2 au', year: 'Time (years)', mass: 'Mass (Earth = 1)', pebbles: 'on pebbles', planetesimals: 'on planetesimals', hold: 'pebbles stop', life: 'gas goes' },
+        pebble: { title: 'Growth of a core at 5.2 au', year: 'Time (years)', mass: 'Mass (Earth = 1)', pebbles: 'pebbles', planetesimals: 'planetesimals', hold: 'pebbles stop', life: 'gas goes' },
         gas: { title: 'How fast gas is gathered', myr: 'Time since the core formed (Myr)', mass: 'Mass (Earth = 1)', late: 'Gas is going', jupiter: 'Jupiter', cores: ['Core 20', 'Core 10', 'Core 5'] },
         unstable: { title: 'Does the disk break up?', orbit: 'Orbit (au)', q: 'Q', model: 'this model', heavy: (k) => `${k} times as heavy`, breaks: 'breaks up' },
         migrate: { title: 'Time to reach the star', mass: 'Planet’s mass (Earth = 1)', move: 'Migration time from 5.2 au (years)', life: 'Life of the gas', coreAt: 'Jupiter’s core', jupiter: 'Jupiter', nogap: 'Without a gap' },

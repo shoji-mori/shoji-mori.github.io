@@ -12,6 +12,8 @@ import { clockOf, clumpsAt, hitsSeen, MOON, TIMES } from './solids.js';
 
 const { ss } = M, TAU = 2 * Math.PI, mix = (a, b, f) => a + (b - a) * f, clamp = (x) => Math.min(1, Math.max(0, x));
 const ROCK = [0.4, 0.27, 0.18], DARK = [0.26, 0.2, 0.16], ICE = [0.42, 0.62, 0.8], DUST = [0.66, 0.4, 0.21], GAS = [0.32, 0.55, 0.95], WARM = [1, 0.56, 0.24], PALE = [0.85, 0.7, 0.52];
+// (away from the disk nothing lights a night side but the stars)
+const NIGHT = [0.06, 0.065, 0.085];
 const SPACE = { a: [0.012, 0.016, 0.03], b: [0.03, 0.028, 0.03], haze: 0.15, stars: 1, glow: 0.3, flow: [0, 0] };
 // a direction from two chances
 const dir = (u, v) => { const z = 2 * u - 1, s = Math.sqrt(1 - z * z), a = TAU * v; return [s * Math.cos(a), s * Math.sin(a), z]; };
@@ -90,13 +92,14 @@ function debris(s, i, seed, R0, far) {
   return { R: mix(0.95 * R0, R, out), a, z: 0.22 * (rnd(i, 3, seed) - 0.5) * Math.exp(-s / 2.4) * out + 0.02 * (rnd(i, 4, seed) - 0.5) };
 }
 
-const JUPITER = { c: [0.86, 0.66, 0.44], lump: 0.9, hue: 0 }, NEPTUNE = { c: [0.2, 0.42, 0.85], lump: 0.45, hue: 1 };
+const JUPITER = { c: [0.86, 0.66, 0.44], lump: 0.9, hue: 0 }, NEPTUNE = { c: [0.33, 0.6, 0.8], lump: 0.16, hue: 1 };
+// (Neptune is only a little bluer than Uranus, both a pale greenish blue: the deep blue of well-known pictures was stretched, Irwin et al. 2024)
 
 export const CLOSEUPS = {
   // a cloud's core that falls together: flatter and quicker as it shrinks, a star in its middle
   birth(b, t) {
     const T = 13, s = t % (T + 3), u = clamp(s / T), fade = ss(0, 0.8, s) * (1 - ss(T + 2.2, T + 3, s)), k = ss(0.05, 0.82, u), flat = ss(0.15, 0.9, u), put = lay(0.42, -0.18);
-    b.back = { a: [0.016, 0.02, 0.04], b: [0.03, 0.032, 0.055], haze: 0.7, stars: 1, glow: 0, flow: [0.006, 0.006] };
+    b.back = { a: [0.022, 0.02, 0.028], b: [0.05, 0.043, 0.046], haze: 0.6, stars: 3.2, glow: 0, flow: [0.004, 0.004] };
     const at = (i, seed, R1, s) => {
       const u = clamp(s / T), k = ss(0.05, 0.82, u), d = dir(rnd(i, 1, seed), rnd(i, 2, seed)), r0 = 0.9 * Math.cbrt(rnd(i, 3, seed) * 0.94 + 0.06), c0 = r0 * Math.hypot(d[0], d[1]), c1 = 0.06 + R1 * c0;
       const c = mix(c0, c1, k);
@@ -104,9 +107,11 @@ export const CLOSEUPS = {
       let a = Math.atan2(d[1], d[0]); const n = 12; for (let j = 0; j < n; j++) { const v = ss(0.05, 0.82, u * (j + 0.5) / n), e = mix(c0, c1, v); a += 0.42 * Math.min(12, c0 * c0 / (e * e) * 0.3 + 0.12) * s / n; }
       return put([c * Math.cos(a), c * Math.sin(a), r0 * d[2] * (1 - 0.94 * ss(0.15, 0.9, u))]);
     };
-    // (the core itself: denser to its middle, ever more so, and pressed flat across the axis it turns about)
-    b.add('core', 0, 0, -0.5, 1.02, { c: [0.3, 0.32, 0.4], a: fade, seed: 3.4, tilt: -0.18, spin: mix(0.95, 0.58, flat), lump: k });
-    for (let i = 0; i < 420; i++) { const p = at(i, 22, 0.6, s), q = at(i, 22, 0.6, s - 0.16); b.streak(p, q, 0.0035 + 0.0035 * rnd(i, 4, 22), mixC([0.5, 0.56, 0.7], WARM, k * (1.15 - Math.hypot(p[0], p[1]))), 0.6 * fade, { thin: 0.5 }); }
+    // (the core itself: denser to its middle, ever more so, and pressed flat across the axis it turns about; dark before the stars behind it,
+    // as such cores are seen)
+    b.add('core', 0, 0, -0.5, 1.02, { c: [0.2, 0.165, 0.15], a: fade, seed: 3.4, tilt: -0.18, spin: mix(0.95, 0.58, flat), lump: k });
+    // (some of the gas on its way in, with the way it came in the last second)
+    for (let i = 0; i < 150; i++) { const p = at(i, 22, 0.6, s), q = [0.3, 0.6, 0.95, 1.35].map((d) => at(i, 22, 0.6, Math.max(0, s - d))); b.trail([p, ...q], 0.0028, mixC([0.5, 0.48, 0.5], WARM, k * (1.15 - Math.hypot(p[0], p[1]))), 0.3 * fade * ss(0, 1.5, s)); }
     const on = ss(0.5, 0.95, u) * fade;
     b.add('disk', 0, 0, -0.02, 0.26, { c: [1, 0.55, 0.26], a: 0.9 * ss(0.6, 1, u) * fade, tilt: -0.18, spin: 0.4, seed: 1.3, lump: 0.02 });
     b.add('glow', 0, 0, 0.05, 0.3 * on, { c: [1, 0.56, 0.26], a: 0.5 * on, heat: 0 }); b.add('glow', 0, 0, 0.06, 0.075 * on, { c: [1, 0.96, 0.88], a: on });
@@ -129,7 +134,7 @@ export const CLOSEUPS = {
       const r = 0.175 * Math.sqrt(i + 0.6), a = 2.39996 * i + 0.4, x = r * Math.cos(a), y = r * Math.sin(a), left = -tau * Math.log(((i * 11) % N + 0.5) / N), on = (1 - ss(0.8, 1.05, age / left)) * fade + 0;
       const size = 0.105 + 0.05 * rnd(i, 1, 41);
       b.add('disk', x, y, 0, size, { c: [0.95, 0.52, 0.25], a: on, seed: 9 * rnd(i, 4, 41), tilt: TAU * rnd(i, 2, 41), spin: 0.25 + 0.7 * rnd(i, 3, 41), lump: 0.03 + 0.5 * ss(0.55, 1, age / left) });
-      b.add('glow', x, y, 0.01, 0.055, { c: [1, 0.86, 0.66], a: 1 }); b.add('grain', x, y, 0.02, 0.011, { c: [3, 2.8, 2.4] });
+      b.add('glow', x, y, 0.01, 0.06, { c: [1, 0.8, 0.56], a: 0.75 }); b.add('glow', x, y, 0.02, 0.03, { c: [2.6, 2.3, 1.9] });
     }
   },
   // grains that stick, one after another
@@ -153,9 +158,11 @@ export const CLOSEUPS = {
       b.add('puff', drift[0] + x * r * (0.75 + 0.7 * q) + 0.5 * q * q, drift[1] + y * r * (0.75 + 0.7 * q) - 0.3 * q * q, 0.1 + 0.3 * (rnd(i, 3, 61) - 0.5), 0.13 + 0.3 * q, { c: [0.6, 0.78, 0.95], a: 0.42 * on * Math.sin(Math.PI * q) * fade, seed: i, heat: 0.35 });
     }
     b.add('ice', ...drift, 0, r, { c: mixC(ICE, [0.55, 0.42, 0.32], 0.75 * warm), rough: 0.55 + 0.35 * warm, lump: 0.32, seed: 2, tilt: 0.4, spin: 0.35 * t, a: fade * (1 - ss(6.4, 7.8, s)) });
-    for (let i = 0; i < 90; i++) {   // (what is left)
-      const d = dir(rnd(i, 1, 62), rnd(i, 2, 62)), q = ss(4.4 + 1.6 * rnd(i, 3, 62), 9.6, s), R = r * 0.86 + 0.62 * q * (0.3 + rnd(i, 4, 62)), on = ss(4.2, 6.4, s) * fade;
-      b.add('grain', drift[0] + d[0] * R, drift[1] + d[1] * R - 0.1 * q, d[2] * R * 0.7, 0.013 + 0.017 * rnd(i, 5, 62), { c: mixC(ROCK, WARM, 0.25).map((v) => v * 1.5), a: on });
+    // (the grains of rock are in the ice from the start, turning with it as lens.js turn has it; each is let go as the ice about it goes)
+    const face = (d, at) => { const w = 0.35 * at, c = Math.cos(w), e = Math.sin(w), x = c * d[0] + e * d[2], z = -e * d[0] + c * d[2], k = Math.cos(0.4), l = Math.sin(0.4); return [k * x - l * d[1], l * x + k * d[1], z]; };
+    for (let i = 0; i < 340; i++) {
+      const d = dir(rnd(i, 1, 62), rnd(i, 2, 62)), go = 3.4 + 4 * rnd(i, 3, 62), e = s - go, was = Math.min(s, go), n = face(d, t - s + was), R = 0.97 * 0.44 * (1 - 0.5 * ss(3, 7.6, was)), out = e > 0 ? (0.05 + 0.13 * rnd(i, 4, 62)) * e : 0, free = ss(0, 0.8, e);
+      b.add('grain', drift[0] + n[0] * (R + out) + 0.03 * out * e, drift[1] + n[1] * (R + out) - 0.25 * out * e * 0.3, n[2] * (R + out), 0.006 + 0.009 * Math.pow(rnd(i, 5, 62), 2), { c: mixC(ROCK, WARM, 0.25 * free).map((v) => v * mix(0.8, 1.6, free)), a: fade * (e > 0 ? 1 : 0.85) });
     }
   },
   // a boulder in the headwind
@@ -198,12 +205,12 @@ export const CLOSEUPS = {
     b.add('rock', 0, 0, 0, R, { c: [0.5, 0.38, 0.3], rough: 0.9, lump: 0.05, seed: 3, tilt: 0.3, spin: 0.12 * t });
     // (whole ways past it, evenly spaced: those that meet it, those that go by)
     const lines = b.memo('lines', () => Array.from({ length: 15 }, (_, i) => { const w = way(0.13 * (i - 7) + 0.03, 0), n = 34; return { hit: w.hit, pts: Array.from({ length: n + 1 }, (_, j) => along(w.at, j / n)) }; }));
-    for (const { pts, hit } of lines) for (let j = 1; j < pts.length; j++) b.streak(pts[j], pts[j - 1], 0.004, hit ? WARM : [0.5, 0.62, 0.85], hit ? 0.45 : 0.26, { fade: 0, thin: 1 });
+    for (const { pts, hit } of lines) b.way(pts, 0.004, hit ? WARM : [0.5, 0.62, 0.85], hit ? 0.45 : 0.26);
     ways.forEach(({ at, hit }, i) => {
       const T = at.length * 0.012, wait = hit ? 0.8 : 0.4, s = (t * 0.9 + rnd(i, 4, 91) * 9) % (T + wait);
       if (s < T) {
         const j = s / T, p = along(at, j), on = ss(0, 0.06, j) * (hit ? 1 : 1 - ss(0.94, 1, j)), c = hit ? WARM : [0.6, 0.72, 0.95];
-        for (let n = 0; n < 4; n++) b.streak(along(at, j - 0.014 * n), along(at, j - 0.014 * (n + 1)), 0.0062 * (1 - 0.15 * n), c, 0.6 * on * (1 - n / 4), { fade: 0, thin: 0.85 });
+        b.trail([0, 1, 2, 3, 4].map((n) => along(at, j - 0.014 * n)), 0.0062, c, 0.7 * on);
         b.add('rock', ...p, 0.016 + 0.014 * rnd(i, 5, 91), { c: DARK.map((v) => v * 1.7), rough: 0.7, lump: 0.45, seed: i, spin: t, a: on });
       } else if (hit) { const e = (s - T) / 0.5, p = at.at(-1).map((v) => v * 1.0); b.add('glow', p[0], p[1], p[2] + 0.12, 0.045 + 0.05 * e, { c: [1, 0.72, 0.42], a: 0.8 * (1 - ss(0, 1, e)) }); }
     });
@@ -219,14 +226,14 @@ export const CLOSEUPS = {
       const n = 36, pts = []; for (let j = 0, i = 0; j <= n; j++) { const q = d[d.length - 1] * j / n; while (i < d.length - 2 && d[i + 1] < q) i++; const f = (q - d[i]) / Math.max(d[i + 1] - d[i], 1e-9); pts.push([-k * mix(at[i][0], at[i + 1][0], f), k * mix(at[i][1], at[i + 1][1], f), -0.02]); }
       return { pts, hit };
     }));
-    for (const { pts, hit } of lines) for (let j = 1; j < pts.length; j++) b.streak(pts[j], pts[j - 1], 0.0042, hit ? WARM : [0.5, 0.68, 0.95], hit ? 0.5 : 0.3, { fade: 0, thin: 1 });
+    for (const { pts, hit } of lines) b.way(pts, 0.0042, hit ? WARM : [0.5, 0.68, 0.95], hit ? 0.5 : 0.3);
     b.add('glow', 0, 0, 0, 0.42, { c: [0.9, 0.5, 0.25], a: 0.3 });
     b.add('molten', 0, 0, 0, 0.105, { c: [0.42, 0.33, 0.27], heat: 0.4, rough: 0.7, seed: 8, tilt: 0.3, spin: 0.3 * t });
     ways.forEach(({ at, hit }, i) => {
       for (let n = 0; n < 2; n++) {
         const T = 1.6 + at.length / 170, j = (t / T + rnd(i, 2, 101) + n / 2) % 1, z = 0.12 * (rnd(i, 3, 101) - 0.5) * (1 - j), on = ss(0, 0.08, j) * (hit ? 1 - ss(0.985, 1, j) : 1 - ss(0.9, 1, j)), at3 = (u) => { const p = along(at, u); return [-p[0] * k, p[1] * k, z]; };
         const p = at3(j), c = hit ? WARM : [0.62, 0.8, 1], d = 0.014;
-        for (let q = 0; q < 4; q++) b.streak(at3(j - q * d), at3(j - (q + 1) * d), 0.0065 * (1 - 0.18 * q), c, (hit ? 0.75 : 0.4) * on * (1 - q / 4), { fade: 0, thin: 0.85 });
+        b.trail([0, 1, 2, 3, 4].map((q) => at3(j - q * d)), 0.0065, c, (hit ? 0.85 : 0.5) * on);
         b.add('grain', ...p, 0.015, { c: hit ? [1.4, 0.95, 0.6] : [0.9, 1.1, 1.3], a: on });
       }
     });
@@ -235,7 +242,7 @@ export const CLOSEUPS = {
   gas(b, t, o) {
     const m = o.m || 10, big = ss(25, 110, m), r = mix(0.1, 0.4, ss(30, 318, m)), put = lay(0.4, -0.2);
     b.back = { a: [0.05, 0.06, 0.1], b: [0.22, 0.16, 0.14], haze: 0.8, stars: 0, glow: 0.45, flow: [0.03, 0.02] };
-    b.add('disk', 0, 0, -0.02, 0.92, { c: [0.85, 0.5, 0.28], a: 0.75 * big, tilt: -0.2, spin: 0.39, lump: 0.36 });
+    for (const half of [1, 2]) b.add('disk', 0, 0, half === 1 ? 0.03 : -0.03, 0.92, { c: [0.85, 0.5, 0.28], a: 0.75 * big, tilt: -0.2, spin: 0.39, lump: 1.14 * r / 0.92, hue: half });
     for (let i = 0; i < 24; i++) { const d = dir(rnd(i, 1, 111), rnd(i, 2, 111)), R = 0.3 * (1 - 0.35 * big) * (0.4 + rnd(i, 3, 111)), a = 0.2 * t; b.add('puff', (d[0] * Math.cos(a) - d[2] * Math.sin(a)) * R, d[1] * R, (d[0] * Math.sin(a) + d[2] * Math.cos(a)) * R, 0.34, { c: [0.45, 0.6, 0.95], a: 0.5 * (1 - big), seed: i }); }
     b.add('glow', 0, 0, 0.3, 0.34, { c: [1, 0.55, 0.22], a: 0.75 * (1 - big) });
     b.add('molten', 0, 0, 0.32, 0.1, { c: [0.4, 0.3, 0.25], heat: 0.55, rough: 0.6, seed: 5, spin: 0.2 * t, a: 1 - ss(30, 90, m) });
@@ -255,46 +262,59 @@ export const CLOSEUPS = {
     for (let i = 0; i < 120; i++) {
       const q = rnd(i, 1, 121), R0 = 0.12 + 0.95 * Math.sqrt(q), R = mix(R0, 0.1 + 0.5 * R0 * (1 - 0.35 * ball), k), a = TAU * rnd(i, 2, 121) + (0.5 * s + 2.2 * k) * Math.pow(0.3 / Math.max(R, 0.16), 0.75), arm = 1 + 0.22 * Math.sin(2 * a - 5 * R + 1.2 * s) * (1 - k);
       const p = put([R * arm * 1.15 * Math.cos(a), R * arm * Math.sin(a), 0.3 * (rnd(i, 3, 121) - 0.5) * R]);
-      b.add('puff', p[0], p[1], p[2], mix(0.34, 0.24, k), { c: mixC([0.4, 0.52, 0.85], [1, 0.62, 0.36], k * (1 - R)), a: 0.4 * fade * (1 - 0.45 * ball), seed: i });
+      b.add('puff', p[0], p[1], p[2], mix(0.34, 0.24, k), { c: mixC([0.4, 0.52, 0.85], [1, 0.62, 0.36], k * (1 - R)), a: 0.4 * fade * (1 - 0.45 * ball) * (1 - 0.75 * ball * ss(0, 0.1, p[2]) * ss(0.62, 0.36, Math.hypot(p[0], p[1]))), seed: i });
     }
-    for (let i = 0; i < 260; i++) { const R0 = 0.1 + Math.sqrt(rnd(i, 1, 122)), R = mix(R0, 0.24 + 0.45 * R0, k), a = TAU * rnd(i, 2, 122) + (0.5 * s + 2.2 * k) * Math.pow(0.3 / R, 0.75), p = put([R * Math.cos(a), R * Math.sin(a), 0.1 * (rnd(i, 3, 122) - 0.5)]); b.add('grain', ...p, 0.006 + 0.005 * rnd(i, 4, 122), { c: [0.8, 0.85, 1], a: 0.7 * fade }); }
+    // (some of the gas on its way, with the way it came: as the puffs go)
+    for (let i = 0; i < 130; i++) {
+      const R0 = 0.14 + 0.95 * Math.sqrt(rnd(i, 1, 122)), z = 0.12 * (rnd(i, 3, 122) - 0.5), way = (x) => { const y = Math.max(0, x), k = ss(born - 2.6, born + 3, y), R = mix(R0, 0.24 + 0.45 * R0, k), a = TAU * rnd(i, 2, 122) + (0.5 * y + 2.2 * k) * Math.pow(0.3 / R, 0.75); return put([R * Math.cos(a), R * Math.sin(a), z]); };
+      b.trail([0, 0.2, 0.42, 0.68].map((d) => way(s - d)), 0.0042, mixC([0.62, 0.72, 1], WARM, 0.8 * k * (1 - R0)), 0.5 * fade);
+    }
     b.add('glow', 0, 0, 0.02, 0.62, { c: [1, 0.5, 0.2], a: 0.85 * ss(born - 0.5, born + 3, s) * fade });
     b.add('giant', 0, 0, 0.05, 0.3 * mix(0.6, 1, ball), { c: [0.95, 0.66, 0.46], lump: 0.5, heat: 0.5, seed: 6, tilt: 0.3, spin: 0.8 * t, a: ball * fade });
   },
   // a hot Jupiter close to its star
   migrate(b, t) {
-    b.back = { ...SPACE, glow: 0, haze: 0.3 };
-    const a = -0.9 + 0.32 * t, R = 0.86, x = -0.62 + R * Math.cos(a) * 1.25, y = 0.12 + 0.2 * Math.sin(a) * -1, z = -R * Math.sin(a) * -1;
-    b.light = [-0.62 - x, 0.12 - y, -z * 0.9 + 0.12];
-    b.add('glow', -0.62, 0.12, -0.02, 1.5, { c: [1, 0.55, 0.22], a: 0.5 }); b.add('sun', -0.62, 0.12, 0, 0.5, { c: [1, 0.66, 0.34], seed: 2 });
-    const far = [x + 0.62, y - 0.12, z], l = Math.hypot(...far), w = far.map((v) => v / l);
-    for (let i = 0; i < 46; i++) { const q = (rnd(i, 1, 131) + 0.3 * t) % 1, s = 0.12 * (rnd(i, 2, 131) - 0.5), p = [x + w[0] * 0.55 * q + s * w[1], y + w[1] * 0.55 * q + s - 0.05 * q, z + w[2] * 0.55 * q - 0.02]; b.add('puff', ...p, 0.08 + 0.13 * q, { c: [0.7, 0.62, 0.9], a: 0.34 * Math.sin(Math.PI * q), seed: i, heat: 0.4 }); }
-    b.add('giant', x, y, z, 0.17, { c: [0.72, 0.5, 0.42], lump: 0.6, hue: 0.25, heat: 0.24, seed: 3, spin: 0.3 * t, tilt: 0.2 });
+    b.back = { ...SPACE, glow: 0, haze: 0.3 }; b.tint = [0.05, 0.05, 0.065];
+    // (the planet's radius over the star's, 0.155, as large ones have it; its way round is drawn nearer than any of theirs. The gas that the
+    // starlight drives off goes out to a wider orbit, so slower round: it trails behind)
+    const RS = 0.37, R = 0.74, X = -0.12, Y = 0.09, at = (a, r = R, z = 0) => [X + r * Math.cos(a), Y - 0.2 * Math.sin(a) + z, r * Math.sin(a)], w = 0.32, a = -0.9 + w * t, [x, y, z] = at(a);
+    b.light = [X - x, Y - y, -0.9 * z + 0.05];
+    b.add('glow', X, Y, -0.02, 1.25, { c: [1, 0.55, 0.22], a: 0.45 }); b.add('sun', X, Y, 0, RS, { c: [1, 0.7, 0.4], seed: 2 });
+    for (let i = 0; i < 90; i++) {
+      const q = (rnd(i, 1, 131) + 0.16 * t) % 1, s = rnd(i, 2, 131) - 0.5, p = at(a - 1.15 * Math.pow(q, 1.25), R * (1 + 0.2 * q + 0.1 * q * s), (0.045 + 0.13 * q) * (rnd(i, 3, 131) - 0.5));
+      // (before the star it only takes some of its light away)
+      const over = p[2] > 0 ? 1 - ss(RS - 0.05, RS + 0.05, Math.hypot(p[0] * 5 / (5 - p[2]) - X, p[1] * 5 / (5 - p[2]) - Y)) : 0;
+      b.add('puff', ...p, 0.03 + 0.085 * q, { c: mixC([0.52, 0.6, 0.86], [0.66, 0.4, 0.2], over), a: mix(0.36, 0.3, over) * ss(0, 0.06, q) * Math.pow(1 - q, 1.3), seed: i, heat: 0.5 * (1 - over) });
+    }
+    b.add('giant', x, y, z, 0.155 * RS, { c: [0.62, 0.46, 0.4], lump: 0.35, hue: 0.25, heat: 0.05, seed: 3, spin: a, tilt: 0.1 });
   },
   // two protoplanets that meet
   impact(b, t) {
     // (in step with the impacts on the largest planet's way, which it follows in the disk, solids.js hitsSeen; between two of them the one
     // that has merged gives way to the next two)
     const { s, fade: all } = clockOf('impact', t), hits = hitsSeen(), LEAD = 2.6, n = hits.findLastIndex((h) => s >= h - (h === hits[0] ? 1e9 : LEAD)), e = s - hits[n], next = hits[n + 1] - LEAD;
-    const fade = all * (n ? ss(-LEAD, 0.5 - LEAD, e) : 1) * (next ? 1 - ss(next - 0.6, next, s) : 1), hot = e < 0 ? 0 : 0.12 * ss(0, 0.35, e) + 0.5 * ss(0, 0.35, e) * Math.exp(-Math.max(0, e - 0.8) / 3.5);
-    b.back = { ...SPACE, glow: 0.5 };
+    const fade = all * (n ? ss(-LEAD, 0.5 - LEAD, e) : 1) * (next ? 1 - ss(next - 0.6, next, s) : 1), hot = e < 0 ? 0 : (0.1 * ss(0, 0.5, e) + 0.42 * ss(0.1, 1.9, e)) * Math.exp(-Math.max(0, e - 1.9) / 4);
+    b.back = { ...SPACE, glow: 0.5 }; b.tint = NIGHT;
     const d = 2.4 * (1 - Math.exp(Math.min(0, e) / 2.4)), A = [-0.16 - 0.17 * d, 0.03 + 0.025 * d, 0], B = [0.3 + 0.36 * d, -0.06 - 0.15 * d, 0.05], sink = ss(0, 1.1, e), one = [0, 0, 0];
-    const p = A.map((v, i) => mix(v, one[i], sink)), q = B.map((v, i) => mix(v, one[i], sink));
+    const p = A.map((v, i) => mix(v, one[i], sink)), q = B.map((v, i) => mix(v, one[i], sink)); b.into = [...p, mix(0.3, 0.345, sink)];
     b.add('molten', ...p, mix(0.3, 0.345, sink), { c: [0.4, 0.3, 0.25], heat: hot, rough: 0.8, seed: 2, tilt: 0.3, spin: 0.2 * t, a: fade });
     b.add('molten', ...q, 0.21, { c: [0.45, 0.33, 0.27], heat: hot, rough: 0.8, seed: 9, tilt: -0.2, spin: -0.3 * t, a: fade * (1 - ss(0.8, 1.25, e)) });
     if (e > 0) {
-      const at = [0.13, -0.02, 0.2];
-      b.add('glow', ...at, 0.35 + 0.9 * ss(0, 0.8, e), { c: [1, 0.72, 0.4], a: 1.0 * Math.exp(-e / 0.55) }); b.add('glow', ...at, 0.24, { c: [1, 0.95, 0.85], a: Math.exp(-e / 0.25) });
+      // (N: the line between the two where they meet, at C; U, V: across it. What is thrown out leaves the edge of where they touch, which
+      // widens, as a curtain that leans to the smaller one's side; it slows, and most of it falls back)
+      const N = [0.976, -0.191, 0.106], U = [0.191, 0.982, 0], V = [-0.104, 0.02, 0.995], C = [0.133, -0.027, 0.032], out = (w, u, n) => C.map((c, j) => c + u * (Math.cos(w) * U[j] + Math.sin(w) * V[j]) + n * N[j]);
+      b.add('glow', ...C, 0.35 + 0.9 * ss(0, 0.8, e), { c: [1, 0.72, 0.4], a: 0.8 * Math.exp(-e / 0.55) }); b.add('glow', C[0], C[1], 0.1, 0.2, { c: [1, 0.95, 0.85], a: 0.9 * Math.exp(-e / 0.22) });
       b.add('glow', 0, 0, -0.1, 0.75, { c: [1, 0.35, 0.1], a: 0.6 * hot * fade });
-      for (let i = 0; i < 230; i++) {   // (what flies off: out, slower, some of it back)
-        const w = TAU * rnd(i, 1, 141), v = 0.25 + 0.95 * Math.pow(rnd(i, 2, 141), 2), g = 0.13, f = [Math.cos(w) * 0.75 + 0.35, Math.sin(w) * 0.9 - 0.1, 0.8 * (rnd(i, 3, 141) - 0.4)], go = (x) => at.map((c, j) => c * (1 - ss(0, 2, x)) + f[j] * (v * x - g * x * x) * (v * x - g * x * x > 0 ? 1 : 0));
-        const life = v / g, on = (1 - ss(0.5, 1, e / Math.min(5.5, life))) * fade;
+      for (let i = 0; i < 260; i++) {
+        const w = TAU * rnd(i, 1, 141), e0 = 0.5 * Math.pow(rnd(i, 7, 141), 1.5), x = e - e0, r0 = 0.19 * Math.sqrt(e0 / 0.5), lean = 0.12 + 0.75 * rnd(i, 3, 141), v = (0.2 + 0.95 * Math.pow(rnd(i, 2, 141), 2.2)) * (1 - 0.5 * e0), g = 0.13;
+        const on = (1 - ss(0.5, 1, x / Math.min(5.5, v / g))) * ss(0, 0.05, x) * fade;
         if (!(on > 0.01)) continue;
-        const h = Math.exp(-e / (1.1 + 1.4 * rnd(i, 4, 141))), c = [0.35 + 1.3 * h, 0.2 + 0.7 * h * h, 0.14 + 0.3 * h * h * h], P = go(e);
-        b.streak(P, go(Math.max(0, e - 0.09)), 0.0035 + 0.006 * rnd(i, 5, 141), c, 0.95 * on);
-        if (i % 6 === 0) b.add('rock', ...P, 0.012 + 0.014 * rnd(i, 6, 141), { c: DARK, heat: h, rough: 0.6, lump: 0.5, seed: i, spin: 3 * t, a: on });
+        const go = (y) => { const d = Math.max(0, v * y - g * y * y); return out(w, r0 + d * Math.cos(lean), d * Math.sin(lean)); };
+        const h = Math.exp(-x / (0.9 + 1.4 * rnd(i, 4, 141))), c = [0.3 + 1.2 * h, 0.16 + 0.5 * h * h, 0.11 + 0.16 * h * h * h], P = go(x);
+        b.trail([0, 0.05, 0.11, 0.18].map((d) => go(Math.max(0, x - d))), 0.0022 + 0.0032 * Math.pow(rnd(i, 5, 141), 2), c, 0.9 * on);
+        if (i % 6 === 0) b.add('rock', ...P, 0.007 + 0.012 * Math.pow(rnd(i, 6, 141), 2), { c: DARK, heat: 0.5 * h, rough: 0.6, lump: 0.5, seed: i, spin: 3 * t, a: on });
       }
-      for (let i = 0; i < 26; i++) { const w = TAU * rnd(i, 1, 142), x = 0.2 + 0.42 * rnd(i, 2, 142) * ss(0, 1.6, e); b.add('puff', Math.cos(w) * x, Math.sin(w) * x * 0.8, 0.15, 0.3, { c: [1, 0.5, 0.25], a: 0.4 * ss(0, 0.3, e) * Math.exp(-e / 1.7), seed: i, heat: 0.6 }); }
+      for (let i = 0; i < 26; i++) { const w = TAU * rnd(i, 1, 142), x = 0.12 + 0.45 * rnd(i, 2, 142) * ss(0, 1.6, e); b.add('puff', ...out(w, x, 0.4 * x), 0.27, { c: [1, 0.5, 0.25], a: 0.4 * ss(0, 0.3, e) * Math.exp(-e / 1.7), seed: i, heat: 0.6 }); }
     }
   },
   // the Moon out of the debris of the last great impact
@@ -302,44 +322,44 @@ export const CLOSEUPS = {
     const T = TIMES.moon.run + TIMES.moon.hold, s = t % T, e = s - MOON.hit, fade = ss(0, 0.5, s) * (1 - ss(T - 0.8, T, s)), hot = e < 0 ? 0 : 0.62 * ss(0, 0.3, e) * Math.exp(-Math.max(0, e - 1) / 5.5);
     // (within ROCHE, 2.9 of the Earth's radii, its tides let nothing gather: there a disk of melt and vapour, outside lumps that join)
     const R = 0.215, ROCHE = 2.9 * R, AM = 3.55 * R, TILT = 0.36, TURN = -0.22, put = lay(TILT, TURN), rate = (r) => 0.95 * Math.pow(r / 0.5, -1.5), round = (r, a, z = 0) => put([r * Math.cos(a), r * Math.sin(a), z]);
-    b.back = { ...SPACE, glow: 0.4 };
-    b.add('molten', 0, 0, 0, R, { c: [0.36, 0.3, 0.28], heat: hot, rough: 0.7, seed: 4, tilt: 0.36, spin: 0.7 * t, a: fade });
+    b.back = { ...SPACE, glow: 0.4 }; b.tint = NIGHT;
+    b.add('molten', 0, 0, 0, R, { c: [0.36, 0.3, 0.28], heat: hot, rough: 0.7, seed: 4, tilt: 0.36, spin: 0.7 * t, a: fade }); b.into = [0, 0, 0, R];
     if (e < 0.5) { const d = Math.max(-0.12, -e); b.add('molten', 0.235 + 0.36 * d, 0.19 + 0.12 * d * d + 0.12 * d, 0.1, 0.53 * R, { c: [0.45, 0.33, 0.26], heat: 0.9 * ss(-0.1, 0.2, e), rough: 0.8, seed: 7, spin: 0.4 * t, a: fade * (1 - ss(0, 0.45, e)) }); }
     if (e <= 0) return;
     b.add('glow', 0.19, 0.15, 0.2, 0.3 + 0.7 * ss(0, 0.7, e), { c: [1, 0.74, 0.42], a: Math.exp(-e / 0.5) }); b.add('glow', 0, 0, -0.1, 0.52, { c: [1, 0.38, 0.12], a: 0.5 * hot * fade });
     // how much of the Moon there is, as in the graph (form.js moonAt): two fifths out of what flew beyond ROCHE, within months; the rest
     // over a hundred years, as the melt spreads out over that edge
     const got = F.moonAt(MOON.years(t)), left = 1 - ss(0.42, 1, got), spread = ss(0, 1.8, e), cool = Math.exp(-e / 4.5);
-    for (const half of [0, 1]) b.add('disk', 0, 0, half ? 0.12 : -0.12, mix(0.35, 0.68, spread), { c: [0.34 + 0.75 * cool, 0.25 + 0.27 * cool, 0.21 + 0.04 * cool], a: (half ? 0.95 : 0.8) * spread * left * fade, seed: 2.1, tilt: TURN, spin: Math.sin(TILT), lump: 0.3, hue: half });
-    const grain = (i, P, size, h, a) => { const shade = 0.7 + 0.6 * rnd(i, 9, 151); if (size > 0.0085) b.add('rock', ...P, 1.2 * size, { c: [0.3 * shade, 0.25 * shade, 0.21 * shade], heat: 0.95 * h, rough: 0.34, lump: 0.55, seed: i, spin: (0.4 + rnd(i, 10, 151)) * t, a }); else b.add('grain', ...P, size, { c: [0.3 * shade + 1.9 * h, 0.24 * shade + 0.8 * h * h, 0.2 * shade + 0.16 * h * h * h], a }); };
+    for (const half of [1, 2]) b.add('disk', 0, 0, half === 1 ? 0.12 : -0.12, mix(0.35, 0.68, spread), { c: [0.34 + 0.75 * cool, 0.25 + 0.27 * cool, 0.21 + 0.04 * cool], a: 0.9 * spread * left * fade, seed: 2.1, tilt: TURN, spin: Math.sin(TILT), lump: 0.3, hue: half });
+    const grain = (i, P, size, h, a) => { const shade = 0.7 + 0.6 * rnd(i, 9, 151); if (size > 0.0085) b.add('rock', ...P, 1.1 * size, { c: [0.3 * shade, 0.25 * shade, 0.21 * shade], heat: 0.5 * h, rough: 0.34, lump: 0.55, seed: i, spin: (0.4 + rnd(i, 10, 151)) * t, a }); else b.add('grain', ...P, size, { c: [0.3 * shade + 1.9 * h, 0.24 * shade + 0.8 * h * h, 0.2 * shade + 0.16 * h * h * h], a }); };
     const heat = (i) => Math.exp(-e / (1.6 + 2.5 * rnd(i, 7, 151)));
     for (let i = 0; i < 520; i++) {   // (drops in the melt, and what falls back)
       const q = debris(e, i, 151, R, ROCHE); grain(i, round(q.R, q.a, q.z), 0.0028 + 0.0045 * Math.pow(rnd(i, 5, 151), 2), heat(i), fade * ss(0, 0.25, e) * left * (1 - ss(0.5, 1, rnd(i, 8, 151) * 0.6 + 0.6 * ss(5, 11, e))));
     }
     // (one that joins another from the time e0 on: both go on round, the way between them closes, by the shorter side)
     const join = (r, a, r1, a1, e0, d) => { const f = ss(e0, e0 + d, e), n = TAU * Math.round((a1 + rate(r1) * e0 - a - rate(r) * e0) / TAU), x = a + rate(r) * e, y = a1 + rate(r1) * e; return [mix(r, r1, f), x + f * (y - x - n)]; };
-    const a0 = 1.1, lots = 6, moonR = 0.273 * R, part = moonR * Math.cbrt(0.4 / lots), lot = (j) => ({ r: j ? ROCHE + 0.03 + 0.05 * j : AM, a: j ? a0 + 2.39996 * j : a0, e0: 3.1 + 0.52 * j }), full = (j) => ss(0.8, 3, e - 0.12 * j);
+    const a0 = 1.1, lots = 6, moonR = 0.273 * R, part = moonR * Math.cbrt(0.4 / lots), lot = (j) => ({ r: j ? ROCHE + 0.05 + 0.045 * j : AM, a: a0 + [0, -2, -1.1, 1, 1.9, -1.5][j], e0: 2.9 + 0.4 * j }), full = (j) => ss(0.8, 3, e - 0.12 * j);
     for (let i = 0; i < 330; i++) {   // (what flew beyond that edge: into six lumps)
-      const j = i % lots, l = lot(j), r = ROCHE + 0.02 + 0.3 * rnd(i, 1, 152), e1 = 0.5 + 2 * rnd(i, 2, 152) + 0.1 * j, a = l.a + rate(l.r) * e1 - rate(r) * e1 + 2.2 * (rnd(i, 3, 152) - 0.5), out = ss(0, 1.1 + 0.5 * rnd(i, 4, 152), e);
+      const j = i % lots, l = lot(j), r = ROCHE + 0.02 + 0.3 * rnd(i, 1, 152), e1 = 0.4 + 1.5 * rnd(i, 2, 152) + 0.1 * j, a = l.a + rate(l.r) * e1 - rate(r) * e1 + 2.2 * (rnd(i, 3, 152) - 0.5), out = ss(0, 1.1 + 0.5 * rnd(i, 4, 152), e);
       if (e > e1 + 1) continue;
       const [x, w] = join(r, a, l.r, l.a, e1, 1);
       grain(i, round(mix(0.9 * R, x, out), w, 0.2 * (rnd(i, 5, 152) - 0.5) * Math.exp(-e / 1.6) * out), 0.004 + 0.009 * Math.pow(rnd(i, 6, 152), 2.5), heat(i), fade * ss(0, 0.25, e));
     }
-    const stone = (r, a, size, h, seed, k = 1) => b.add('rock', ...round(r, a), size, { c: [0.52, 0.5, 0.48], heat: h, rough: 0.8, lump: 0.3 * (1 - ss(0.5, 1, size / moonR)), seed, tilt: 0.3, spin: 0.4 * t, a: fade * k });
-    for (let j = 1; j < lots; j++) { const l = lot(j); if (e < l.e0 + 0.9) stone(...join(l.r, l.a, AM, a0, l.e0, 0.9), part * Math.cbrt(full(j)), 0.7 * cool, 20 + j, ss(0, 0.2, full(j))); }
-    for (let j = 0; j < 6; j++) { const e0 = 7.4 + 0.62 * j; if (e > e0 && e < e0 + 1.5) stone(...join(ROCHE, a0 + 1.9 * j - 1.2, AM, a0, e0 + 0.3, 1.2), 1.15 * part * ss(0, 0.4, e - e0), 0.3, 30 + j); }
+    const stone = (r, a, size, h, seed, k = 1) => b.add('rock', ...round(r, a), size, { c: [0.52, 0.5, 0.48], heat: 0.75 * h, rough: 0.8, lump: 0.3 * (1 - ss(0.5, 1, size / moonR)), seed, tilt: 0.3, spin: 0.4 * t, a: fade * k });
+    for (let j = 1; j < lots; j++) { const l = lot(j); if (e < l.e0 + 1.8) stone(...join(l.r, l.a, AM, a0, l.e0, 1.8), part * Math.cbrt(full(j)), 0.7 * cool, 20 + j, ss(0, 0.2, full(j))); }
+    for (let j = 0; j < 6; j++) { const e0 = 7.4 + 0.62 * j; if (e > e0 && e < e0 + 1.5) stone(...join(ROCHE, a0 + (rate(AM) - rate(ROCHE)) * e0 - 0.5 - 0.5 * rnd(j, 1, 153), AM, a0, e0 + 0.3, 1.2), 1.15 * part * ss(0, 0.4, e - e0), 0.3, 30 + j); }
     stone(AM, a0 + rate(AM) * e, Math.max(moonR * Math.cbrt(got), part * Math.cbrt(full(0))), 0.6 * cool, 12, ss(0, 0.2, full(0)));
   },
   // an ice giant that throws small icy bodies about, and is moved by it
   scatter(b, t) {
     const R = 0.24, ways = b.memo('ways', () => Array.from({ length: 40 }, (_, i) => pass((rnd(i, 1, 161) - 0.5) * 1.8, 0.6 * (rnd(i, 2, 161) - 0.5), 0.42 + 0.14 * rnd(i, 3, 161), 0.105, 0.97 * R)).filter((w) => !w.hit));
-    b.back = { ...SPACE, glow: 0.18 };
+    b.back = { ...SPACE, glow: 0.18 }; b.tint = NIGHT;
     b.add('giant', 0, 0, 0, R, { ...NEPTUNE, seed: 2, tilt: 0.45, spin: 0.25 * t });
     ways.forEach(({ at }, i) => {
       const T = at.length * 0.012, s = (t * 0.85 + rnd(i, 4, 161) * 9) % (T + 0.4);
       if (s > T) return;
       const j = s / T, on = ss(0, 0.06, j) * (1 - ss(0.93, 1, j)), P = [0, 1, 2, 3, 4, 5].map((n) => along(at, j - 0.02 * n));
-      for (let n = 0; n < 5; n++) b.streak(P[n], P[n + 1], 0.006, [0.6, 0.8, 1], 0.5 * on * (1 - n / 5), { fade: 0, thin: 1 });
+      b.trail(P, 0.006, [0.6, 0.8, 1], 0.55 * on);
       b.add('ice', ...P[0], 0.024 + 0.022 * rnd(i, 5, 161), { c: ICE, rough: 0.6, lump: 0.5, seed: i, spin: t, a: on });
     });
   },
@@ -355,34 +375,35 @@ export const CLOSEUPS = {
   // four planets, each as large beside the others as it is: the Earth, one of 1.6 and one of 2.6 Earth radii, a Jupiter of 11.2
   worlds(b, t) {
     const k = 0.056;
-    b.back = { ...SPACE, glow: 0.35 };
+    b.back = { ...SPACE, glow: 0.35 }; b.tint = NIGHT;
     b.add('giant', -0.16, 0.16, -0.3, 11.2 * k, { ...JUPITER, seed: 1, heat: 0.03, tilt: 0.12, spin: 0.12 * t });
     b.add('giant', 0.5, -0.36, 0.3, 2.6 * k, { ...NEPTUNE, c: [0.55, 0.75, 0.9], lump: 0.2, seed: 5, tilt: 0.3, spin: 0.2 * t });
-    b.add('molten', 0.12, -0.56, 0.35, 1.6 * k, { c: [0.45, 0.32, 0.24], heat: 0.3, rough: 0.7, seed: 6, spin: 0.2 * t });
+    b.add('molten', 0.12, -0.56, 0.35, 1.6 * k, { c: [0.5, 0.36, 0.27], heat: 0.06, rough: 0.6, seed: 6, spin: 0.2 * t });
     b.add('earth', -0.24, -0.62, 0.4, k, { seed: 1, tilt: 0.41, spin: 0.35 * t });
   }
 };
 function mixC(a, b, f) { return a.map((v, i) => v + (b[i] - v) * clamp(f)); }
 
-// Bodies alone, for the disk's picture and the ladder of sizes: lit from the left (turned toward the star where they are painted)
+// Bodies alone, for the disk's picture and the ladder of sizes: lit from the left (turned toward the star where they are painted), or, w,
+// as one that stands at this angle from the star on the screen, down from the right (solids.js FIXED)
 // (fill: the ball's radius over half the picture's width)
-const alone = (kind, o = {}, r = 0.92, ring = null) => Object.assign((b) => {
-  b.light = [-0.8, 0.12, 0.56]; b.tint = [0.42, 0.46, 0.56];
-  if (ring) b.add('disk', 0, 0, -0.1, 0.98, { ...ring, hue: 0 });
+const alone = (kind, o = {}, r = 0.92, ring = null) => Object.assign((b, w = null) => {
+  b.light = w === null ? [-0.8, 0.12, 0.56] : [-0.8 * Math.cos(w), 0.8 * Math.sin(w), 0.56]; b.tint = [0.42, 0.46, 0.56];
+  if (ring) b.add('disk', 0, 0, -0.1, 0.98, { ...ring, hue: 2 });
   b.add(kind, 0, 0, 0, r, o);
   if (ring) b.add('disk', 0, 0, 0.1, 0.98, { ...ring, hue: 1 });
 }, { fill: r });
 export const BODIES = {
   rock: alone('rock', { c: [0.62, 0.42, 0.28], rough: 0.8, lump: 0.3, seed: 7 }, 0.8),
   ice: alone('ice', { c: ICE, rough: 0.5, lump: 0.28, seed: 2 }, 0.82),
-  body: alone('molten', { c: [0.62, 0.48, 0.38], heat: 0.12, rough: 0.7, seed: 3 }, 0.74),
-  mercury: alone('rock', { c: [0.5, 0.45, 0.4], rough: 0.8, seed: 5 }),
+  body: alone('molten', { c: [0.66, 0.5, 0.39], heat: 0.12, rough: 0.4, seed: 3 }, 0.74),
+  mercury: alone('rock', { c: [0.54, 0.48, 0.42], rough: 0.45, seed: 5 }),
   venus: alone('giant', { c: [0.95, 0.84, 0.6], lump: 0.18, seed: 8 }, 0.9),
   earth: alone('earth', { seed: 1, tilt: 0.41, spin: 1.2 }, 0.74),
   mars: alone('rock', { c: [0.78, 0.36, 0.18], rough: 0.45, seed: 3 }),
   jupiter: alone('giant', { ...JUPITER, seed: 1, tilt: 0.1, spin: 0.3 }, 0.9),
   saturn: alone('giant', { c: [0.93, 0.8, 0.56], lump: 0.35, seed: 4, tilt: 0.3 }, 0.46, { c: [0.95, 0.8, 0.58], a: 1, tilt: 0.3, spin: 0.34, lump: 0.58, seed: 2.2 }),
-  uranus: alone('giant', { c: [0.6, 0.86, 0.9], lump: 0.08, hue: 1, seed: 6 }, 0.9),
+  uranus: alone('giant', { c: [0.47, 0.76, 0.8], lump: 0.05, hue: 1, seed: 6 }, 0.9),
   neptune: alone('giant', { ...NEPTUNE, seed: 2 }, 0.9),
   grain: Object.assign((b) => { b.light = [-0.6, 0.5, 0.62]; const all = b.memo('few', () => aggregate(46, 5)); for (const [i, p] of all.entries()) b.add('grain', p[0] * 0.115, p[1] * 0.115, p[2] * 0.115, 0.118, { c: mixC(DUST, PALE, 0.4 * rnd(i, 1, 52)).map((v) => v * (0.55 + 0.5 * clamp(Math.hypot(...p.slice(0, 3)) / 6))) }); }, { fill: 0.8 })
 };
