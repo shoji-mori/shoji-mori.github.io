@@ -14,7 +14,7 @@ import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
 import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
-import { Solids, TIMES } from './solids.js';
+import { Solids, TIMES, stirOf, stirGoes } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
 
@@ -753,7 +753,7 @@ export class Engine {
 
   // Whether the clock alone is moving the picture (notes/gpu-lessons.md): capped at 30 fps (20 fps on a phone) so a running clock
   // does not spin the GPU at 60-120 Hz; drags, flights, dissolves and wave eases run at the screen's full rate.
-  clockOnly() { return !this.manual && this.clock.run && !this.moving && !this.lookGo && !this.over && !this.wavesGo && !this.atGo; }
+  clockOnly() { return !this.manual && (this.clock.run || this.stirs()) && !this.moving && !this.lookGo && !this.over && !this.wavesGo && !this.atGo; }
 
   // A hidden tab (notes/gpu-lessons.md): stop the loop and drop any timing baselines or solo measurements spanning the pause, so
   // background durations never reach adapt() or bandCost(); resume only when unfinished work remains.
@@ -846,6 +846,10 @@ export class Engine {
       if (dt) this.turnStep(c.t - dt, c.t);
       if (man && dt) this.r.reset();   // (a video's frame at a new moment: an average of its own)
     }
+    // (a stage of how planets form whose gas itself moves: the arms of a heavy disk. Drawn as while the clock runs, till they have done)
+    const stirs = this.stirs(), stir = this.lookId === 'model' ? stirOf(this.solids.stage, this.solids.t) : null;
+    if ((stir?.key || '') !== (this.r.opt.stir?.key || '') || (this.stirred && !stirs)) { this.r.reset(); if (!stirs) this.r.forget(); }
+    this.r.opt.stir = stir; this.stirred = stirs;
     this.lookStep();
     this.cutStep(t);
     const held = this.overStep(t);
@@ -853,7 +857,7 @@ export class Engine {
     if (this.atGo && !man) this.atStep(t);
     this.lastClock = this.clockOnly() ? now() : 0;
     // (the pictures under one let go are drawn as while moving too, unless a still's frames come soon enough)
-    this.fast = !man && (this.moving || c.run || (!!this.over && !held && !this.over.still));
+    this.fast = !man && (this.moving || c.run || stirs || (!!this.over && !held && !this.over.still));
     // (each frame a sample of the picture, which is carried along: renderer.js resolve)
     const live = this.r.live = this.fast;
     this.r.calm = live && this.clockOnly();
@@ -1027,6 +1031,8 @@ export class Engine {
     return c.kind ? (c.q === 'ion' ? 'face' : null) : this.lookId === 'ion' ? 'all' : null;
   }
   marksRun() { return !!(this.r && ((this.marks.on && this.marksMode()) || this.solids?.stage)) && !this.reduced && !this.resting && !this.hidden && !this.manual && !this.lost; }
+  // whether the gas of the stage told moves now (solids.js stirGoes)
+  stirs() { return !!this.solids?.stage && this.lookId === 'model' && this.marksRun() && stirGoes(this.solids.stage, this.solids.t); }
   marksStep(t) {
     const m = this.marks, mode = this.marksMode(), dt = Math.min(t - (this.marksT || t), 100);
     if (dt < 28 && !this.moving && !this.manual && this.marksT) return;   // (a still's frames come faster)
@@ -1104,7 +1110,7 @@ export class Engine {
       if (L.drawn) pic.getContext('2d').drawImage(L.canvas, 0, 0);
     }
     if (mk) this.marks.draw(L.g, cam, w / dpr, h / dpr, dpr, mk);
-    if (so) this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so);
+    if (so) { this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so); this.emit('solids'); }
     L.drawn = true;
   }
   // `share` of the lines as a cut shows them (lines.js lay)

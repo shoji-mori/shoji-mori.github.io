@@ -4,7 +4,8 @@
 //
 // The disk is the model's without its planets: the gas 1700 g cm^-2 at 1 au, falling as 1/R (SigmaJS), its midplane's temperature, and
 // the solids, 0.6 % of the gas inside the snow line and 1.2 % outside it, where water is ice (the pebbles' own shares, fields.js, without
-// their pile-up). The lectures' disk, the minimum-mass solar nebula (Hayashi 1981), is given beside it (MMSN).
+// their pile-up). What it is measured against are disks that were observed (DISKS), and computed ones that cool with time (SNOW); not the
+// minimum-mass solar nebula of older lectures (the owner, 2026-12-26: "the Hayashi model may be a little old").
 //
 //   the headwind     the gas, held up by its pressure too, goes round slower than Kepler by eta v_K, eta = -(1/2) (c_s / v_K)^2 dlnP/dlnR
 //   the drag         the stopping time by Weidenschilling's (1977) laws, as Johansen et al. (2014, their section 3.1) give them: Epstein,
@@ -18,7 +19,14 @@
 //                    in interstellar gas): the gas then runs away
 //   the migration    type I, (6.7), after Tanaka et al. (2002); a gap thins the gas that pulls, and it takes 1 + 0.04 K times as long
 //                    (Kanagawa et al. 2018)
-//   the gas's end    disks go away in some 2.5 Myr (Mamajek 2009)
+//   the gas's end    the share of the stars that still have their disks falls as exp(-t / 2.5 Myr) (Mamajek 2009); of light stars nearby
+//                    half have theirs for 5 to 10 Myr (Pfalzner et al. 2022)
+//   the disk's birth gas that falls freely and keeps its spin: Ulrich (1976), parabolas that meet the plane at R_c sin^2 of the angle
+//                    they come from
+//   pebbles          onto a protoplanet at 2 (St / 0.1)^(2/3) R_H^2 Omega Sigma_p (Lambrechts et al. 2014; Drazkowska et al. 2023, their
+//                    equation 11), out of a stream of 100 Earth masses in a million years (as their figure 6), until it is 20 Earth masses
+//                    (H / R / 0.05)^3 and holds them off (Lambrechts et al. 2014; Bitsch et al. 2018)
+//   the disk's own gravity  Q = c_s Omega / (pi G Sigma) (Toomre 1964; Kratter & Lodato 2016): under about 1 it gathers into arms and clumps
 // All of these are estimates good to a factor of a few.
 
 import { M, MODEL } from './disk.js';
@@ -29,8 +37,23 @@ export const M_EARTH = ME / MSUN, T_DISK = 2.5e6, CORE = 10;   // (a solar mass;
 // the Solar System: [its orbit (au), its mass (Earth masses), its eccentricity]
 export const SOLAR = { mercury: [0.387, 0.055, 0.206], venus: [0.723, 0.815, 0.007], earth: [1, 1, 0.017], mars: [1.524, 0.107, 0.093], jupiter: [5.203, 317.8, 0.048], saturn: [9.537, 95.2, 0.054], uranus: [19.19, 14.5, 0.047], neptune: [30.07, 17.1, 0.009] };
 
-// The minimum-mass solar nebula at R (au), g cm^-2: the gas, and the solids, 4.2 times as many outside 2.7 au (Hayashi 1981)
-export const MMSN = { gas: (R) => 1700 * Math.pow(R, -1.5), solid: (R) => 7.1 * (R < 2.7 ? 1 : 4.2) * Math.pow(R, -1.5), snow: 2.7 };
+// Disks around young stars, as fits to their pictures at 0.87 mm have them (Andrews et al. 2010, their Table 4: the twelve without a
+// hole): [name, mass (solar, gas for a hundred times the dust), gamma, R_c (au)]. They tell the disk apart from about 20 au outward.
+export const DISKS = [['AS 205', 0.029, 0.9, 46], ['Elias 24', 0.117, 0.9, 127], ['GSS 39', 0.143, 0.7, 198], ['AS 209', 0.028, 0.4, 126], ['DoAr 25', 0.136, 0.9, 80], ['WaOph 6', 0.077, 1.0, 153],
+  ['VSSG 1', 0.029, 0.8, 33], ['SR 4', 0.004, 0.8, 20], ['SR 13', 0.012, 1.0, 26], ['WSB 52', 0.007, 1.1, 26], ['DoAr 33', 0.007, 1.1, 38], ['WL 18', 0.011, 0.8, 14]];
+export const observed = ([, m, g, c], R) => (2 - g) * m * MSUN / (2 * Math.PI * (c * AU) ** 2) * Math.pow(R / c, -g) * Math.exp(-Math.pow(R / c, 2 - g));   // (g cm^-2)
+// Where water freezes as the disk ages (Mori et al. 2021, their Figure 6, read off its curves): [yr, au where magnetic fields carry the gas
+// in, whose heat is set free high up; au where turbulence does, which heats the midplane]. In between, even in the logarithms
+export const SNOW = [[1e5, 2.16, 9.64], [2e5, 1.86, 6.99], [3e5, 1.42, 5.75], [6e5, 0.98, 4.13], [1e6, 0.78, 3.24], [2e6, 0.59, 2.34], [3e6, 0.5, 1.93], [5e6, 0.42, 1.51], [1e7, 0.34, 1.09]];
+export function snowAt(years, turbulent = false) {
+  const k = turbulent ? 2 : 1, t = Math.min(SNOW.at(-1)[0], Math.max(SNOW[0][0], years));
+  let i = 0;
+  while (i < SNOW.length - 2 && SNOW[i + 1][0] < t) i++;
+  const [a, b] = [SNOW[i], SNOW[i + 1]], f = Math.log(t / a[0]) / Math.log(b[0] / a[0]);
+  return a[k] * Math.pow(b[k] / a[k], f);
+}
+// the share of the stars of an age (yr) that still have their disks
+export const withDisk = (years) => Math.exp(-years / T_DISK);
 
 export const temp = (R) => M.tMidJS(R, M.lumBase);
 export const gas = (R) => PROBE.SIG1 * M.SigmaJS(R);
@@ -93,6 +116,43 @@ export function embryos(from, to) {
 const T_ENV = 1e7;
 export const runaway = (m0 = CORE) => T_ENV / 3 * Math.pow(m0 / 10, -3);
 export const giant = (t, m0 = CORE, top = 317.8) => (t >= runaway(m0) ? top : Math.min(top, m0 * Math.pow(1 - t / runaway(m0), -1 / 3)));
+
+// The share of pebbles: the mass (Earth masses) at the time t (yr) of a protoplanet that began with m0 and eats them out of a stream of
+// `flux` Earth masses a year, till it holds them off (hold). In closed form: dM/dt goes as M^(2/3)
+export const hold = (R) => 20 * Math.pow(thick(R) / 0.05, 3);
+export function onPebbles(t, R = 5.2, { St = 0.05, flux = 1e-4, m0 = 0.01 } = {}) {
+  const sig = flux * ME / YR / (2 * Math.PI * R * AU * 100 * fall(St, R)), rh = R * AU * Math.cbrt(M_EARTH / 3), k = 2 * Math.pow(St / 0.1, 2 / 3) * rh * rh * Om(R) * sig * YR / ME;
+  return Math.min(hold(R), Math.pow(Math.cbrt(m0) + k * t / 3, 3));
+}
+// The disk's own gravity against its gas's pressure and spin; many: how many times this model's gas
+export const toomre = (R, many = 1) => cs(R) * Om(R) / (Math.PI * G * gas(R) * many);
+
+// Gas that falls in from far off, from the angle th0 to the axis and ph0 round it, each part with the spin that has it meet the plane at
+// Rc sin^2 th0 (Ulrich 1976): its place (au) `left` years before it meets the plane, on its parabola round a star of one solar mass
+export function infall(th0, ph0, left, Rc) {
+  const s0 = Math.sin(th0), p = Rc * s0 * s0, w = Math.sqrt(p * p * p) / (2 * Math.PI) / 2;   // (yr: half of sqrt(p^3 / GM))
+  // Barker's equation: the time from the nearest point goes as D + D^3 / 3, D the tangent of half the angle from it; -4/3 at the plane
+  const m = -(4 / 3 + left / w), q = Math.sqrt(1 + 2.25 * m * m), D = Math.cbrt(1.5 * m + q) + Math.cbrt(1.5 * m - q), xi = Math.PI + 2 * Math.atan(D);
+  const r = p * (1 + D * D) / 2, c = Math.cos(xi), s = Math.sin(xi), a = Math.cos(ph0), b = Math.sin(ph0);
+  return [r * (c * s0 * a - s * b), r * (c * s0 * b + s * a), r * c * Math.cos(th0)];
+}
+
+// What meteorites and rocks date (million years after the oldest solids, the white inclusions CAIs, 4567.30 +- 0.16 million years ago):
+// [what, from, to, dated (or inferred)]. Chondrules 4567.32 to 4564.71 (Connelly et al. 2012); the parent bodies of iron meteorites,
+// gathered 0.1-0.3 after (Kruijer et al. 2014); Jupiter's core of 20 Earth masses within 1, from two families of meteorites that stayed
+// apart (Kruijer et al. 2017); Mars, half of it at 1.8 (+0.9, -1.0) (Dauphas & Pourmand 2011), who give 50-150 for the Moon's impact
+export const AGES = [['cai', 0, 0.04, true], ['iron', 0.1, 0.3, true], ['jupiter', 0, 1, false], ['chondrule', 0, 2.6, true], ['mars', 0.8, 2.7, true], ['moon', 50, 150, true]];
+// The planets of Kepler-11: [orbit (au), radius (Earth radii), name] (Lissauer et al. 2013, as the NASA Exoplanet Archive gives them)
+export const KEPLER11 = [[0.091, 1.8, 'b'], [0.107, 2.87, 'c'], [0.155, 3.12, 'd'], [0.195, 4.19, 'e'], [0.25, 2.49, 'f'], [0.466, 3.33, 'g']];
+
+// The giant planets of the Solar System after the gas: from a compact row (5.4, 8.7, 15 and 20 au, the example of Nesvorny 2018, his
+// Figure 1) to where they are, as they throw the small icy bodies outside them about; Neptune's way e-folds in 1e7 yr (his section 11:
+// at least that). Drawn, not computed: the violent part in between, when they pulled at each other, is left out
+export const GIANTS = { jupiter: 5.4, saturn: 8.7, uranus: 15, neptune: 20 };
+export const giantAt = (id, years) => SOLAR[id][0] + (GIANTS[id] - SOLAR[id][0]) * Math.exp(-years / 1e7);
+// The Moon's share of its mass by the time (yr) after the impact: two fifths in some months, the rest from the tenth to the hundredth
+// year (Canup et al. 2021, their Figure 6, a sample run in words: a line through these)
+export const moonAt = (years) => { const u = (a, b) => ss(Math.log(a), Math.log(b), Math.log(years)); return 0.4 * u(0.01, 0.4) + 0.6 * u(8, 100); };
 
 // How long the gas takes to move a planet of m Earth masses at R to the star (yr); gap false: as if it opened none
 export function migration(m, R, gap = true) {

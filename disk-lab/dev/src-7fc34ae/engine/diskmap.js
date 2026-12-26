@@ -14,7 +14,7 @@ import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError }
 import { M, planets, wakeFor, R_OUT_SPEC } from '../model/disk.js';
 
 const { MODEL, PLANET, PLANETS, G } = M;
-const MAXP = PLANETS.MAX, GT_N = 2048;
+const MAXP = PLANETS.MAX, GT_N = 2048, NO_CLUMPS = new Float32Array(16);
 export const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // the angle from a plane's pattern to the next one's
 
 // the old engine's header defines that touch this shader (L6341-6348): the crest of the irradiated surface (the tail's), the
@@ -35,6 +35,35 @@ const swapOnce = (src, a, b) => {
   if (i < 0 || src.indexOf(a, i + 1) >= 0) throw new GLError('disk map: the shader text to change is not there once: ' + a);
   return src.slice(0, i) + b + src.slice(i + a.length);
 };
+// A heavy disk's own spiral arms (the stage 'unstable' of how planets form; solids.js stirOf): two sets of trailing logarithmic arms,
+// of uGi.y and of uGiB.y to the turn, each going round at a rate of its own, so that where they meet the arms are strong and where they
+// miss each other they break, as the arms of a gravitationally unstable disk come and go; and the clumps that gather in them. The
+// factor of the gas's column, its mean around the disk kept at 1. Not a simulation: how many arms and how steep they are is taken from
+// those in the literature (solids.js ARMS); how strong they are, for the eye: the picture's contrast across them is 1.5 to 3, where the
+// simulated images of such disks in starlight have about 3 (Dong et al. 2015).
+const ARMS_GLSL = `uniform vec4 uGi;    // the strength; the first set: how many, its phase; how tightly wound (1 / tan of the pitch)
+uniform vec2 uGiB;   // the second set: its phase, how many
+uniform vec4 uGc[4]; // the clumps: R (au), azimuth, strength, radius (au)
+uniform float uCalm; // the turbulence's pattern: 1 as everywhere, less where a stage's own structure is to be seen
+float armsOf(float R, float phi){
+  float l = log(R), on = uGi.x * smoothstep(6.0, 13.0, R) * (1.0 - smoothstep(30.0, 44.0, R)), s = 0.0;
+  if (on > 0.0) {
+    // (along an arm, x, once round it in 12 cells, and across them, y: they waver, thicken and thin, and split into finer ones)
+    float x = 12.0 / TAU * (phi + uGi.w * l - uGi.z / uGi.y), y = 5.0 * l;
+    float w1 = vnoiseP(vec2(x, y), 12.0), w2 = vnoiseP(vec2(2.0 * x, 1.7 * y + 31.0), 24.0), w3 = vnoiseP(vec2(4.0 * x, 3.1 * y + 57.0), 48.0);
+    float a = uGi.y * (phi + uGi.w * l) - uGi.z + 2.6 * w1 + 1.3 * w2, b = uGiB.y * (phi + 1.12 * uGi.w * l) - uGiB.x - 2.2 * w1 + 1.6 * w3;
+    float c = 2.6 * uGi.y * (phi + 0.86 * uGi.w * l) - 2.6 * uGi.z + 3.4 * w2;
+    s = on * (1.7 * (1.0 + 1.5 * w2) * exp(3.0 * (cos(a) - 1.0)) + 1.5 * (1.0 - 1.6 * w1) * exp(3.0 * (cos(b) - 1.0)) + 0.55 * (1.0 + 2.0 * w3) * exp(2.0 * (cos(c) - 1.0)));
+    s = (1.0 + s) / (1.0 + 0.948 * on);   // (the means of e^(3 (cos x - 1)) and e^(2 (cos x - 1)) are 0.243 and 0.309)
+  } else s = 1.0;
+  for (int i = 0; i < 4; i++) if (uGc[i].z > 0.0) {
+    float d = mod(phi - uGc[i].y + PI, TAU) - PI; vec2 q = vec2(R - uGc[i].x, uGc[i].x * d) / uGc[i].w;
+    s += uGc[i].z * exp(-dot(q, q));
+  }
+  return s;
+}
+float waves(float R, float phi, float fp){ return (1.0 + wake(R, phi, fp)) * armsOf(R, phi) - 1.0; }
+`;
 function source() {
   const defs = ['TURB3D_OFF', 'OBS_CT vec2(' + (MODEL.TAIL ? M.OBS_CT_DEF.TAIL : M.OBS_CT_DEF.CUT).map(G).join(', ') + ')', 'SIG_RC uEdge.y', 'CREST uCrest'];
   let src = swapOnce(M.DISKMAP_FS, 'const float R_OUT = ' + G(R_OUT_SPEC.def) + ',', 'uniform vec3 uEdge;\nuniform vec4 uCrest;\n#define R_OUT uEdge.x\nconst float');
@@ -44,8 +73,15 @@ function source() {
   src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
   // (the second layer: in place of the accretion layers' streaks, which the old march drew only with ?acclayer=1 and this one does not)
   src = swapOnce(src, 'void main(){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;\n  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;',
-    'uniform float uZFrom;\nvoid mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
+    'uniform float uZFrom;\n' + ARMS_GLSL + 'void mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
   src = swapOnce(src, 'fragAcc = accAmp(R) > 0.0 ? vec4(accTurb(lnR, phi, Om, fp, uAccK.x * hR, uSeed + 61.0, uAccC.x), accTurb(lnR, phi, Om, fp, uAccK.y * hR, uSeed + 83.0, uAccC.y), 0.0, 0.0) : vec4(1.0);', '');
+  src = swapOnce(src, 'Om = OMEGA0 * exp(-1.5 * lnR), A = turbAmp(R);', 'Om = OMEGA0 * exp(-1.5 * lnR), A = uCalm * turbAmp(R);');
+  src = swapOnce(src, 'float At = turbAmp(R * tm);', 'float At = uCalm * turbAmp(R * tm);');
+  src = swapOnce(src, 'float wk = wake(R, phi, fp);', 'float wk = waves(R, phi, fp);');
+  // (a planet's crest shades the surface behind it as it did; the arms, broad, much less)
+  src = swapOnce(src, 'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wk));',
+    'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wake(R, phi, fp)) - 0.3 * max(0.0, armsOf(R - H0 * pow(R, 1.25), phi) - armsOf(R, phi)));');
+  src = swapOnce(src, '* exp(-dtau * shade) * (1.0 + 2.0 * wk) * sh', '* exp(-dtau * shade) * (1.0 + 2.0 * wake(R, phi, fp)) * pow(armsOf(R, phi), 0.5) * sh');
   src += `
 void main(){
   float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;
@@ -100,11 +136,12 @@ export class DiskMap {
 
   // Draw the map for the eye at cam.pos, a render pixel subtending pixA radians, at the model's clock time (the old frame's disk
   // map pass, L9966-9976, and planetUniforms, L7956-8000: the planets acting now first, their gap's depth, phase and wake)
-  draw(cam, { pixA, time = 0, seed = 2.0, vao, wakeX = 0 }) {
+  // (stir: what a stage of how planets form asks of it, solids.js stirOf)
+  draw(cam, { pixA, time = 0, seed = 2.0, vao, wakeX = 0, stir = null }) {
     const gl = this.gl, u = this.p.u, crest = M.crestJS();
     // (round 8: the wake's amplitude as the planet's mass in thermal masses, q / h_p^3, up to 1; in the model look weaker from afar)
     const thermal = (p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.q / (hp * hp * hp); };
-    const wakes = planets.map((p) => p.amp * wakeFor(cam.pos, p.a) * Math.min(1, thermal(p)));
+    const wakes = planets.map((p) => p.amp * (stir?.full ? 1 : wakeFor(cam.pos, p.a)) * Math.min(1, thermal(p)));
     const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);
     const pl = new Float32Array(4 * MAXP);
     for (let i = 0; i < MAXP; i++) {
@@ -132,6 +169,7 @@ export class DiskMap {
     // from this radius out the pattern changes with height: the disk's outer third and beyond, but outside the wakes of the planets, which
     // are waves of its whole height (they end at 2.5 times the orbit, wake1; a small planet's, too weak to see, does not count)
     this.zFrom = Math.max(0.7 * Math.min(MODEL.R_OUT, R_OUT_SPEC.def), ...planets.map((p) => 2.5 * p.a * p.amp * Math.min(1, 2 * thermal(p))));
+    if (stir?.arms) this.zFrom = 1e3;   // (the arms too are of the disk's whole height)
     phaseClock(time, this.gen, this.res);
     gl.bindVertexArray(vao);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.t.fbo);
@@ -148,6 +186,10 @@ export class DiskMap {
     gl.uniform2fv(u.uGapR, gapR);
     gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
     gl.uniform1f(u.uZFrom, this.zFrom);
+    gl.uniform1f(u.uCalm, stir?.calm ?? 1);
+    gl.uniform4fv(u.uGi, stir?.arms?.a || [0, 1, 0, 1]);
+    gl.uniform2fv(u.uGiB, stir?.arms?.b || [0, 1]);
+    gl.uniform4fv(u.uGc, stir?.arms?.clumps || NO_CLUMPS);
     // (the shadows to the map's edge and past it with a disk of 30 au or more)
     gl.uniform3f(u.uEdge, MODEL.R_OUT, MODEL.RC, MODEL.RC < R_OUT_SPEC.def ? Math.log(2 * MODEL.RC) : 1e3);
     gl.uniform4f(u.uCrest, crest.R, crest.a, crest.h, crest.th);

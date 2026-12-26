@@ -31,19 +31,29 @@ export const PLACES = [
 
 export const placeById = (id) => PLACES.find((p) => p.id === id) || null;
 
-// The stages of "how planets form" (story.js), each seen as a place is (view, fitW). see: the share left of the gas and of the model's own pebbles, over the visitor's. planets: the
-// model's while it is told, none unless given. names: the names in the picture that its words speak of. rung: how far up the ladder of
-// sizes it is, words.js story.rungs
+// The stages of "how planets form" (story.js), each seen as a place is (view, fitW). see: the share left of the gas and of the model's own
+// pebbles, over the visitor's. planets: the model's while it is told, none unless given. names: the names in the picture that its words
+// speak of. rung: how far up the ladder of sizes it is, words.js story.rungs. chapter: the part it belongs to, words.js story.chapters.
+// keep: what the other stages leave out of the picture and this one shows. time: the words of its clock. once: it runs once, to its end
 export const STAGES = [
-  { id: 'matter', view: { el: 50, az: 0.61, d: 124 }, fitW: 32.5, see: [1, 0.6], names: ['star'], rung: 0 },
-  { id: 'settle', view: { el: 5, az: -65, d: 36 }, fitW: 6.5, see: [1, 0], cut: { kind: 'half', q: 'rho' }, names: ['star'], rung: 1, time: 'since' },
-  { id: 'snow', view: { el: 46, az: -65, d: 11.5 }, fitW: 3.1, see: [0.3, 0], names: ['star', 'snow'], rung: 1 },
-  { id: 'drift', view: { el: 52, az: 0.61, d: 72 }, fitW: 19.5, see: [0.35, 0], names: ['star'], rung: 1 },
-  { id: 'clump', view: { el: 50, az: -65, d: 12 }, fitW: 3, see: [0.28, 0], names: ['star', 'snow'], rung: 2 },
-  { id: 'oligarch', view: { el: 54, az: 0.61, d: 36 }, fitW: 9.5, see: [0.35, 0], names: ['star'], rung: 3, time: 'since' },
-  { id: 'gas', view: { p: 1, el: 36, az: 112, d: 12.5, tz: 0.3 }, fitW: 2.9, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap', 'ring'], rung: 4, time: 'took', once: true },
-  { id: 'migrate', view: { el: 50, az: 0.61, d: 40 }, fitW: 10.5, see: [0.8, 1], planets: [[8, 1, 1]], names: ['star', 'planet', 'gap'], rung: 4, time: 'took', once: true },
-  { id: 'impact', view: { el: 46, az: -65, d: 8.6 }, fitW: 1.95, see: [1, 0], planets: [[5.2, 1, 1]], names: ['star'], rung: 4, time: 'gone' }
+  { id: 'birth', chapter: 0, view: { el: 21, az: 0.61, d: 470 }, fitW: 118, see: [1, 0], names: ['star'], rung: 0, keep: ['env'] },
+  { id: 'matter', chapter: 0, view: { el: 50, az: 0.61, d: 124 }, fitW: 32.5, see: [1, 0.6], names: ['star'], rung: 0 },
+  { id: 'life', chapter: 0, view: { el: 17, az: 0.61, d: 132 }, fitW: 34, see: [1, 0.3], names: ['star'], rung: 0, time: 'aged' },
+  { id: 'settle', chapter: 1, view: { el: 5, az: -65, d: 36 }, fitW: 6.5, see: [1, 0], cut: { kind: 'half', q: 'rho' }, names: ['star', 'jet'], rung: 1, time: 'since', keep: ['jet'] },
+  { id: 'snow', chapter: 1, view: { el: 46, az: -65, d: 11.5 }, fitW: 3.1, see: [0.3, 0], names: ['star'], rung: 1, time: 'aged' },
+  { id: 'drift', chapter: 1, view: { el: 52, az: 0.61, d: 72 }, fitW: 19.5, see: [0.35, 0], names: ['star'], rung: 1 },
+  { id: 'trap', chapter: 1, view: { el: 50, az: 0.61, d: 58 }, fitW: 14, see: [0.6, 0.55], planets: [[7, 1, 1]], names: ['star', 'planet', 'gap'], rung: 1 },
+  { id: 'clump', chapter: 1, view: { el: 50, az: -65, d: 12 }, fitW: 3, see: [0.28, 0], names: ['star', 'snow'], rung: 2 },
+  { id: 'oligarch', chapter: 2, view: { el: 54, az: 0.61, d: 36 }, fitW: 9.5, see: [0.35, 0], names: ['star'], rung: 3, time: 'since' },
+  { id: 'pebble', chapter: 2, view: { el: 52, az: 0.61, d: 34 }, fitW: 9, see: [0.35, 0], names: ['star'], rung: 3, time: 'since' },
+  { id: 'gas', chapter: 2, view: { p: 1, el: 36, az: 112, d: 12.5, tz: 0.3 }, fitW: 2.9, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap', 'ring'], rung: 4, time: 'took', once: true },
+  { id: 'unstable', chapter: 2, view: { el: 56, az: 0.61, d: 104 }, fitW: 27, see: [0.7, 0], names: ['star'], rung: 4, once: true },
+  { id: 'migrate', chapter: 3, view: { el: 50, az: 0.61, d: 40 }, fitW: 10.5, see: [0.8, 1], planets: [[8, 1, 1]], names: ['star', 'planet', 'gap'], rung: 4, time: 'took', once: true },
+  { id: 'impact', chapter: 3, view: { el: 46, az: -65, d: 8.6 }, fitW: 1.95, see: [1, 0], planets: [[5.2, 1, 1]], names: ['star'], rung: 4, time: 'gone' },
+  { id: 'moon', chapter: 3, view: { el: 44, az: -65, d: 7.6 }, fitW: 1.7, see: [0, 0], names: ['star'], rung: 4, time: 'after' },
+  { id: 'scatter', chapter: 3, view: { el: 52, az: 0.61, d: 142 }, fitW: 37, see: [0, 0], names: ['star'], rung: 4, time: 'gone' },
+  { id: 'ages', chapter: 3, view: { el: 48, az: 0.61, d: 24 }, fitW: 5.9, see: [0, 0], names: ['star'], rung: 2, time: 'first' },
+  { id: 'worlds', chapter: 3, view: { el: 50, az: -65, d: 4.3 }, fitW: 1.05, see: [0, 0], names: [], rung: 4 }
 ];
 export const stageAt = (id) => STAGES.findIndex((s) => s.id === id);
 

@@ -395,6 +395,14 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .ladder li:nth-child(2){--dot:5.5px}#caption .ladder li:nth-child(3){--dot:7px}#caption .ladder li:nth-child(4){--dot:9px}#caption .ladder li:nth-child(5){--dot:12px}
 #caption .ladder li::before{content:'';position:absolute;top:7px;left:50%;width:var(--dot);height:var(--dot);border-radius:50%;background:currentColor;transform:translate(-50%,-50%)}
 #caption .ladder li+li::after{content:'';position:absolute;top:6.5px;left:calc(-50% + 11px);width:calc(100% - 22px);height:1px;background:currentColor;opacity:.45}
+/* (the rungs as small bodies: lensview.js) */
+#caption .ladder.drawn{--dot:15px}
+#caption .ladder.drawn li{padding-top:27px}
+#caption .ladder.drawn li:nth-child(2){--dot:17px}#caption .ladder.drawn li:nth-child(3){--dot:20px}#caption .ladder.drawn li:nth-child(4){--dot:23px}#caption .ladder.drawn li:nth-child(5){--dot:27px}
+#caption .ladder.drawn li::before{top:12px;border-radius:0;background:var(--pic) center/contain no-repeat;opacity:.5}
+#caption .ladder.drawn li+li::after{top:12px;left:calc(-50% + 16px);width:calc(100% - 32px)}
+#caption .ladder.drawn .done::before{opacity:.85}
+#caption .ladder.drawn [aria-current]::before{background:var(--pic) center/contain no-repeat;box-shadow:none;opacity:1;transform:translate(-50%,-50%) scale(1.22);filter:drop-shadow(0 0 5px rgba(242,178,107,.75))}
 #caption .ladder b{display:block;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
 #caption .ladder small{display:block;font-size:10px;white-space:nowrap}
 #caption .ladder .done{color:var(--text-2)}
@@ -402,7 +410,30 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .ladder [aria-current]::before{background:#f2b26b;box-shadow:0 0 0 3px rgba(242,178,107,.28)}
 #caption .src{display:block;margin-top:7px;font-size:10.5px;line-height:1.4;color:var(--text-3)}
 .tourNav{display:flex;align-items:center;gap:8px;margin-top:12px}
-.tourNav .count{font-size:12px;color:var(--text-3);min-width:44px;text-align:center}
+.tourNav .count{font-size:12px;color:var(--text-3);min-width:44px;height:32px;padding:0 4px;text-align:center;white-space:nowrap;border-radius:10px}
+.tourNav .count:not(:disabled){padding:0 9px;color:var(--text-2);font-variant-numeric:tabular-nums}
+.tourNav .count:not(:disabled)::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 2px 7px;border:solid currentColor;border-width:0 1.3px 1.3px 0;transform:rotate(-135deg) translate(-2px,-2px)}
+.tourNav .count[aria-expanded=true]::after{transform:rotate(45deg)}
+.tourNav .count:not(:disabled):hover,.tourNav .count[aria-expanded=true]{color:var(--text);background:var(--wash)}
+/* the list of the stages, by chapters, in the words' place (ui.js showContents) */
+#caption .chap{display:block;margin:0 26px 2px 0;font-size:10.5px;letter-spacing:.04em;color:var(--text-3)}
+#caption :is(.chap,p)[hidden],#toc[hidden]{display:none}
+#toc{margin:4px -12px 0 -8px;padding-right:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;min-height:0}
+#toc h3{margin:9px 8px 3px;font-size:11px;font-weight:600;color:var(--text-3)}
+#toc section:first-child h3{margin-top:2px}
+#toc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px}
+#toc button{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:4px 6px;border-radius:12px;font-size:12px;line-height:1.4;text-align:left;color:var(--text-2)}
+#toc button:hover{color:var(--text);background:var(--wash)}
+#toc button i{flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#0a0f1b;box-shadow:0 0 0 1px rgba(222,234,255,.35);transition:box-shadow .2s,scale .2s var(--ease)}
+#toc button:hover i{scale:1.06;box-shadow:0 0 0 1.5px rgba(222,234,255,.8)}
+#toc canvas{display:block;width:100%;height:100%;animation:fade .3s both}
+#toc small{display:block;font-size:10px;line-height:1.2;color:var(--text-3);font-variant-numeric:tabular-nums}
+#toc [aria-current] i{box-shadow:0 0 0 2px var(--on)}
+.chip.tale{gap:8px}
+.tale i{display:inline-flex;align-items:center}
+.tale i:empty{display:none}
+.tale img{display:block;width:17px;height:17px;margin-right:-3px;animation:fade .3s both}
+#toc [aria-current]{color:var(--text);background:var(--wash);font-weight:500}
 .tourNav .end{margin-left:auto}
 
 /* the scale rail */
@@ -473,7 +504,35 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .graph .cold{fill:rgba(140,190,255,.1)}
 #key .graph .late{fill:rgba(255,255,255,.08)}
 #key .time{margin-top:3px;color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums}
+#key .graph .hot{fill:rgba(255,120,70,.16)}
+#key .graph .many{stroke-width:1.7;stroke-linecap:round;opacity:.6}
 #key :is(.graph,.time)[hidden]{display:none}
+/* the magnifier of "how planets form" (lensview.js): the close-up in a round glass, its words under it; larger at a click */
+#lens{--size:min(268px,38vh);position:absolute;right:calc(var(--pad) + 76px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 94px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
+  text-align:center;animation:lens .5s var(--ease) both;-webkit-tap-highlight-color:transparent}
+#lens[hidden]{display:none}
+#lens[aria-pressed=true]{--size:min(480px,calc(100vh - 230px),46vw);cursor:zoom-out}
+#lens i{display:block;width:var(--size);height:var(--size);border-radius:50%;overflow:hidden;background:#05070d;
+  box-shadow:0 0 0 1.5px rgba(222,234,255,.75),0 0 0 6px rgba(150,180,235,.13),0 18px 44px rgba(0,0,0,.55),0 0 38px rgba(120,160,255,.12)}
+#lens canvas{display:block;width:100%;height:100%}
+#lens span{display:block;margin:13px -14px 0;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
+#lens:focus-visible{outline:none}#lens:focus-visible i{outline:2px solid var(--on);outline-offset:5px}
+@keyframes lens{from{opacity:0;scale:.86}}
+@media (prefers-reduced-motion:reduce){#lens{animation:none}}
+#app:is([data-opening],[data-state=stills],[data-state=loading]) #lens{display:none}
+/* (a panel at the side takes its place; on a phone it stands under the graph's title, small, and the words are for its large size) */
+#app.paneled #lens{display:none}
+@media (max-width:1100px) and (min-width:641px){#lens{--size:min(200px,34vh)}}
+@media (max-width:640px),(max-height:560px){
+  #lens{--size:118px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 104px);bottom:auto}
+  #lens:not([aria-pressed=true]) span{display:none}
+  #lens[aria-pressed=true]{--size:min(300px,calc(100vw - 2 * var(--pad) - 60px),44vh)}
+  #app:has(#home:not([hidden])) #lens{top:calc(var(--safe-t) + 146px)}
+  #app:not([data-present]):has(#key[open]:not([hidden])) #lens{display:none}
+}
+@media (max-height:560px) and (min-width:641px){#lens{left:auto;right:calc(var(--pad) + 70px);top:calc(var(--safe-t) + 60px)}}
+#app[data-present] #lens{--size:calc(268px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px)}
+#app[data-present] #lens span{font-size:calc(12px * var(--talk-k,1))}
 /* (the graph over the card on a wide page: the card's words scroll before it reaches the graph) */
 @media (min-width:1000px) and (min-height:601px){
   #app[data-state=ready]:has(#key[open] .graph:not([hidden])) #caption{max-height:calc(100% - var(--safe-t) - var(--safe-b) - 376px)}

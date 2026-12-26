@@ -1,0 +1,93 @@
+// The magnifier on the page (index.html #lens): the close-up of the stage of "how planets form" that is told (engine/closeups.js, drawn
+// by engine/lens.js), as round as a glass, with two lines from its rim to the place on the disk that it shows (engine/solids.js lead),
+// and what it shows in words. A click makes it large and small again, for a room. It moves with the stage's own clock, and rests as that
+// does. The same drawing makes the small balls that stand for the bodies in the picture and on the ladder of sizes. Where a second WebGL
+// 2 context is not to be had, the stages are told without it, and the bodies are dots.
+
+import { Lens } from './engine/lens.js';
+import { BODIES, CLOSEUPS } from './engine/closeups.js';
+
+// (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
+const MOMENTS = { matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 5, moon: 6.5, ages: 13, worlds: 3 };
+const RUNGS = ['grain', 'ice', 'rock', 'body', 'earth'];   // (the ladder's: dust, pebbles, planetesimals, protoplanets, planets)
+
+export class LensView {
+  constructor(app) {
+    this.app = app; this.el = document.getElementById('lens'); this.face = this.el.querySelector('canvas'); this.g = this.face.getContext('2d');
+    this.lens = null; this.id = null; this.kept = new Map();
+    this.el.addEventListener('click', () => { this.el.setAttribute('aria-pressed', String(!this.big)); this.say(); this.place(); this.draw(); });
+    new ResizeObserver(() => { this.place(); this.draw(); }).observe(this.face);
+  }
+  get big() { return this.el.getAttribute('aria-pressed') === 'true'; }
+  get ok() { return !!this.lens?.ok; }
+  // made at the first stage told, not with the page
+  ready() {
+    if (!this.lens) { this.lens = new Lens(document.createElement('canvas')); this.app.engine.solids.art = (name) => this.art(name); }
+    return this.ok;
+  }
+  // the close-up of a stage (null: none)
+  show(id) {
+    const on = !!id && this.ready() && !!CLOSEUPS[id];
+    if (on && id !== this.id) {
+      this.lens.shot.kept.clear();
+      // (one close-up gives way to the next)
+      if (this.id && !this.app.reduce) this.face.animate?.([{ opacity: 0, scale: 1.12 }, { opacity: 1, scale: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    }
+    this.id = on ? id : null; this.el.hidden = !on;
+    if (!on) { this.app.engine.solids.lens = null; this.el.setAttribute('aria-pressed', 'false'); return; }
+    this.say(); this.place(); this.draw();
+  }
+  say() {
+    if (!this.id) return;
+    const w = this.app.words.story.lens;
+    this.el.querySelector('span').textContent = w[this.id];
+    this.el.setAttribute('aria-label', `${w.title}: ${w[this.id]}`); this.el.title = this.big ? w.smaller : w.larger;
+  }
+  // where it is over the picture, for the lines from its rim
+  place() {
+    const s = this.app.engine.solids;
+    if (!this.id) { s.lens = null; return; }
+    const a = this.face.getBoundingClientRect(), b = document.getElementById('stage').getBoundingClientRect(), to = a.width > 8 ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top, r: a.width / 2 } : null, was = s.lens;
+    s.lens = to;
+    if (!was !== !to || (to && Math.abs(to.x - was.x) + Math.abs(to.y - was.y) + Math.abs(to.r - was.r) > 0.5)) { this.app.engine.linesKey = ''; this.app.engine.request(); }
+  }
+  // (at most 640 pixels across: a phone's three to a CSS pixel show no more in it)
+  draw() {
+    if (!this.id || !this.ok || !(this.face.clientWidth > 8)) return;
+    const { solids } = this.app.engine, set = this.app.story.set, px = Math.min(640, Math.round(this.face.clientWidth * Math.min(2, devicePixelRatio || 1)));
+    if (!this.lens.draw((b) => CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0 }), solids.t, px)) return;
+    if (this.face.width !== px) this.face.width = this.face.height = px;
+    this.g.drawImage(this.lens.canvas, 0, 0);
+  }
+  // a small ball: { canvas, fill } (null: not to be had)
+  art(name) {
+    let v = this.kept.get(name);
+    if (v === undefined) { const canvas = this.ok && BODIES[name] ? this.lens.sprite(BODIES[name], 112) : null; v = canvas && { canvas, fill: BODIES[name].fill }; if (v || this.ok) this.kept.set(name, v); }
+    return v;
+  }
+  // the ladder's rungs, as pictures' addresses
+  rungs() { return this.ready() ? RUNGS.map((n) => this.art(n)?.canvas.toDataURL()) : []; }
+  // the small pictures of the close-ups of these stages, one after another as the page has the time, so that a list opens at once:
+  // put(id, canvas) places each; it stops when put says so (false)
+  thumbs(ids, put) {
+    if (!this.ready()) return;
+    const [id, ...rest] = ids, { lens } = this;
+    if (!id) return;
+    let v = this.kept.get(`#${id}`);
+    if (!v) {
+      const { kept } = lens.shot;
+      lens.shot.kept = new Map(); v = lens.sprite((b) => CLOSEUPS[id](b, MOMENTS[id] ?? 6, { m: 120 }), 104, false); lens.shot.kept = kept;
+      if (v) this.kept.set(`#${id}`, v);
+    }
+    if (v && put(id, v) === false) return;
+    requestAnimationFrame(() => this.thumbs(rest, put));
+  }
+  // onto a picture saved of the page (main.js picture), k its pixels to a CSS pixel
+  paint(g, k) {
+    const at = this.id && this.app.engine.solids.lens;
+    if (!at || !this.face.width) return;
+    const x = at.x * k, y = at.y * k, r = at.r * k;
+    g.save(); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.clip(); g.drawImage(this.face, x - r, y - r, 2 * r, 2 * r); g.restore();
+    g.lineWidth = 1.5 * k; g.strokeStyle = 'rgba(222,234,255,.75)'; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+  }
+}

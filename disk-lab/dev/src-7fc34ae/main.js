@@ -20,6 +20,7 @@ import { letter, bigLettering } from './lettering.js';
 import { videoBusy } from './video.js';
 import { takeOldLink } from './oldscenes.js';
 import { openingWanted, startOpening } from './opening.js';
+import { LensView } from './lensview.js';
 import { Story } from './story.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
@@ -181,7 +182,7 @@ const app = {
   setLang(lang) {
     this.state.lang = lang;
     storeSet('dl-dev-lang', lang);
-    if (this.story?.on) this.engine.solids.data.names = this.words.opening;   // (the planets' names in the picture)
+    if (this.story?.on) Object.assign(this.engine.solids.data, { names: this.words.opening, words: this.words.story.marks });   // (the planets' names in the picture)
     this.ui.text();
     this.writeHash();
   },
@@ -457,6 +458,7 @@ const app = {
       c.width = img.width; c.height = img.height;
       g.putImageData(img, 0, 0);
       if (lc && lc.width && e.lines.drawn) g.drawImage(lc, 0, 0, c.width, c.height);   // (the field lines over it)
+      this.lens?.paint(g, c.width / e.size.css.w);
       const { w: cw, h: ch } = e.size.css;
       this.lastLetter = letter(c, this.ui, { k: c.width / cw, s: s ?? (large ? bigLettering(cw, ch) : 1), mark });
       return new Promise((done) => c.toBlob(done, 'image/png'));
@@ -524,7 +526,7 @@ async function start() {
     onFlight: (on) => { if (!on) app.writeHash(); }
   });
   app.talk = new Talk(app);
-  app.story = new Story(app);
+  app.story = new Story(app); app.lens = new LensView(app);
   app.ui = new UI(app);
   // the first view: the link's, or its place's, or the whole disk (the place's field lines unless the link hides them)
   app.applyShow();
@@ -612,7 +614,7 @@ async function start() {
   });
   window.addEventListener('blur', armRest);
   // (the ionization's marks began to move: by a look, a cut, a switch, or, already, the link the page was opened with)
-  e.on((kind) => { if (kind === 'marks') armRest(); });
+  e.on((kind) => { if (kind === 'marks') armRest(); else if (kind === 'solids') app.lens.draw(); });
   armRest();
   window.addEventListener('focus', () => { lastInput = performance.now(); armRest(); });
   e.setHidden(document.hidden);
