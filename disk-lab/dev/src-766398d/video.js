@@ -293,6 +293,7 @@ export async function makeVideo(app, o = {}) {
       if (ex.error) throw new Error(ex.error);
       g2.putImageData(img, 0, 0);
       const lc = e.lines && e.lines.canvas;
+      if (e.solids?.dust?.on) g2.drawImage(e.solids.dust.canvas, 0, 0, w, h);
       if (lc && lc.width && e.lines.drawn) g2.drawImage(lc, 0, 0, w, h);
       letter(c, ui, { k: h / EX_CSS_H, s, mark });
       const queued = performance.now();

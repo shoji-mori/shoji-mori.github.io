@@ -21,9 +21,10 @@ vec4 nd(vec3 x){
     v*vec3(k1+k4*u.y+k6*u.z+k7*u.y*u.z,k2+k5*u.z+k4*u.x+k7*u.z*u.x,k3+k6*u.x+k5*u.y+k7*u.x*u.y));
 }
 // (the same without its slope, each finer part turned: no grid shows)
-float soft(vec3 p,int n){const mat3 Q=mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64);float s=0.,a=.5;for(int i=0;i<n;i++){s+=a*nd(p).x;a*=.5;p=Q*p*2.03+1.7;}return s;}
+const mat3 Q=mat3(0.,.8,.6,-.8,.36,-.48,-.6,-.48,.64);
+float soft(vec3 p,int n){float s=0.,a=.5;for(int i=0;i<n;i++){s+=a*nd(p).x;a*=.5;p=Q*p*2.03+1.7;}return s;}
 // (w: a pixel's width there, in p's units. Parts finer than some two pixels go over into their mean: left in, they sparkle)
-vec4 fbm(vec3 p,int n,float w){vec4 s=vec4(0.);float a=.5,f=1.;for(int i=0;i<n;i++){float k=1.-smoothstep(.2,.55,w*f);if(k>0.){vec4 v=nd(p*f+float(i)*7.3);s+=vec4(a*mix(.48,v.x,k),k*a*f*v.yzw);}else s.x+=.48*a;a*=.5;f*=2.03;}return s;}
+vec4 fbm(vec3 p,int n,float w){vec4 s=vec4(0.);float a=.5,f=1.;mat3 m=mat3(1.);for(int i=0;i<n;i++){float k=1.-smoothstep(.2,.55,w*f);if(k>0.){vec4 v=nd(m*p*f+float(i)*7.3);s+=vec4(a*mix(.48,v.x,k),k*a*f*(v.yzw*m));}else s.x+=.48*a;a*=.5;f*=2.03;m=Q*m;}return s;}
 vec4 fbm(vec3 p,int n){return fbm(p,n,0.);}`;
 
 const BACK = `#version 300 es
@@ -44,7 +45,7 @@ void main(){
     float e=fwidth(p.x);
     for(int k=0;k<3;k++){
       float f=k==0?3.7:k==1?7.9:15.3,t=.6+1.1*float(k);vec2 g=mat2(cos(t),sin(t),-sin(t),cos(t))*p*f+3.7*float(k),i=floor(g);vec3 h=h3(ivec3(i,k+3)),v=h3(ivec3(i,k+40));
-      vec2 d=(g-i-(.07+.86*h.xy))/f/e;float on=step(h.z,k==0?.42:.34),b=(k==0?.55:k==1?.28:.13)*(.35+1.5*v.x*v.x*v.x);
+      vec2 d=(g-i-(.07+.86*h.xy))/f/e;float on=step(h.z,k==0?.42:.34),b=(k==0?.55:k==1?.24:.10)*(.22+1.9*pow(v.x,5.));
       c+=K.y*on*b*mix(vec3(1.,.80,.58),vec3(.74,.86,1.),smoothstep(.1,.6,v.y))*(exp(-dot(d,d)*.62)+(k==0?.10*exp(-dot(d,d)*.09):0.));
     }
   }
@@ -125,7 +126,9 @@ void main(){
   if(k==${KIND.core}){   // (a cloud's core: S.x how it is turned, S.y how flat, 1 round, S.z how far it has fallen together)
     if(rr>1.)discard;
     vec2 q=mat2(cos(vS.x),-sin(vS.x),sin(vS.x),cos(vS.x))*p;q.y/=max(vS.y,.1);
-    float n=soft(vec3(p*1.5+vK.y,time*.03),4)-.47,m=soft(vec3(p*4.1+n*1.5+vK.y+3.,time*.05),5)-.47;
+    float n=soft(vec3(p*1.5+vK.y,time*.03),4)-.47,m=0.;
+    // (its finer parts move in and round, the quicker the farther it has fallen: two patterns that run inward in turn, each unseen as it starts anew)
+    for(int i=0;i<2;i++){float u=fract(time*.16+.5*float(i)),g=vS.z*.9*u/(.35+rr),x=cos(g),y=sin(g);m+=(1.-abs(2.*u-1.))*(soft(vec3(mat2(x,-y,y,x)*p*(3.4+(1.+2.2*vS.z)*u)+n*1.5+vK.y+3.+7.*float(i),1.),4)-.47);}
     float R=length(q)*(1.+.55*n)+.16*m,rc=mix(.45,.10,vS.z),N=pow(1.+R*R/(rc*rc),-.75),g=1.-exp(-smoothstep(1.02,.35,R)*(mix(1.5,4.,vS.z)*N+.45)*max(0.,1.+2.2*m));
     vec3 e=mix(c*1.15,vec3(.055,.042,.045),smoothstep(.12,.75,N))*(.75+1.5*max(m+.2,0.));   // (its outside in the light of other stars, its inside dark)
     e+=vec3(1.,.44,.2)*vS.z*vS.z*(1.1*exp(-9.*length(q))+.34*exp(-3.2*length(q)))*(1.+1.2*m);o=vec4(e*g,g)*a;return;
@@ -174,14 +177,15 @@ void main(){
   if(k==${KIND.bubble}){   // (a ball of gas: clear, its rim bright)
     float z=sqrt(max(0.,1.-rr)),e=smoothstep(1.,1.-2.*w,r);vec3 n=vec3(p,z),H=normalize(L+vec3(0.,0.,1.));
     float fr=pow(1.-z,2.2),d=max(dot(n,L),0.),s=pow(max(dot(n,H),0.),60.);
-    float g=(.24+.62*fr+.18*d)*a*e;o=vec4((c*(.55+.7*d+.8*fr))*g+vec3(1.)*s*.8*a*e,g);return;
+    float g=(.24+.62*fr+.18*d)*a*e;o=vec4((c*(.55+.7*d+.8*fr))*g+vec3(1.)*s*.42*a*e,g);return;
   }
   if(k==${KIND.sun}){
     // (fine grains, broad patches, some dark spots)
     float z=sqrt(max(0.,1.-rr)),e=smoothstep(1.+w,1.-w,r);vec3 n=vec3(p,z);
-    float q=w/max(z,.25),g=fbm(n*26.+vec3(time*.2,0.,time*.09),3,26.*q).x,h=fbm(n*3.1+vec3(time*.05,0.,2.),3,3.1*q).x,m=.30+.70*pow(z,.7);
-    vec3 b=pow(c,vec3(1.35))*(1.08*m+.5*(g-.42)*m+.55*(h-.42));b*=1.-.6*smoothstep(.66,.74,fbm(n*3.6+9.,3,3.6*q).x);float cor=exp(-9.*max(r-1.,0.))*.75*smoothstep(1.35,1.05,r);
-    o=vec4(film(b*1.12)*e+(1.-e)*cor*c,e+(1.-e)*cor*.4)*a;return;
+    float q=w/max(z,.25),g=fbm(n*26.+vec3(time*.2,0.,time*.09),3,26.*q).x,h=fbm(n*3.1+vec3(time*.05,0.,2.),3,3.1*q).x;
+    // (its limb darker, the more so the shorter the light: as the Sun's)
+    vec3 m=1.-vec3(.52,.68,.84)*(1.-z),b=pow(c,vec3(1.35))*m*(1.62+.75*(g-.42)+.6*(h-.42));b*=1.-.6*smoothstep(.66,.74,fbm(n*3.6+9.,3,3.6*q).x);float q1=max(r-1.,0.),cor=(.62*exp(-26.*q1)+.26*exp(-6.*q1))*smoothstep(1.35,1.05,r);
+    o=vec4(film(b*1.12)*e+(1.-e)*cor*mix(vec3(1.,.62,.30),c,.4),e+(1.-e)*cor*.4)*a;return;
   }
   mat3 M=turn(vS.x,vS.y);float lump=k==${KIND.rock}||k==${KIND.ice}?vS.z:0.,R=1.,z=sqrt(max(0.,1.-rr));vec3 n=vec3(p,z),m;vec4 lo=vec4(0.);float e=smoothstep(R+w,R-w,r);
   // (a lumpy one: its surface looked for along the line of sight, from the front inward; e, at its outline, by how near the line passed)
@@ -205,12 +209,13 @@ void main(){
     float d=max(dot(n,L),0.),b=.5+.5*dot(n,L);
     o=vec4(film(c*(1.25*d+.16*b*T*3.)+c*.25*pow(1.-mu,3.)*T)*e*a,e*a);return;
   }
-  vec3 q=m*1.0+vK.y*5.1;float fp=w/max(mu,.3);   // (fp: a pixel's width on the ball)
+  if(lump>0.){vec3 g=(lump*1.35*lo.yzw)*M;mu=max(normalize(n-(g-n*dot(g,n))).z,0.);}   // (a lump's own slant: by its place alone its far slope counted as the limb, and lay there smooth)
+  vec3 q=m*1.0+vK.y*5.1;float fp=w/max(mu,.14);   // (fp: a pixel's width on the ball, where the ground slants away along the slant)
   if(k==${KIND.rock}||k==${KIND.ice}||k==${KIND.molten}){
     float ro=vC.w;vec4 f=fbm(q*3.1,5,3.1*fp),h=vec4(0.);
     h+=ro*.34*vec4(f.x,f.yzw*3.1);
     if(k!=${KIND.molten}&&ro>.35){vec4 A=pits(m+vK.y,2.1,.62,fp),B=pits(m*1.01+3.+vK.y,4.6,.6,fp);h+=(ro-.2)*(1.05*(A+B)+pits(m+9.,10.,.55,fp));}
-    vec3 g=lump*1.35*lo.yzw+h.yzw;g=g*M;   // (back to the eye's frame: M's transpose)
+    vec3 g=lump*1.35*lo.yzw+h.yzw*smoothstep(0.,.12,mu);g=g*M;   // (back to the eye's frame: M's transpose)
     N=normalize(n-(g-n*dot(g,n)));ao=clamp(.72+2.2*(h.x-.17*ro)+.5*(f.x-.45),.35,1.15);
     al=c*(.62+.8*f.x);
     if(k==${KIND.ice}){al=mix(al,vec3(.93,.98,1.),.35*smoothstep(.4,.62,f.x));gloss=.5;}
@@ -240,16 +245,16 @@ void main(){
     al=mix(al,vec3(.95),cl*.92);gloss=(1.-land)*(1.-cl)*.9;
   }
   float nl=dot(N,L),d=nl>0.?nl*nl/(nl+.05):0.,ls=d/(d+max(dot(N,vec3(0.,0.,1.)),0.)+.12)*1.45;
-  bool soft=k==${KIND.giant}||k==${KIND.earth};
-  vec3 c1=al*(soft?1.55*max(nl*.92+.08,0.):1.7*mix(d,ls,.55)*ao)*vec3(1.06,1.,.93)+al*T*(.35+.65*(.5+.5*N.y))*ao*.36;
+  bool soft=k==${KIND.giant}||k==${KIND.earth};   // (clouds and air: the day fades into the night evenly, and the night is dark)
+  vec3 c1=al*(soft?1.6*pow(max(nl*.9+.1,0.),1.5):1.7*mix(d,ls,.55)*ao)*vec3(1.06,1.,.93)+al*T*(.35+.65*(.5+.5*N.y))*ao*(soft?.13:.36);
   if(k==${KIND.ice})c1+=al*vec3(.5,.75,1.)*(.10*pow(1.-mu,1.6)+.12)*max(dot(n,L)*.7+.3,0.);
   if(gloss>0.)c1+=gloss*pow(max(dot(N,normalize(L+vec3(0.,0.,1.))),0.),k==${KIND.ice}?26.:70.)*(k==${KIND.ice}?.5:1.1);
-  c1+=al*T*(k==${KIND.earth}?.5:soft?.2:.06)*pow(1.-mu,4.);
+  if(k==${KIND.earth})c1+=al*T*.3*pow(1.-mu,4.);
   if(seam>0.)add+=heat(.8)*seam*(.35+.9*fbm(q*5.,3,5.*fp).x)*smoothstep(0.,.06,vK.w);
   vec4 body=vec4(film(c1+add),1.)*e;
   if(air){   // (its air, over its edge and past it)
     vec3 ac=k==${KIND.earth}?vec3(.32,.6,1.):k==${KIND.molten}?vec3(1.,.42,.12)*min(1.9*vK.w,.25+vK.w):mix(c,vec3(.5,.7,1.),vS.w)*(.3+.7*vK.w*2.);
-    float day=clamp(dot(n,L)*1.3+.35,0.,1.);if(k==${KIND.molten})day=1.;
+    float day=clamp(dot(n,L)*1.3+(k==${KIND.earth}?.3:.08),0.,1.);if(k==${KIND.molten})day=1.;
     float th=k==${KIND.earth}?.055:k==${KIND.molten}?.12:.03,out1=exp(-max(r-1.,0.)/th)*smoothstep(1.35,1.1,r)*(k==${KIND.earth}?.85:.55);
     float in1=k==${KIND.molten}?.16:.6;if(k==${KIND.molten})out1*=.7;
     body.rgb+=e*ac*day*in1*pow(1.-mu,3.2);body+=halo*vec4(ac*day*out1,day*out1*.35);
@@ -282,7 +287,11 @@ export class Shot {
   }
   // a longer line through the points `at`, of one strength; and one from a head, at[0], that fades and thins to its end
   way(at, w, c, a) { for (let i = 1; i < at.length; i++) this.piece(at[i], at[i - 1], w, c, a, 1, 1); }
-  trail(at, w, c, a, thin = 0.35) { const n = at.length - 1; for (let i = 0; i < n; i++) this.piece(at[i], at[i + 1], w * (1 - (1 - thin) * i / n), c, a * (1 - i / n), (n - i - 1) / (n - i), (1 - (1 - thin) * (i + 1) / n) / (1 - (1 - thin) * i / n)); }
+  trail(at, w, c, a, { thin = 0.35, point = true } = {}) {
+    const n = at.length - 1, [A, B] = at, l = Math.hypot(A[0] - B[0], A[1] - B[1]) || 1;
+    if (point) this.piece(A, A.map((v, k) => v + (v - B[k]) * 5 * w / l), w, c, a, 0.15, 0.15);   // (its head runs to a point: cut straight it looked like a stick. Not where a body is at its head)
+    for (let i = 0; i < n; i++) this.piece(at[i], at[i + 1], w * (1 - (1 - thin) * i / n), c, a * (1 - i / n), (n - i - 1) / (n - i), (1 - (1 - thin) * (i + 1) / n) / (1 - (1 - thin) * i / n));
+  }
   piece(A, B, w, c, a, far, thin) {
     if (this.n >= MAX || !(a > 0.004)) return;
     this.raw.set([A[0], A[1], A[2], w, KIND.streak, 0, a, 0, c[0], c[1], c[2], thin, B[0], B[1], B[2], 1 + far], FLOATS * this.n++);

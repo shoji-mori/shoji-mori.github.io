@@ -67,7 +67,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #app{position:fixed;inset:0;user-select:none;-webkit-user-select:none}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:var(--night)}
 #stage:active{cursor:grabbing}
-#lines{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#dust{opacity:0;transition:opacity .6s}
+#lines,#dust{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 
 /* chips: the one button style, a capsule; a flat fill of the glass it is on (no glass on glass: "the glass" below). The chips that
