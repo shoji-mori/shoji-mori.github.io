@@ -156,8 +156,9 @@ export function infall(th0, ph0, left, Rc) {
 // apart (Kruijer et al. 2017); Mars, half of it at 1.8 (+0.9, -1.0) (Dauphas & Pourmand 2011), who give 50-150 for the Moon's impact
 // (last: until when it is disputed. By their aluminium the chondrules begin only 1.8 million years after: Pape et al. 2019)
 export const AGES = [['cai', 0, 0.04, true], ['iron', 0.1, 0.3, true], ['jupiter', 0, 1, false], ['chondrule', 0, 2.6, true, 1.8], ['mars', 0.8, 2.7, true], ['moon', 50, 150, true]];
-// The planets of Kepler-11: [orbit (au), radius (Earth radii), name] (Lissauer et al. 2013, as the NASA Exoplanet Archive gives them)
-export const KEPLER11 = [[0.091, 1.8, 'b'], [0.107, 2.87, 'c'], [0.155, 3.12, 'd'], [0.195, 4.19, 'e'], [0.25, 2.49, 'f'], [0.466, 3.33, 'g']];
+// The planets of Kepler-11: [orbit (au), radius (Earth radii), name, mass (Earth masses; of g only that it is under 25)] (Lissauer et al.
+// 2013, arXiv:1303.0227, table 4)
+export const KEPLER11 = [[0.091, 1.8, 'b', 1.9], [0.107, 2.87, 'c', 2.9], [0.155, 3.12, 'd', 7.3], [0.195, 4.19, 'e', 8], [0.25, 2.49, 'f', 2], [0.466, 3.33, 'g', null]];
 
 // The giant planets of the Solar System after the gas: from a compact row (5.4, 8.7, 15 and 20 au, the example of Nesvorny 2018, his
 // Figure 1) to where they are, as they throw the small icy bodies outside them about; Neptune's way e-folds in 1e7 yr (his section 11:

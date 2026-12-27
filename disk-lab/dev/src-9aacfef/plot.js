@@ -8,7 +8,7 @@ import * as F from './model/form.js';
 import { GRID, WORLDS } from './model/worlds.js';
 import { clockOf, MOON } from './engine/solids.js';
 
-export const W = 232, H = 156;
+export const W = 340, H = 150;
 const L = 36, R = 7, T = 21, B = 30, GAS = '#5b9bf0', SOLID = '#cf7f3c', REF = '#8d97a8';
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', sup = (e) => '10' + String(e).replace('-', '⁻').replace(/\d/g, (d) => SUP[d]);
 const f1 = (x) => x.toFixed(1);
@@ -21,7 +21,7 @@ class Frame {
     this.X = (v) => L + (W - L - R) * u(x, v); this.Y = (v) => H - B - (H - T - B) * u(y, v);
     for (const [v, t] of y.at) this.out.push(`<path class="grid" d="M${L} ${f1(this.Y(v))}H${W - R}"/>`, this.word(L - 4, this.Y(v) + 3, t, 'end'));
     for (const [v, t] of x.at) this.out.push(`<path class="grid" d="M${f1(this.X(v))} ${H - B}v3"/>`, this.word(this.X(v), H - B + 13, t, this.X(v) > W - 16 ? 'end' : 'middle'));
-    this.out.push(`<path class="axis" d="M${L} ${T}V${H - B}H${W - R}"/>`, this.word(2, 9, ny), this.word(W - R, H - 2, nx, 'end'));
+    this.out.push(`<path class="axis" d="M${L} ${T}V${H - B}H${W - R}"/>`, this.word(2, 9, ny), this.word(W - R, H - 3.5, nx, 'end'));
   }
   word(x, y, t, anchor = 'start', cls = '') { return `<text x="${f1(x)}" y="${f1(y)}" text-anchor="${anchor}"${cls ? ` class="${cls}"` : ''}>${t}</text>`; }
   say(...a) { this.out.push(this.word(...a)); }
@@ -32,6 +32,8 @@ class Frame {
     this.out.push(`<path d="${this.path(Array.from({ length: n + 1 }, (_, i) => [at(i), fn(at(i))]))}" stroke="${col}" stroke-width="${w}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
   }
   dot(a, b, col = '#fff', r = 4) { return `<circle cx="${f1(this.X(a))}" cy="${f1(this.Y(b))}" r="${r}" fill="${col}" class="dot"/>`; }
+  // what the stage follows, in the picture and in the magnifier: ringed here as there (none: beyond the frame)
+  followed(a, b, col = '#fff', r = 4) { return a >= this.x.lo && a <= this.x.hi && b >= this.y.lo && b <= this.y.hi ? `${this.dot(a, b, col, r)}<circle cx="${f1(this.X(a))}" cy="${f1(this.Y(b))}" r="${r + 4}" class="ring"/>` : ''; }
   life(w, x = W - R - 1, anchor = 'end', y = F.T_DISK) { this.out.push(`<path d="M${L} ${f1(this.Y(y))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`, this.word(x, this.Y(y) - 3, w, anchor, 'ref')); }
 }
 // (how a language writes years, words.js ticks; else powers of ten)
@@ -47,7 +49,7 @@ const SHEET = {
     const f = new Frame({ lo: 5, hi: 3000, at: [[10, '10'], [100, '100'], [1000, '1000']] }, { lo: 0.05, hi: 30, at: [[0.1, '0.1'], [1, '1'], [10, '10']] }, w.orbit, w.speed), v = (r) => 29.78 / Math.sqrt(r), j = 30 * v(30);
     f.curve(v, REF, { w: 1.4 }); f.curve((r) => j / r, GAS, { from: 30 }); f.curve((r) => j / r, GAS, { to: 30, dash: true, w: 1.2 });
     f.out.push(f.dot(30, v(30)), f.word(Math.max(f.X(30) - 2, L + 5 + wide(w.edge)), f.Y(v(30)) + 15, w.edge, 'end'), f.word(f.X(420), f.Y(v(420)) - 6, w.orbital, 'start', 'ref'), f.word(f.X(230), f.Y(j / 230) + 13, w.spin, 'end'));
-    f.now = ({ s }) => { const r = Math.max(30, 2600 * Math.pow(30 / 2600, (s % 6) / 4.6)); return f.dot(r, j / r, GAS, 4.5); };
+    f.now = ({ s, r = Math.max(30, 640 * Math.pow(1 - (s % 9) / 9, 1.35)) }) => f.followed(Math.max(30, r), j / Math.max(30, r), GAS);
     return f;
   },
   matter(w) {
@@ -62,7 +64,7 @@ const SHEET = {
     const f = new Frame({ lo: 0, hi: 12, at: [[0, '0'], [2.5, '2.5'], [5, '5'], [10, '10']], log: false }, { lo: 0, hi: 100, at: [[0, '0'], [37, '37'], [50, '50'], [100, '100']], log: false }, w.age, w.share);
     f.curve((t) => 100 * F.withDisk(t * 1e6), GAS);
     f.out.push(`<path d="M${f1(f.X(5))} ${f1(f.Y(50))}H${f1(f.X(10))}" stroke="${REF}" stroke-width="3"/>`, f.word(f.X(7.5), f.Y(50) - 7, w.near, 'middle', 'ref'));
-    f.now = ({ years }) => f.dot(years / 1e6, 100 * F.withDisk(years));
+    f.now = ({ years }) => f.followed(years / 1e6, 100 * F.withDisk(years));
     return f;
   },
   settle(w) {
@@ -71,7 +73,7 @@ const SHEET = {
     f.say(f.X(42), f.Y(3) - 4, w.limit, 'start', 'ref');
     for (const r of at) f.say(f.X(F.growTime(r) * Math.log(1.2e3)) - 5, f.Y(0.12), `${r} au`, 'end');
     f.over = true;
-    f.now = ({ years }) => `<path class="when" d="M${f1(f.X(years))} ${T}V${H - B}"/>` + at.map((r) => f.dot(years, F.grown(years, r, 1e-4, 3))).join('');
+    f.now = ({ years }) => `<path class="when" d="M${f1(f.X(years))} ${T}V${H - B}"/>` + at.map((r) => f[r === 3 ? 'followed' : 'dot'](years, F.grown(years, r, 1e-4, 3))).join('');
     return f;
   },
   snow(w) {
@@ -79,14 +81,14 @@ const SHEET = {
     f.out.push(`<path d="M${L} ${f1(f.Y(1))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`, f.word(L + 4, f.Y(1) + 11, w.earth, 'start', 'ref'));
     f.curve((t) => F.snowAt(t, true), SOLID); f.curve((t) => F.snowAt(t), GAS);
     f.say(f.X(5.5e5), f.Y(F.snowAt(5.5e5, true)) - 7, w.turbulent); f.say(f.X(7e5), f.Y(F.snowAt(7e5)) + 27, w.magnetic, 'middle');
-    f.now = ({ years }) => f.dot(years, F.snowAt(years), GAS) + f.dot(years, F.snowAt(years, true), SOLID);
+    f.now = ({ years }) => f.followed(years, F.snowAt(years), GAS) + f.dot(years, F.snowAt(years, true), SOLID);
     return f;
   },
   drift(w, o) {
     const f = new Frame({ lo: 1e-4, hi: 3e7, at: SIZES }, { lo: 1e2, hi: 1e10, at: decades(2, 10, 2) }, w.size, w.fall);
     const time = (a) => F.fallTime(F.stokes(a, 5), 5);
     f.life(w.life, f.X(o.at || 60), 'middle'); f.curve(time, SOLID, { n: 200 });
-    for (const [a, name, dx, dy, anchor] of [[1e-3, w.dust, 7, -2, 'start'], [100, w.metre, 0, -21, 'middle'], [1e6, w.big, -7, -2, 'end']]) if (name) f.out.push(f.dot(a, time(a)), f.word(f.X(a) + dx, f.Y(time(a)) + dy, name, anchor));
+    for (const [a, name, dx, dy, anchor] of [[1e-3, w.dust, 7, -2, 'start'], [100, w.metre, 0, -15, 'middle'], [1e6, w.big, -7, -2, 'end']]) if (name) f.out.push(f[a === 100 ? 'followed' : 'dot'](a, time(a)), f.word(f.X(a) + dx, f.Y(time(a)) + dy, name, anchor));
     return f;
   },
   // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 7 au, and which way the pebbles go
@@ -96,7 +98,7 @@ const SHEET = {
     let top = a; for (let r = a; r < 1.8 * a; r += 0.01) if (fn(r) > fn(top)) top = r;
     f.curve((r) => p(r) / at5, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 });
     const y = f.Y(fn(top)), x = f.X(top), arrow = (x0, x1, yy) => `<path d="M${f1(x0)} ${f1(yy)}H${f1(x1)}m${x1 > x0 ? -4 : 4} -3l${x1 > x0 ? 4 : -4} 3l${x1 > x0 ? -4 : 4} 3" stroke="${SOLID}" stroke-width="1.6"/>`;
-    f.out.push(arrow(f.X(15), x + 9, y + 18), f.dot(top, fn(top), SOLID, 4.5), f.word(W - R + 1, y - 10, w.peak, 'end'), f.word(f.X(a), H - B - 5, w.planet, 'middle', 'ref'));
+    f.out.push(arrow(f.X(15), x + 9, y + 18), f.followed(top, fn(top), SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'), f.word(f.X(a), H - B - 5, w.planet, 'middle', 'ref'));
     return f;
   },
   clump(w, o) {
@@ -107,6 +109,9 @@ const SHEET = {
     let a = 1e7; const from = W - R - 1 - wide(w.planetesimal); while (f.X(a) > from - 5) a /= 1.1;
     f.out.push(`<path d="M${f1(p[0])} ${f1(p[1])}C${f1(p[0] + 12)} ${T + 2} ${f1(c[0])} ${f1(c[1])} ${f1(q[0])} ${f1(q[1])}" stroke="#fff" stroke-width="1.6"/><path d="M${wing(0.45)}L${f1(q[0])} ${f1(q[1])}L${wing(-0.45)}" stroke="#fff" stroke-width="1.6"/>`,
       f.dot(1, time(1)), f.dot(1e7, time(1e7)), f.word(p[0] - 6, p[1] + 18, w.pebble, 'end'), f.word(W - R - 1, f.Y(time(a)) + 8, w.planetesimal, 'end'));
+    // (the one in the magnifier: along that leap as its pebbles fall together)
+    const P0 = [f.X(1), f.Y(time(1))], P3 = [f.X(1e7), f.Y(time(1e7))], way = (u, k) => (1 - u) ** 3 * P0[k] + 3 * u * (1 - u) ** 2 * (k ? T + 2 : P0[0] + 12) + 3 * u * u * (1 - u) * c[k] + u ** 3 * P3[k];
+    f.now = ({ u = 1 }) => `<circle cx="${f1(way(u, 0))}" cy="${f1(way(u, 1))}" r="4" fill="#fff" class="dot"/><circle cx="${f1(way(u, 0))}" cy="${f1(way(u, 1))}" r="8" class="ring"/>`;
     return f;
   },
   oligarch(w, o) {
@@ -114,15 +119,15 @@ const SHEET = {
     f.out.push(`<path d="M${L} ${f1(f.Y(F.CORE))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`, f.word(L + 4, f.Y(F.CORE) - 3, w.core, 'start', 'ref'));
     f.curve((r) => F.isolation(r), SOLID, { to: 28, dash: true, w: 1.2, n: 300 });
     for (const [id, [a, m]] of Object.entries(F.SOLAR)) f.out.push(f.dot(a, m, REF, 2.6), f.word(f.X(a) + (id === 'neptune' ? 4 : id === 'mercury' ? 7 : 0), f.Y(m) + (id === 'mercury' || id === 'mars' || id === 'uranus' ? 11 : -5), o.short[id], 'middle', 'ref'));
-    f.now = ({ years }) => `<path d="${f.path(Array.from({ length: 161 }, (_, i) => { const r = 0.4 * Math.pow(70, i / 160); return [r, F.embryo(years, r)]; }))}" stroke="${SOLID}" stroke-width="2.4"/>`;
+    f.now = ({ years, r }) => `<path d="${f.path(Array.from({ length: 161 }, (_, i) => { const x = 0.4 * Math.pow(70, i / 160); return [x, F.embryo(years, x)]; }))}" stroke="${SOLID}" stroke-width="2.4"/>` + (r ? f.followed(r, F.embryo(years, r)) : '');
     return f;
   },
   pebble(w) {
     const f = new Frame({ lo: 3e4, hi: 3e7, at: years(w, 5, 7) }, { lo: 1e-2, hi: 100, at: [[0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10'], [100, '100']] }, w.year, w.mass), x = f.X(F.T_DISK), top = F.hold(5.2);
     f.out.push(`<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="late"/>`, f.word(W - R - 3, T + 10, w.life, 'end', 'ref'));
     f.curve((t) => F.embryo(t, 5.2), REF, { dash: true, w: 1.4 }); f.curve((t) => F.onPebbles(t), SOLID, { to: 3e6, n: 200 });
-    f.say(f.X(2.9e5), f.Y(0.45), w.pebbles); f.say(L + 4, f.Y(0.0125), w.seed, 'start', 'ref'); f.say(W - R - 3, f.Y(0.017), w.planetesimals, 'end', 'ref'); f.say(f.X(3.2e5), f.Y(top) - 6, w.hold, 'end');
-    f.now = ({ years }) => f.dot(years, F.onPebbles(years));
+    f.say(f.X(3.4e5), f.Y(0.24), w.pebbles); f.say(L + 4, f.Y(0.0125), w.seed, 'start', 'ref'); f.say(W - R - 3, f.Y(0.017), w.planetesimals, 'end', 'ref'); f.say(f.X(3.2e5), f.Y(top) - 6, w.hold, 'end');
+    f.now = ({ years }) => f.followed(years, F.onPebbles(years));
     return f;
   },
   gas(w) {
@@ -136,7 +141,7 @@ const SHEET = {
       f.out.push(`<path d="${f.path(pts)}" stroke="${col}" stroke-width="${dash ? 1.2 : 2.2}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
     }
     f.say(f.X(0.42), f.Y(60), w.cores[0]); f.say(f.X(0.5), f.Y(5) + 11, w.cores[1]); f.say(f.X(1), f.Y(10.8) - 8, w.cores[2], 'start', 'ref');
-    f.now = ({ m }) => f.dot(m >= 317 ? F.runaway() / 1e6 : F.runaway() / 1e6 * (1 - Math.pow(m / 10, -3)), Math.max(10, Math.min(m, 317.8)));
+    f.now = ({ m }) => f.followed(m >= 317 ? F.runaway() / 1e6 : F.runaway() / 1e6 * (1 - Math.pow(m / 10, -3)), Math.max(10, Math.min(m, 317.8)));
     return f;
   },
   unstable(w, o) {
@@ -145,13 +150,14 @@ const SHEET = {
     f.out.push(`<rect x="${L}" y="${f1(y)}" width="${W - R - L}" height="${f1(H - B - y)}" class="hot"/>`, `<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="cold"/>`, f.word(L + 5, H - B - 6, w.breaks), f.word(W - R - 3, T + 10, w.cools, 'end'));
     f.curve((r) => F.toomre(r), GAS, { to: 30 }); f.curve(F.toomreHeavy, SOLID, { to: edge, w: 2.2 });
     f.say(f.X(9), f.Y(F.toomre(9)) - 9, w.model); f.say(L + 5, f.Y(1.65), w.heavy(many));
+    f.now = ({ r }) => (r ? f.followed(r, F.toomreHeavy(r)) : '');
     return f;
   },
   migrate(w) {
     const f = new Frame({ lo: 1, hi: 1000, at: decades(0, 3) }, { lo: 1e3, hi: 1e7, at: decades(3, 7) }, w.mass, w.move);
     f.life(w.life); f.curve((m) => F.migration(m, 5.2, false), REF, { dash: true, w: 1.2 }); f.curve((m) => F.migration(m, 5.2), GAS);
-    f.out.push(f.dot(10, F.migration(10, 5.2)), f.dot(317.8, F.migration(317.8, 5.2)));
-    f.say(f.X(14), f.Y(9.5e4), w.coreAt, 'middle'); f.say(f.X(317.8), f.Y(F.migration(317.8, 5.2)) - 8, w.jupiter, 'middle'); f.say(f.X(48), f.Y(1.4e3), w.nogap, 'end', 'ref');
+    f.out.push(f.dot(10, F.migration(10, 5.2)), f.followed(317.8, F.migration(317.8, 5.2)));
+    f.say(f.X(14), f.Y(9.5e4), w.coreAt, 'middle'); f.say(f.X(317.8), f.Y(F.migration(317.8, 5.2)) - 12, w.jupiter, 'middle'); f.say(f.X(48), f.Y(1.4e3), w.nogap, 'end', 'ref');
     return f;
   },
   impact(w, o) {
@@ -159,26 +165,26 @@ const SHEET = {
     const all = F.impacts();
     for (const b of all) { const P = all[b.into], x0 = f.X(at(b.t0)), x1 = f.X(at(b.t1)), y = f.Y(b.a); tree.push(`<path d="M${f1(x0)} ${f1(y)}H${f1(x1)}${P ? `V${f1(f.Y(P.a))}` : ''}" stroke="${SOLID}" stroke-width="${f1(0.8 + 2.4 * Math.cbrt(b.m))}"/>`); }
     f.out.push(`<g opacity=".28">${tree.join('')}</g>`);
-    f.now = ({ years }) => `<svg x="0" y="0" width="${f1(f.X(years))}" height="${H}" viewBox="0 0 ${f1(f.X(years))} ${H}">${tree.join('')}</svg><path class="when" d="M${f1(f.X(years))} ${T}V${H - B}"/>`;
+    f.now = ({ years, a }) => `<svg x="0" y="0" width="${f1(f.X(years))}" height="${H}" viewBox="0 0 ${f1(f.X(years))} ${H}">${tree.join('')}</svg><path class="when" d="M${f1(f.X(years))} ${T}V${H - B}"/>${a ? f.followed(years, a, SOLID) : ''}`;
     return f;
   },
   moon(w) {
     const yr = [1 / 365.25, 1 / 12, 1, 100], f = new Frame({ lo: 3e-4, hi: 200, at: yr.map((v, i) => [v, w.at[i]]) }, { lo: 0, hi: 100, at: [[0, '0'], [40, '40'], [100, '100']], log: false }, w.time, w.mass);
     f.curve((t) => 100 * F.moonAt(t), SOLID, { n: 160 });
-    f.now = ({ years }) => (years ? f.dot(years, 100 * F.moonAt(years)) : '');
+    f.now = ({ years }) => (years ? f.followed(years, 100 * F.moonAt(years)) : '');
     return f;
   },
   scatter(w, o) {
     const f = new Frame({ lo: 1e5, hi: 1e8, at: years(w, 5, 8) }, { lo: 4, hi: 40, at: [[5, '5'], [10, '10'], [20, '20'], [30, '30']] }, w.year, w.orbitY), ids = Object.keys(F.GIANTS);
     ids.forEach((id, i) => { f.curve((t) => F.giantAt(id, t), i < 2 ? SOLID : GAS); f.say(W - R - 1, f.Y(F.giantAt(id, 1e8)) - 6, o.names[id], 'end'); });
-    f.now = ({ years }) => ids.map((id, i) => f.dot(years, F.giantAt(id, years), i < 2 ? SOLID : GAS, 3.6)).join('');
+    f.now = ({ years }) => ids.map((id, i) => f[id === 'neptune' ? 'followed' : 'dot'](years, F.giantAt(id, years), i < 2 ? SOLID : GAS, 3.6)).join('');
     return f;
   },
   // what is dated, on one line of time: bars of the solids' ages and, broken, what is inferred from them
   ages(w) {
     const f = new Frame({ lo: 0.04, hi: 300, at: [[0.1, '0.1'], [1, '1'], [10, '10'], [100, '100']] }, { lo: 0, hi: 6, at: [], log: false }, w.myr, ''), bars = [];
     F.AGES.forEach(([id, a, b, sure, moot], i) => {
-      const y = T + 9.5 + 17.4 * i, x0 = a ? f.X(a) : L, x1 = f.X(b), name = w[id];
+      const y = +f1(T + (H - T - B) * (i + 0.5) / F.AGES.length), x0 = a ? f.X(a) : L, x1 = f.X(b), name = w[id];
       bars.push(id === 'cai' ? `<path d="M${L} ${y - 5}l5 5l-5 5l-5 -5z" style="fill:#fff"/>` : `<path d="M${f1(x0)} ${f1(y)}H${f1(x1)}" stroke="${sure ? SOLID : GAS}" stroke-width="${sure ? 7 : 5}"${sure ? '' : ' stroke-dasharray="3 2"'}/>`);
       if (moot) bars[bars.length - 1] = `<g opacity=".45">${`<path d="M${f1(x0)} ${f1(y)}H${f1(f.X(moot))}" stroke="${SOLID}" stroke-width="7"/>`}</g><path d="M${f1(f.X(moot))} ${f1(y)}H${f1(x1)}" stroke="${SOLID}" stroke-width="7"/>`;
       f.say(...(x1 > 0.6 * W ? [x0 - 6, y + 3.4, name, 'end'] : [id === 'cai' ? L + 9 : x1 + 6, y + 3.4, name]));
@@ -194,6 +200,7 @@ const SHEET = {
     const x = (i) => f1(L + (W - L - R) * i / GRID.NX), y = (j) => f1(H - B - (H - T - B) * j / GRID.NY), INKS = { wobble: GAS, transit: SOLID, other: '#a9b4c6' };
     for (const [k, col] of Object.entries(INKS)) f.out.push(`<path class="many" d="${WORLDS[k].map(([i, j]) => `M${x(i)} ${y(j)}h0`).join('')}" stroke="${col}"/>`);
     for (const id of ['earth', 'jupiter', 'neptune', 'venus', 'saturn', 'mars']) { const [a, m] = F.SOLAR[id]; f.out.push(f.dot(a, m, '#fff', 2.8)); if (id === 'earth' || id === 'jupiter' || id === 'neptune') f.out.push(f.word(f.X(a) + 5, f.Y(m) + (id === 'jupiter' ? -4 : 10), o.short[id])); }
+    for (const [a, , , m] of F.KEPLER11) if (m) f.out.push(`<circle cx="${f1(f.X(a))}" cy="${f1(f.Y(m))}" r="3.4" class="ring"/>`);
     [['transit', L + 3, H - B - 5, 'start'], ['wobble', L + 62, T + 6, 'start'], ['other', W - R - 2, T + 6, 'end']].forEach(([k, a, b, c]) => f.out.push(`<text x="${a}" y="${b}" text-anchor="${c}" style="fill:${INKS[k]}">${w[k]}</text>`));
     return f;
   }

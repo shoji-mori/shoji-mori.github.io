@@ -6,6 +6,7 @@
 
 import { Lens } from './engine/lens.js';
 import { BODIES, CLOSEUPS } from './engine/closeups.js';
+import { FOLLOWED } from './engine/solids.js';
 import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
@@ -101,6 +102,6 @@ export class LensView {
     if (!at || !this.face.width) return;
     const x = at.x * k, y = at.y * k, r = at.r * k;
     g.save(); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.clip(); g.drawImage(this.face, x - r, y - r, 2 * r, 2 * r); g.restore();
-    g.lineWidth = k; g.strokeStyle = 'rgba(222,234,255,.42)'; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+    g.lineWidth = 1.6 * k; g.strokeStyle = FOLLOWED; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
   }
 }

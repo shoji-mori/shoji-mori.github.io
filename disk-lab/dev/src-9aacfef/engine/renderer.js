@@ -6,7 +6,7 @@ import { beamAu, FWHM_SIGMA, LOOK_OF_MODE } from './beam.js';
 import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
 import { DiskMap } from './diskmap.js';
 import { Exposure } from './expose.js';
-import { M, asymSm, Omega } from '../model/disk.js';
+import { M, asymSm, Omega, snowLine } from '../model/disk.js';
 import { pebbleEnds, PEB_H } from './fields.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -107,6 +107,7 @@ export class Renderer {
       starR: 0.0093, starI: 40, starSurf: 11,
       jet: 1,              // the jet's strength (the old JET.LOOK.model; its own light is drawn in the old way, see jetLobe)
       clock: 0,            // the model's clock (s): the jet's knots
+      ice: 0,              // how far the disk outside the snow line has the colour of icy dust (engine.js iceStep)
       fx: 2,               // the finish (the old engine's opt.fx): 0 none; 1 the tone curve and the depth's haze; 2 also the glow
       map: 1,              // the disk map's strength (diskmap.js): 0, the smooth model
       waves: 0,            // the planets' spiral waves' emphasis (diskmap.js, its uWakeX): 0 their physical amplitude, 1 exaggerated
@@ -537,6 +538,7 @@ export class Renderer {
     gl.uniform1f(s.u.uCoK, this.exposed.on ? 0 : o.co.k);
     gl.uniform1f(s.u.uCoRange, this.coRange(cam));
     gl.uniform3fv(s.u.uCam, cam.pos);
+    const snow = snowLine(); gl.uniform3f(s.u.uIce, 0.95 * snow, 1.6 * snow, this.look.mode ? 0 : o.ice);
     gl.uniform1f(s.u.uStarR, o.starR);
     // the star on the screen; in the model look sized by the picture's shorter side (shaders.js starArt)
     const st = this.starOn(cam, sc), art = this.look.mode ? 0 : Math.min(W, H);

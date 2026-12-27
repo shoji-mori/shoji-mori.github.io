@@ -31,6 +31,8 @@ export const WORDS = {
         metre: '1 m ほどの岩', large: '10 km の天体', first: 'はじめの軌道', today: 'いまの軌道', kepler: 'ケプラー 11', orbitOf: (n) => `${n}の軌道` },
       wall: '1 m の壁',
       // (under the small magnifier of a phone, instead of the sentence below: two short lines at most)
+      // (the name of what the stage follows: ringed in the picture and in the graph, and what the magnifier's rim is round)
+      mark: { birth: '落ちてくるガス', life: 'この円盤', settle: '3 au の塵', snow: 'スノーライン', drift: '1 m ほどの岩', trap: '圧力の山', clump: 'できていく微惑星', oligarch: '原始惑星の一つ', pebble: '5.2 au の芯', gas: 'ガスをまとう惑星', unstable: 'ちぎれた塊', migrate: '木星', impact: '最も重くなる惑星', moon: 'できていく月', scatter: '海王星', worlds: 'ケプラー 11 の惑星', ages: '隕石のもとの小惑星' },
       tag: { birth: '雲の芯がつぶれる', matter: 'ガス 99 粒に塵 1 粒', life: '同じ年ごろの星たち', settle: 'くっつく塵の粒', snow: '氷を失う小石', drift: '向かい風の中の岩', trap: '電波望遠鏡で見ると', clump: '小石が集まり微惑星に', oligarch: '重力で引き寄せる', pebble: '落ちてくる小石', gas: '芯がガスをまとう',
         unstable: 'ちぎれた塊が縮む', migrate: 'ホット・ジュピター', impact: 'ぶつかる原始惑星', moon: '月ができるまで', scatter: '投げ飛ばされる氷の天体', ages: '隕石の断面', worlds: '惑星の大きさ比べ' },
       lens: { title: '拡大鏡', larger: '拡大鏡を大きくする', smaller: '拡大鏡を小さくする',
@@ -109,7 +111,7 @@ export const WORDS = {
           src: 'Connelly et al. 2012; Pape et al. 2019; Kruijer et al. 2014, 2017; Dauphas & Pourmand 2011' },
         worlds: { title: '惑星系は、十人十色',
           lead: 'ほかの星には、太陽系とまるで違う惑星系があります。絵のケプラー 11 では、金星の軌道の内側に 6 つの惑星が並びます。',
-          text: (n) => `ほかの星でも、たくさんの惑星が見つかっています。星のすぐそばを回る木星型の惑星(ホット・ジュピター)、地球より大きく海王星より小さい、太陽系にはない種類の惑星、木星よりずっと遠くを回る重い惑星。絵は、金星の軌道より内側に 6 つの惑星が並ぶケプラー 11 です。グラフの点は、重さが測られた ${(Math.floor(n.worlds / 100) * 100).toLocaleString('en')} 個あまりの惑星です。地球の近くに点が少ないのは、軽い惑星や遠い惑星ほど見つけにくいためでもあります。これほど違う理由を、円盤の重さと寿命、スノーライン、移動、衝突の組み合わせから説明しようとする研究が続いています。`,
+          text: (n) => `ほかの星でも、たくさんの惑星が見つかっています。星のすぐそばを回る木星型の惑星(ホット・ジュピター)、地球より大きく海王星より小さい、太陽系にはない種類の惑星、木星よりずっと遠くを回る重い惑星。絵は、金星の軌道より内側に 6 つの惑星が並ぶケプラー 11 です。グラフの点は、重さが測られた ${(Math.floor(n.worlds / 100) * 100).toLocaleString('en')} 個あまりの惑星で、白い輪がケプラー 11 の惑星です(g は重さが測られていないので、ありません)。地球の近くに点が少ないのは、軽い惑星や遠い惑星ほど見つけにくいためでもあります。これほど違う理由を、円盤の重さと寿命、スノーライン、移動、衝突の組み合わせから説明しようとする研究が続いています。`,
           src: 'NASA Exoplanet Archive (2026年12月26日); Lissauer et al. 2013' }
       },
       // (read: what there is to see in the graph)
@@ -413,6 +415,7 @@ export const WORDS = {
       marks: { line: 'snow line', peak: 'pressure peak', belt: 'asteroid belt', falls: 'gas falling in', cavity: 'cavity cleared by the wind', leaves: 'gas leaving', gas: 'gas', laid: 'settled dust', rocky: 'rock only', icy: 'rock and ice',
         metre: 'a rock about 1 m across', large: 'a body of 10 km', first: 'first orbit', today: 'today’s orbit', kepler: 'Kepler-11', orbitOf: (n) => `${n.replace(/^The /, '')}’s orbit` },
       wall: 'metre barrier',
+      mark: { birth: 'Falling gas', life: 'This disk', settle: 'Dust at 3 au', snow: 'Snow line', drift: 'A rock about 1 m across', trap: 'Pressure peak', clump: 'A planetesimal forming', oligarch: 'One protoplanet', pebble: 'The core at 5.2 au', gas: 'The growing planet', unstable: 'A clump', migrate: 'Jupiter', impact: 'The heaviest planet to be', moon: 'The growing Moon', scatter: 'Neptune', worlds: 'Kepler-11’s planets', ages: 'An asteroid, a source of meteorites' },
       tag: { birth: 'A cloud core collapses', matter: '99 beads of gas, 1 of dust', life: 'Stars of one age', settle: 'Dust grains stick', snow: 'A pebble loses its ice', drift: 'A rock in the headwind', trap: 'As a radio telescope sees it', clump: 'Pebbles make a planetesimal', oligarch: 'Gravity pulls bodies in', pebble: 'Pebbles spiral in', gas: 'A core gathers gas',
         unstable: 'A clump contracts', migrate: 'A hot Jupiter', impact: 'Protoplanets collide', moon: 'The Moon takes shape', scatter: 'Icy bodies are flung away', ages: 'A meteorite, cut open', worlds: 'Planet sizes compared' },
       lens: { title: 'Close-up', larger: 'Enlarge the close-up', smaller: 'Shrink the close-up',
@@ -491,7 +494,7 @@ export const WORDS = {
           src: 'Connelly et al. 2012; Pape et al. 2019; Kruijer et al. 2014, 2017; Dauphas & Pourmand 2011' },
         worlds: { title: 'No two systems are alike',
           lead: 'Other stars have planets arranged quite unlike ours. This is Kepler-11: six planets inside the orbit of Venus.',
-          text: (n) => `Many planets are known around other stars. Some are Jupiters very close to their stars (hot Jupiters). Many are larger than the Earth and smaller than Neptune, a kind that our Solar System lacks. Others are heavy planets far beyond the distance of Jupiter. The picture shows Kepler-11, with six planets inside the orbit of Venus. The dots in the graph are over ${(Math.floor(n.worlds / 100) * 100).toLocaleString('en')} planets whose mass has been measured. There are few near the Earth partly because light or distant planets are hard to find. Researchers are trying to explain this variety by differences in the disk’s mass and lifetime, and by snow lines, migration and impacts.`,
+          text: (n) => `Many planets are known around other stars. Some are Jupiters very close to their stars (hot Jupiters). Many are larger than the Earth and smaller than Neptune, a kind that our Solar System lacks. Others are heavy planets far beyond the distance of Jupiter. The picture shows Kepler-11, with six planets inside the orbit of Venus. The dots in the graph are over ${(Math.floor(n.worlds / 100) * 100).toLocaleString('en')} planets whose mass has been measured; the white rings are Kepler-11’s (without g, whose mass is not known). There are few near the Earth partly because light or distant planets are hard to find. Researchers are trying to explain this variety by differences in the disk’s mass and lifetime, and by snow lines, migration and impacts.`,
           src: 'NASA Exoplanet Archive (26 December 2026); Lissauer et al. 2013' }
       },
       ticks: null,

@@ -141,7 +141,7 @@ export class UI {
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
-    $('#caption .count').addEventListener('click', () => this.showContents($('#toc').hidden));
+    $('#caption .count').addEventListener('click', () => ($('#toc').hidden ? this.showContents(true) : this.showStage(false)));
     $('#caption .again').addEventListener('click', () => this.app.story.again());
     $('#caption .tell').addEventListener('click', () => { this.saysAll = !this.saysAll; this.foldWords(); });
     $('#caption .end').addEventListener('click', () => this.endTour());
@@ -275,12 +275,13 @@ export class UI {
   // of what they leave free (layout.js roomAt), below the header and, where it is over the middle, the cut's key; and it takes its
   // place back as they go. (Not for the share panel nor while a picture is saved: the picture is shown as it will be saved. Nor for
   // each change of what a panel holds: the picture stays still under a panel's controls. Nor beside the words of a place with a cut:
-  // its face, read from the star outward to the right, stands clear of them, and would leave the stage.)
+  // its face, read from the star outward to the right, stands clear of them, and would leave the stage; but all stages of the story, that
+  // with a cut too, have the star at one place on the screen.)
   makeRoom(instant = false) {
     const box = (s) => { const el = $(s); return el.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight } : null; };
     const stage = { w: $('#app').clientWidth, h: $('#app').clientHeight };
     const sheet = this.open === 'share' || this.app.pictureClock ? null : this.open ? box('#panel') : this.captionCovered ? null : box('#caption');
-    const key = box('#key'), rail = box('#rail'), told = !this.open && this.app.story?.stage, foot = told && !told.cut && this.sidePanel() ? box('#dock') : null, over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
+    const key = $('#key').parentNode === $('#caption') ? null : box('#key'), rail = this.app.story?.stage ? null : box('#rail'), told = !this.open && this.app.story?.stage, foot = told && this.sidePanel() ? box('#dock') : null, over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
     this.e.standAt(roomAt(stage, sheet, {
       top: Math.max(box('#top')?.bottom || 0, over ? key.bottom : 0),
       right: rail ? rail.right - RAIL_W : stage.w,
@@ -625,7 +626,7 @@ export class UI {
   // the face. (The gas line's key holds a control: open.) Once the visitor has folded or opened it, as they left it.
   foldKey() {
     const { look, cut } = this.app.state;
-    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || (this.tour?.story && matchMedia('(max-width:520px)').matches) || ((cut.q === 'layers' || cut.q === 'ion' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
+    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || (this.tour?.story && matchMedia('(max-width:640px), (max-height:690px)').matches) || ((cut.q === 'layers' || cut.q === 'ion' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
     if (!this.keyHeld) $('#key').open = !short || look === 'co' || $('#app').hasAttribute('data-present');
   }
 
@@ -636,23 +637,36 @@ export class UI {
     key.hidden = false;
     if (this.plot?.sig === sig) return;
     this.keySpec = null;
-    $('.t', key).textContent = words.title;
+    const mark = w.mark[s.id];
+    // (folded, as on a phone, its line says whose the ring is)
+    $('.t', key).replaceChildren(h('span', {}, words.title), ...(mark ? [h('span', { class: 'who' }, h('i'), tied(mark))] : []));
     for (const el of ['.bar', '.ticks', '.sw']) $(el, key).hidden = true;
     $('.lines', key).replaceChildren();
     this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, names: this.w.opening, ticks: w.ticks, title: words.title }) };
     $('.graph', key).innerHTML = this.plot.svg;
     $('.read', key).textContent = tied(words.read);
+    // (the ring's name, and the time: one line for the picture, the magnifier and the graph)
+    $('.time', key).replaceChildren(...(mark ? [h('i'), h('b', {}, tied(mark))] : []), ...(s.time ? [h('span', {}, '\u00a0')] : []));
+    $('.time', key).hidden = !mark && !s.time;
     this.stageNow(this.e.solids.t);
+  }
+  // Where the graph stands: in the card of the stage, between its sentence and the ladder, so that the words, the graph and the sizes are one
+  // account; by itself, as the cut's key does, where there is no card (while presenting, in a scene)
+  seatKey() {
+    const key = $('#key'), cap = $('#caption'), told = !!this.app.story?.stage && !!this.tour?.story;
+    if (told === (key.parentNode === cap)) return;
+    this.keyHome ||= key.nextSibling;
+    if (told) cap.insertBefore(key, $('.ladder', cap)); else this.keyHome.parentNode.insertBefore(key, this.keyHome);
+    key.classList.toggle('lg', !told);   // (no glass on glass)
   }
   // (ten times a second: story.js tick)
   stageNow(t) {
     const s = this.app.story?.stage, w = this.w.story;
     if (!s || !this.plot) return;
-    const pl = this.app.story.set, now = this.plot.now && $('#key .graph .now'), at = now ? this.plot.now(t, pl.length ? { m: pl[0][2] * 317.83 } : {}) : '';
+    const pl = this.app.story.set, now = this.plot.now && $('#key .graph .now'), at = now ? this.plot.now(t, { ...(pl.length ? { m: pl[0][2] * 317.83 } : {}), ...this.e.solids.tell }) : '';
     if (now && this.plot.at !== at) now.innerHTML = this.plot.at = at;
-    const years = s.time ? yearsAt(s.id, t, pl) : null, line = $('#key .time'), text = years > 0 ? w[s.time](w.yr(years)) : '\u00a0';
-    line.hidden = !s.time;
-    if (line.textContent !== text) line.textContent = text;
+    const years = s.time ? yearsAt(s.id, t, pl) : null, line = $('#key .time span'), text = years > 0 ? w[s.time](w.yr(years)) : '\u00a0';
+    if (line && line.textContent !== text) line.textContent = text;
   }
 
   // the cut's key: the colour bar of the quantity shown, or the regions' colours (each at the face's own opacity over the key's
@@ -667,7 +681,9 @@ export class UI {
     this.coSig = co ? this.coSig : null;
     const told = this.app.story?.stage;
     if (told) $('#app').dataset.told = told.id; else delete $('#app').dataset.told;
-    $('.graph', key).hidden = $('.read', key).hidden = $('.time', key).hidden = !told;
+    $('.graph', key).hidden = $('.read', key).hidden = !told;
+    if (!told) $('.time', key).hidden = true;
+    this.seatKey();
     if (told) { this.storyKey(key, told); return; }
     this.plot = null;
     if (co) { this.coKey(key); return; }
@@ -1145,7 +1161,7 @@ export class UI {
     $('h2', cap).textContent = said.title;
     $('p', cap).textContent = said.text;
     this.showContents(false);
-    $('.ladder', cap).hidden = $('.again', cap).hidden = $('.chap', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
+    $('.ladder', cap).hidden = $('.again', cap).hidden = $('.spine', cap).hidden = $('.chap', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     const nav = $('.tourNav', cap);
     nav.hidden = !this.tour;
     if (this.tour) {
@@ -1164,14 +1180,19 @@ export class UI {
 
   // (made again as what they speak of changes: a model's numbers, the look, the gas line's map, the cut)
   recaption() {
-    if (this.tour?.story) { if (this.app.story.on) this.showStage(false); }
+    // (not under the open list of the stages: a planet that grows or moves has the words made again time after time, and that shut it)
+    if (this.tour?.story) { if (this.app.story.on && ($('#toc').hidden || this.listed !== this.app.state.lang)) this.showStage(false); }
     else if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
   }
 
   // The card of a stage of "how planets form" (story.js): what it says in one sentence, how far up the ladder of sizes it has come, the
   // steps on and back; and, once asked for (and then at every stage), all of its words with the model's numbers and the papers they rest on
   showStage(enter = true) {
-    const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1;
+    const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1, on = !cap.hidden && !$('.spine', cap).hidden;
+    this.seatKey();
+    // (how far the story has come: a mark to a stage, in its four chapters)
+    $('.spine', cap).replaceChildren(...w.chapters.map((_, c) => h('span', { style: `flex:${STAGES.filter((x) => x.chapter === c).length}` }, ...STAGES.flatMap((x, i) => (x.chapter !== c ? [] : [h('i', { class: i < story.i ? 'done' : i === story.i ? 'here' : '' })])))));
+    $('.spine', cap).hidden = false;
     this.dismissIntro();
     this.captionFor = null;
     this.showContents(false);
@@ -1199,7 +1220,11 @@ export class UI {
     $('.end', nav).hidden = last;
     this.placeActions();
     cap.hidden = false;
-    if (enter) { $('p', cap).scrollTop = 0; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; }
+    if (!enter) return;
+    $('p', cap).scrollTop = 0;
+    // (from stage to stage the card stays, and what it says comes in together with the picture and the close-up: lensview.js)
+    if (on) { if (!this.app.reduce) for (const el of cap.querySelectorAll(':scope > :is(.chap,h2,.lead,#key,p)')) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' }); return; }
+    cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = '';
   }
   leadOf(said) { return tied(typeof said.lead === 'function' ? said.lead(this.storyNumbers(), this.w.story.yr) : said.lead); }
   // (its words beyond the one sentence: folded away until they are asked for)
@@ -1211,6 +1236,7 @@ export class UI {
   }
   // what the presenter shows of a stage: its title and that sentence, over the picture's foot (style.css: while presenting alone)
   showTold() {
+    this.seatKey();
     const s = this.app.story?.stage, said = s && this.w.story.stages[s.id];
     $('#told b').textContent = said ? said.title : ''; $('#told span').textContent = said ? this.leadOf(said) : '';
   }
@@ -1219,12 +1245,13 @@ export class UI {
     const cap = $('#caption'), toc = $('#toc'), { story } = this.app, w = this.w.story;
     toc.hidden = !on; $('p', cap).hidden = on; $('.count', cap).setAttribute('aria-expanded', String(on));
     if (!on) { toc.replaceChildren(); if (this.tour?.story) { $('.ladder', cap).hidden = $('.lead', cap).hidden = false; this.foldWords(); } return; }
+    this.listed = this.app.state.lang;
     $('.ladder', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     toc.setAttribute('aria-label', w.contents);
     toc.replaceChildren(...w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
       h('li', {}, h('button', { type: 'button', ...(i === story.i ? { 'aria-current': 'step' } : {}), on: { click: () => { story.go(i); $('.next', cap).focus({ preventScroll: true }); } } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))]))))));
     this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => { const at = $(`[data-pic=${id}]`, toc); if (!at) return false; at.append(pic); });
-    $('[aria-current]', toc)?.scrollIntoView({ block: 'nearest' });
+    const at = $('[aria-current]', toc); if (at) toc.scrollTop += at.getBoundingClientRect().top - toc.getBoundingClientRect().top - (toc.clientHeight - at.offsetHeight) / 2;   // (the one that is told in the middle)
   }
   // (kept for the model's values: the words are made again with each planet's model too)
   storyNumbers() {

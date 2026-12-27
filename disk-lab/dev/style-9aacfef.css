@@ -434,6 +434,13 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 .tourNav .count[aria-expanded=true]::after{transform:rotate(45deg)}
 .tourNav .count:not(:disabled):hover,.tourNav .count[aria-expanded=true]{color:var(--text);background:var(--wash)}
 /* the list of the stages, by chapters, in the words' place (ui.js showContents) */
+/* (how far the story has come: a mark to a stage) */
+#caption .spine{display:flex;flex:none;gap:7px;margin:1px 26px 9px 0}
+#caption .spine[hidden]{display:none}
+#caption .spine span{display:flex;gap:2.5px}
+#caption .spine i{flex:1;height:2.5px;border-radius:2px;background:rgba(255,255,255,.17)}
+#caption .spine .done{background:rgba(245,248,254,.55)}
+#caption .spine .here{background:#fff;box-shadow:0 0 6px rgba(245,248,254,.7)}
 #caption .chap{display:block;margin:0 26px 2px 0;font-size:10.5px;letter-spacing:.04em;color:var(--text-3)}
 #caption :is(.chap,p)[hidden],#toc[hidden]{display:none}
 #toc{margin:4px -12px 0 -8px;padding-right:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;min-height:0}
@@ -521,21 +528,49 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .graph .dot{stroke:#141925;stroke-width:1.5}
 #key .graph .cold{fill:rgba(140,190,255,.1)}
 #key .graph .late{fill:rgba(255,255,255,.08)}
-#key .time{margin-top:2px;color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums}
+/* (what the stage follows, by its ring, and the time it has come to) */
+#key .time{display:flex;flex-wrap:wrap;align-items:center;gap:1px 7px;margin-top:3px;color:var(--text);font-size:11.5px;line-height:1.5;font-variant-numeric:tabular-nums}
+#key :is(.time,.who) i{flex:none;width:13px;height:13px;border-radius:50%;border:1.6px solid rgba(245,248,254,.94);background:radial-gradient(circle,rgba(245,248,254,.94) 2px,transparent 2.6px)}
+#key .time b{font-weight:600}
+#key .time span{color:var(--text-2)}
+#key .time b + span{margin-left:auto}
+#key .graph .ring{fill:none;stroke:rgba(245,248,254,.94);stroke-width:1.6}
+/* (by itself, while presenting: as wide as its letters ask for) */
+#app[data-told] > #key{width:min(300px,calc(100vw - 2 * var(--pad)))}
+/* the graph within the card of a stage: no box of its own, its title small over what it says */
+#app #caption #key .time{margin-top:6px}
+#app #caption #key{position:static;width:auto;max-width:none;max-height:none;overflow:visible;padding:0;margin:0 0 11px;border-radius:0;flex:none;animation:none}
+#caption #key .t{margin:0;padding:0 19px 0 0;font-size:11px;color:var(--text-3)}
+#caption #key:not([open]) .t{display:flex;flex-wrap:wrap;align-items:center;gap:0 9px;margin:0 0 0 -9px;padding:4px 0 4px 9px;border-radius:9px;font-size:12px;color:var(--text-2)}
+#key .who{display:none}
+#caption #key:not([open]) .who{display:flex;align-items:center;gap:7px;order:2;margin-left:auto;color:var(--text);font-weight:600}
+#caption #key:not([open]) .t:hover{background:var(--wash)}
+#caption #key:not([open]) .t::after{position:static;order:1;margin-top:3px}
+#caption #key .read{margin:1px 0 5px;font-size:12.5px;color:var(--text)}
+#caption #key .graph{margin:0 -5px 0 -2px}
+#caption:has(.tell[aria-expanded=true]:not([hidden])) .ladder{display:none}   /* (all of its words, in the ladder's place) */
+#caption:has(#toc:not([hidden])) #key{display:none!important}
+#app[data-state=ready] #caption:has(#key[open]){overflow:auto;scrollbar-width:none}
+@media (max-width:640px) and (min-height:481px){
+  #app[data-state=ready] #caption:has(#key[open]:not([hidden])){max-height:calc(66% - var(--safe-b) - 88px)}
+  #caption:has(#key[open]:not([hidden])) .ladder{display:none}
+  #app[data-state=ready][data-told] #caption:not(:has(#key[open])){max-height:calc(50% - var(--safe-b) - 74px)}   /* (three lines of a sentence and the ladder with its wall) */
+}
 #key .graph .hot{fill:rgba(255,120,70,.16)}
 #key .graph .many{stroke-width:1.7;stroke-linecap:round;opacity:.6}
-#key .read{margin-top:4px;font-size:11.5px;line-height:1.45;color:var(--text-2);text-wrap:pretty}
+#key .read{margin:1px 0 4px;font-size:11.5px;line-height:1.45;color:var(--text-2);text-wrap:pretty}
 #key :is(.graph,.read,.time)[hidden]{display:none}
 /* (the stage of the disk that breaks up is a sketch of a larger one, engine/solids.js SHRUNK: this disk's scale is not its own) */
-#app[data-told=unstable] #rail{visibility:hidden}
-@media (max-width:640px){#app[data-told] #rail{visibility:hidden}}   /* (nor is there room for it on a phone: the picture has its own scale) */
+/* (nor is it there in any other: the picture has a scale of its own beside the card, and the stage's title is in the card) */
+#app[data-told] #rail{visibility:hidden}
+#app[data-told]:has(#caption:not([hidden],.under)) .brand .place{visibility:hidden}
 /* the magnifier of "how planets form" (lensview.js): the close-up in a round glass, its words under it; larger at a click */
-#lens{--size:min(236px,34vh);position:absolute;right:calc(var(--pad) + 76px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 94px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
+#lens{--size:min(236px,34vh);position:absolute;right:calc(var(--pad) + 26px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 90px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
   text-align:center;animation:lens .5s var(--ease) both;-webkit-tap-highlight-color:transparent}
 #lens[hidden]{display:none}
 #lens[aria-pressed=true]{--size:min(480px,calc(100vh - 230px),46vw);cursor:zoom-out}
 #lens i{display:block;width:var(--size);height:var(--size);border-radius:50%;overflow:hidden;background:#05070d;
-  position:relative;box-shadow:0 0 0 1px rgba(222,234,255,.42),0 10px 34px rgba(0,0,0,.5)}
+  position:relative;box-shadow:0 0 0 1.6px rgba(245,248,254,.94),0 0 0 3px rgba(6,9,17,.4),0 10px 34px rgba(0,0,0,.5)}
 #lens i::after{content:'';position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 26px 4px rgba(5,7,13,.62)}   /* (darker to its rim, as a lens's view is) */
 #lens canvas{display:block;width:100%;height:100%}
 #lens span{display:block;margin:12px -20px 0;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
@@ -548,20 +583,17 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #app.paneled #lens{display:none}
 @media (max-width:1100px) and (min-width:641px){#lens{--size:min(200px,34vh)}}
 @media (max-width:640px),(max-height:560px){
-  #lens{--size:118px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 104px);bottom:auto}
+  #lens{--size:118px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 64px);bottom:auto}
+  #app:has(> #key:not([hidden])) #lens{top:calc(var(--safe-t) + 104px)}
   #lens:not([aria-pressed=true]) span{display:none}
   #lens:not([aria-pressed=true]) small{display:block;margin:7px -8px 0;font-size:10.5px;line-height:1.4;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
   #lens[aria-pressed=true]{--size:min(300px,calc(100vw - 2 * var(--pad) - 60px),44vh)}
   #app:has(#home:not([hidden])) #lens{top:calc(var(--safe-t) + 146px)}
-  #app:not([data-present]):has(#key[open]:not([hidden])) #lens{display:none}
+  #app:not([data-present]):has(> #key[open]:not([hidden])) #lens{display:none}
 }
 @media (max-height:560px) and (min-width:641px){#lens{left:auto;right:calc(var(--pad) + 70px);top:calc(var(--safe-t) + 60px)}}
 #app[data-present] #lens{--size:calc(248px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px)}
 #app[data-present] #lens span{font-size:calc(12px * var(--talk-k,1))}
-/* (the graph over the card on a wide page: the card's words scroll before it reaches the graph) */
-@media (min-width:1000px) and (min-height:601px){
-  #app[data-state=ready]:has(#key[open] .graph:not([hidden])) #caption{max-height:calc(100% - var(--safe-t) - var(--safe-b) - 376px)}
-}
 #key .lines{display:grid;gap:3px;margin-top:4px}
 #key .lines div{display:flex;align-items:center;gap:8px}
 #key .lines i{width:22px;height:0;border-top:1.5px solid #fff3df;flex:none}
