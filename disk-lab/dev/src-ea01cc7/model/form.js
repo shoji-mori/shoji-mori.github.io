@@ -16,9 +16,11 @@
 //   protoplanets     Kokubo & Ida (2012, a review; arXiv 1212.1558): ten Hill radii apart, their isolation mass (their equation 4.7) and
 //                    the time to grow (4.8)
 //   the gas giant    the envelope over a core of M contracts in 1e7 yr (M / 10 M_E)^-3 (their 6.9, whose power is 2.3 to 4, for grains as
-//                    in interstellar gas): the gas then runs away
-//   the migration    type I, (6.7), after Tanaka et al. (2002); a gap thins the gas that pulls, and it takes 1 + 0.04 K times as long
-//                    (Kanagawa et al. 2018)
+//                    in interstellar gas): the gas then runs away. The time goes with how much fine dust there is in the envelope (Ikoma
+//                    et al. 2000), and by then most of it has stuck together (the stage of that): a tenth is left here (GROWN, chosen)
+//   the migration    type I, (6.7), after Tanaka et al. (2002), with the gas as thick as its temperature makes it (thick, as everywhere
+//                    here); a gap thins the gas that pulls, and it takes 1 + 0.04 K times as long, K = q^2 (H / R)^-5 / alpha (Kanagawa
+//                    et al. 2018)
 //   the gas's end    the share of the stars that still have their disks falls as exp(-t / 2.5 Myr) (Mamajek 2009); of light stars nearby
 //                    half have theirs for 5 to 10 Myr (Pfalzner et al. 2022)
 //   the disk's birth gas that falls freely and keeps its spin: Ulrich (1976), parabolas that meet the plane at R_c sin^2 of the angle
@@ -26,7 +28,9 @@
 //   pebbles          onto a protoplanet at 2 (St / 0.1)^(2/3) R_H^2 Omega Sigma_p (Lambrechts et al. 2014; Drazkowska et al. 2023, their
 //                    equation 11), out of a stream of 100 Earth masses in a million years (as their figure 6), until it is 20 Earth masses
 //                    (H / R / 0.05)^3 and holds them off (Lambrechts et al. 2014; Bitsch et al. 2018)
-//   the disk's own gravity  Q = c_s Omega / (pi G Sigma) (Toomre 1964; Kratter & Lodato 2016): under about 1 it gathers into arms and clumps
+//   the disk's own gravity  Q = c_s Omega / (pi G Sigma) (Toomre 1964; Kratter & Lodato 2016): under about 1 it gathers into arms, and
+//                    these break into clumps only where they cool within about a turn, beyond some 50 to 100 au (their section 5): a disk
+//                    twice as dense as this model's and 100 au large, HEAVY, for this model's ends at 30
 // All of these are estimates good to a factor of a few.
 
 import { M, MODEL } from './disk.js';
@@ -109,16 +113,19 @@ export const oneEarth = (R) => { const k = Math.pow(R, 1.5); return 3 * 1.3e5 / 
 export const embryo = (t, R) => Math.min(isolation(R), Math.pow(t / oneEarth(R), 3));
 export const isolated = (R) => oneEarth(R) * Math.cbrt(isolation(R));      // (yr, to the isolation mass)
 // Their orbits between two radii, each ten mutual Hill radii from the last: { a, m }
-export function embryos(from, to) {
-  const out = [];
-  for (let a = from; a < to;) { const m = isolation(a); out.push({ a, m }); let b = a + 10 * hill2(m, a); for (let i = 0; i < 8; i++) b = a + 10 * hill2(isolation((a + b) / 2), (a + b) / 2); a = b; }
+// (s: the solids they are made of)
+export function embryos(from, to, s = solid) {
+  const out = [], iso = (a) => isolation(a, s(a));
+  for (let a = from; a < to;) { const m = iso(a); out.push({ a, m }); let b = a + 10 * hill2(m, a); for (let i = 0; i < 8; i++) b = a + 10 * hill2(iso((a + b) / 2), (a + b) / 2); a = b; }
   return out;
 }
 
-// The gas on a core of m0 Earth masses: the mass at t (yr) after the core is there, dM/dt = M / t_c, up to `top`; and when it runs away
+// The gas on a core of m0 Earth masses: the mass at t (yr) after the core is there, dM/dt = M / t_c, up to `top`; and when it runs away.
+// grains: how much fine dust its envelope holds, as a share of interstellar gas's
 const T_ENV = 1e7;
-export const runaway = (m0 = CORE) => T_ENV / 3 * Math.pow(m0 / 10, -3);
-export const giant = (t, m0 = CORE, top = 317.8) => (t >= runaway(m0) ? top : Math.min(top, m0 * Math.pow(1 - t / runaway(m0), -1 / 3)));
+export const GROWN = 0.1;
+export const runaway = (m0 = CORE, grains = GROWN) => T_ENV * grains / 3 * Math.pow(m0 / 10, -3);
+export const giant = (t, m0 = CORE, top = 317.8, grains = GROWN) => (t >= runaway(m0, grains) ? top : Math.min(top, m0 * Math.pow(1 - t / runaway(m0, grains), -1 / 3)));
 
 // The share of pebbles: the mass (Earth masses) at the time t (yr) of a protoplanet that began with m0 and eats them out of a stream of
 // `flux` Earth masses a year, till it holds them off (hold). In closed form: dM/dt goes as M^(2/3)
@@ -127,8 +134,11 @@ export function onPebbles(t, R = 5.2, { St = 0.05, flux = 1e-4, m0 = 0.01 } = {}
   const sig = flux * ME / YR / (2 * Math.PI * R * AU * 100 * fall(St, R)), rh = R * AU * Math.cbrt(M_EARTH / 3), k = 2 * Math.pow(St / 0.1, 2 / 3) * rh * rh * Om(R) * sig * YR / ME;
   return Math.min(hold(R), Math.pow(Math.cbrt(m0) + k * t / 3, 3));
 }
-// The disk's own gravity against its gas's pressure and spin; many: how many times this model's gas
-export const toomre = (R, many = 1) => cs(R) * Om(R) / (Math.PI * G * gas(R) * many);
+// The disk's own gravity against its gas's pressure and spin: this model's, and that of a disk `many` times as dense that ends at `edge`
+// (au; as cold as the model's at 20 au, and outside it as starlight alone has it, T as R^-1/2, down to its clouds' 10 K)
+export const toomre = (R) => cs(R) * Om(R) / (Math.PI * G * gas(R));
+export const HEAVY = { many: 2, edge: 100, cools: 50 };   // (cools, au: from about there on the arms cool fast enough to break)
+export const toomreHeavy = (R) => { const T = R < 20 ? temp(R) : Math.max(10, temp(20) * Math.sqrt(20 / R)); return Math.sqrt(PROBE.k * T / (PROBE.mu * PROBE.mH)) * Om(R) / (Math.PI * G * HEAVY.many * PROBE.SIG1 / R); };
 
 // Gas that falls in from far off, from the angle th0 to the axis and ph0 round it, each part with the spin that has it meet the plane at
 // Rc sin^2 th0 (Ulrich 1976): its place (au) `left` years before it meets the plane, on its parabola round a star of one solar mass
@@ -144,9 +154,11 @@ export function infall(th0, ph0, left, Rc) {
 // [what, from, to, dated (or inferred)]. Chondrules 4567.32 to 4564.71 (Connelly et al. 2012); the parent bodies of iron meteorites,
 // gathered 0.1-0.3 after (Kruijer et al. 2014); Jupiter's core of 20 Earth masses within 1, from two families of meteorites that stayed
 // apart (Kruijer et al. 2017); Mars, half of it at 1.8 (+0.9, -1.0) (Dauphas & Pourmand 2011), who give 50-150 for the Moon's impact
-export const AGES = [['cai', 0, 0.04, true], ['iron', 0.1, 0.3, true], ['jupiter', 0, 1, false], ['chondrule', 0, 2.6, true], ['mars', 0.8, 2.7, true], ['moon', 50, 150, true]];
-// The planets of Kepler-11: [orbit (au), radius (Earth radii), name] (Lissauer et al. 2013, as the NASA Exoplanet Archive gives them)
-export const KEPLER11 = [[0.091, 1.8, 'b'], [0.107, 2.87, 'c'], [0.155, 3.12, 'd'], [0.195, 4.19, 'e'], [0.25, 2.49, 'f'], [0.466, 3.33, 'g']];
+// (last: until when it is disputed. By their aluminium the chondrules begin only 1.8 million years after: Pape et al. 2019)
+export const AGES = [['cai', 0, 0.04, true], ['iron', 0.1, 0.3, true], ['jupiter', 0, 1, false], ['chondrule', 0, 2.6, true, 1.8], ['mars', 0.8, 2.7, true], ['moon', 50, 150, true]];
+// The planets of Kepler-11: [orbit (au), radius (Earth radii), name, mass (Earth masses; of g only that it is under 25)] (Lissauer et al.
+// 2013, arXiv:1303.0227, table 4)
+export const KEPLER11 = [[0.091, 1.8, 'b', 1.9], [0.107, 2.87, 'c', 2.9], [0.155, 3.12, 'd', 7.3], [0.195, 4.19, 'e', 8], [0.25, 2.49, 'f', 2], [0.466, 3.33, 'g', null]];
 
 // The giant planets of the Solar System after the gas: from a compact row (5.4, 8.7, 15 and 20 au, the example of Nesvorny 2018, his
 // Figure 1) to where they are, as they throw the small icy bodies outside them about; Neptune's way e-folds in 1e7 yr (his section 11:
@@ -159,8 +171,8 @@ export const moonAt = (years) => { const u = (a, b) => ss(Math.log(a), Math.log(
 
 // How long the gas takes to move a planet of m Earth masses at R to the star (yr); gap false: as if it opened none
 export function migration(m, R, gap = true) {
-  const h = MODEL.H0 * Math.pow(R, 0.25), q = m * M_EARTH, one = 0.23 / q * MSUN / (gas(R) * (R * AU) ** 2) * h * h / Om(R) / YR;
-  return one * (gap ? 1 / M.gapK(R, q).smin : 1);
+  const h = thick(R), q = m * M_EARTH, one = 0.23 / q * MSUN / (gas(R) * (R * AU) ** 2) * h * h / Om(R) / YR;
+  return one * (gap ? 1 + 0.04 * q * q * Math.pow(h, -5) / M.PAR.alphaGap : 1);
 }
 
 // How long a body of `size` cm takes from the radius `from` to `to` (yr), and how many times it goes round the star on its way
@@ -180,11 +192,13 @@ export function descent(size, from, to = 1.5 * MODEL.R_IN, n = 120) {
 // Kokubo & Ida's (2012, section 5.2) average: the largest has half of all the mass, the next three tenths. A list of bodies: { m, a,
 // t0, t1: its mass, orbit, and from when to when it is there, 0 to 1; into: the body it becomes, or -1; e, w, ph: at t1, its
 // eccentricity, the longitude where it is nearest to the star, and its own }. turn(a): how far one goes round in all that time, rad.
-// Seeded, so that everyone sees the same.
+// Seeded, so that everyone sees the same. (They are of rock alone, as the Earth and its neighbours are, also outside the line where this
+// model's water freezes: how so little ice came to them is the open question of the stage of the snow line)
+const rocky = (R) => gas(R) * MODEL.SD0 * 0.5;
 export function impacts({ from = 0.4, to = 1.6, left = 4, seed = 5, turn = () => 0 } = {}) {
   let s = seed;
   const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const all = embryos(from, to).map((b) => ({ ...b, t0: 0, into: -1 })), start = all.length, live = all.map((_, i) => i), n = start - left, total = all.reduce((x, b) => x + b.m, 0);
+  const all = embryos(from, to, rocky).map((b) => ({ ...b, t0: 0, into: -1 })), start = all.length, live = all.map((_, i) => i), n = start - left, total = all.reduce((x, b) => x + b.m, 0);
   for (let k = 0; k < n; k++) {
     const t = 0.08 + 0.8 * Math.pow((k + 0.5 + 0.5 * (rnd() - 0.5)) / n, 0.9);
     let best = 0, low = Infinity;
@@ -199,11 +213,13 @@ export function impacts({ from = 0.4, to = 1.6, left = 4, seed = 5, turn = () =>
     live.splice(best, 2, all.length);
     all.push({ a, m, t0: t, into: -1 });
   }
-  // (from the end back, so that two that meet are at one place then: the inner one at its farthest from the star, the outer at its nearest)
+  // (from the end back, so that two that meet are at one place then. Their orbits have been drawn out by each other's pull, to an e of a
+  // tenth or two, by then: they cross where these two meet)
   for (let i = all.length - 1; i >= 0; i--) {
     const b = all[i], P = all[b.into];
     if (!P) { b.t1 = 1; b.ph = 2 * Math.PI * rnd(); b.w = 2 * Math.PI * rnd(); b.e = 0.03 + 0.04 * rnd(); continue; }
-    b.ph = P.ph - turn(P.a) * (P.t1 - P.t0); b.e = Math.abs(P.a - b.a) / b.a; b.w = P.a > b.a ? b.ph + Math.PI : b.ph;
+    const off = 1 - P.a / b.a;
+    b.ph = P.ph - turn(P.a) * (P.t1 - P.t0); b.e = Math.max(1.15 * Math.abs(off), 0.08 + 0.09 * rnd()); b.w = b.ph - (rnd() < 0.5 ? -1 : 1) * Math.acos(off / b.e);
   }
   return all;
 }

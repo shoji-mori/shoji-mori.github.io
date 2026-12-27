@@ -1,6 +1,6 @@
 // What the magnifier shows at each stage of "how planets form" (lens.js draws it; story.js): one close-up to a stage, each a function of
 // the stage's own time t (s) alone, as what moves over the disk is (solids.js). The frame is the lens's: its rim at 1 from the middle,
-// the star's light from the upper left. They are pictures of what the stage's words tell, not to one scale; how wide each is, the words
+// the star's light from the side the star is on in the picture (solids.js sunward; else from the upper left). They are pictures of what the stage's words tell, not to one scale; how wide each is, the words
 // under it say (words.js story.lens). What is worked out and not only drawn: how grains stick (each flies in straight and stays where it
 // touches), pebbles passing a protoplanet through the gas (Hill's equations with the gas's drag) and planetesimals passing one without
 // (two bodies), the planets' sizes beside each other.
@@ -15,6 +15,9 @@ const ROCK = [0.4, 0.27, 0.18], DARK = [0.26, 0.2, 0.16], ICE = [0.42, 0.62, 0.8
 // (away from the disk nothing lights a night side but the stars)
 const NIGHT = [0.06, 0.065, 0.085];
 const SPACE = { a: [0.012, 0.016, 0.03], b: [0.03, 0.028, 0.03], haze: 0.15, stars: 1, glow: 0.3, flow: [0, 0] };
+// (what is seen through the magnifier has the colours of its place in the disk: beyond the snow line a cold blue, with
+// little of the star's warmth left)
+const COLD = { a: [0.026, 0.04, 0.072], b: [0.09, 0.12, 0.17], haze: 0.75, stars: 0, glow: 0.14, flow: [0.04, 0.02] };
 // a direction from two chances
 const dir = (u, v) => { const z = 2 * u - 1, s = Math.sqrt(1 - z * z), a = TAU * v; return [s * Math.cos(a), s * Math.sin(a), z]; };
 // a turn about an axis that leans by `tilt` toward the eye: a place in a flat disk (x, y) and over it (z) to the frame
@@ -87,7 +90,7 @@ const along = (at, u) => { const x = clamp(u) * (at.length - 1), i = Math.min(at
 function slab() {
   const out = [], free = (x, y, r) => out.every((g) => Math.hypot(g.x - x, g.y - y) > (g.kind === 'cai' ? 0.94 : 1) * g.r + r + 0.007);
   const TONES = [[0.40, 0.35, 0.28], [0.46, 0.42, 0.35], [0.33, 0.33, 0.29], [0.42, 0.31, 0.22], [0.50, 0.47, 0.42]];
-  [[-0.4, 0.34, 0.22], [0.52, 0.12, 0.13], [-0.08, -0.6, 0.15], [0.36, 0.74, 0.09], [-0.8, -0.3, 0.07], [0.74, -0.46, 0.08]].forEach(([x, y, r], i) => out.push({ kind: 'cai', x, y, r: 1.16 * r, seed: 1.3 + 0.71 * i, t: 0, c: [0.9, 0.88, 0.84] }));
+  [[-0.4, 0.34, 0.22], [0.52, 0.12, 0.13], [-0.08, -0.6, 0.15], [0.36, 0.74, 0.09], [-0.8, -0.3, 0.07], [0.74, -0.46, 0.08]].forEach(([x, y, r], i) => out.push({ kind: 'cai', x, y, r: 1.16 * r, seed: 1.3 + 0.71 * i, t: 0, c: [0.66, 0.61, 0.56] }));
   for (let i = 0, k = 0; i < 5200 && k < 620; i++) {
     // (tried from the largest down: a few of 0.15, many of 0.02)
     const r = (0.017 + 0.15 * Math.pow(1 - i / 5200, 26) + 0.045 * Math.pow(1 - i / 5200, 4)) * (0.72 + 0.5 * rnd(i, 3, 121)), q = 1.12 * Math.sqrt(rnd(i, 1, 121)), w = TAU * rnd(i, 2, 121), x = q * Math.cos(w), y = q * Math.sin(w);
@@ -111,10 +114,10 @@ export const CLOSEUPS = {
   // a cloud's core that falls together: flatter and quicker as it shrinks, a star in its middle
   birth(b, t) {
     const T = 13, s = t % (T + 3), u = clamp(s / T), fade = ss(0, 0.8, s) * (1 - ss(T + 2.2, T + 3, s)), k = ss(0.05, 0.82, u), flat = ss(0.15, 0.9, u);
-    b.back = { a: [0.022, 0.02, 0.028], b: [0.05, 0.043, 0.046], haze: 0.6, stars: 3.2, glow: 0, flow: [0.004, 0.004] };
+    b.back = { a: [0.018, 0.02, 0.034], b: [0.038, 0.042, 0.062], haze: 0.6, stars: 3.2, glow: 0, flow: [0.004, 0.004] };
     // (the core itself: denser to its middle, ever more so, and pressed flat across the axis it turns about; dark before the stars behind it,
     // as such cores are seen)
-    b.add('core', 0, 0, -0.5, 1.02, { c: [0.2, 0.165, 0.15], a: fade, seed: 3.4, tilt: -0.18, spin: mix(0.95, 0.58, flat), lump: k });
+    b.add('core', 0, 0, -0.5, 1.02, { c: [0.13, 0.155, 0.225], a: fade, seed: 3.4, tilt: -0.18, spin: mix(0.95, 0.58, flat), lump: k });
     const on = ss(0.5, 0.95, u) * fade;
     b.add('disk', 0, 0, -0.02, 0.26, { c: [1, 0.55, 0.26], a: 0.9 * ss(0.6, 1, u) * fade, tilt: -0.18, spin: 0.4, seed: 1.3, lump: 0.02 });
     b.add('glow', 0, 0, 0.05, 0.3 * on, { c: [1, 0.56, 0.26], a: 0.5 * on, heat: 0 }); b.add('glow', 0, 0, 0.06, 0.075 * on, { c: [1, 0.96, 0.88], a: on });
@@ -135,6 +138,7 @@ export const CLOSEUPS = {
     const age = years || 3e5;
     for (let i = 0; i < N; i++) {
       const r = 0.175 * Math.sqrt(i + 0.6), a = 2.39996 * i + 0.4, x = r * Math.cos(a), y = r * Math.sin(a), left = -tau * Math.log(((i * 11) % N + 0.5) / N), on = (1 - ss(0.8, 1.05, age / left)) * fade + 0;
+      if (i === 12) b.way(Array.from({ length: 49 }, (_, n) => [x + 0.15 * Math.cos(TAU * n / 48), y + 0.15 * Math.sin(TAU * n / 48), 0.05]), 0.0065, [1.1, 1.12, 1.16], 0.94);   // (the one of the page's own picture, which goes in 2 to 8 million years: solids.js life)
       const m = Math.pow(rnd(i, 5, 41), 2.6), size = 0.085 + 0.045 * rnd(i, 1, 41) + 0.045 * m, tone = mixC([1, 0.5, 0.26], [1, 0.9, 0.78], 1.5 * m), big = 0.7 + 0.75 * m;
       b.add('disk', x, y, 0, size, { c: [0.95, 0.52, 0.25], a: on, seed: 9 * rnd(i, 4, 41), tilt: TAU * rnd(i, 2, 41), spin: 0.25 + 0.7 * rnd(i, 3, 41), lump: 0.03 + 0.5 * ss(0.55, 1, age / left) });
       b.add('glow', x, y, 0.01, 0.1 * big, { c: tone, a: 0.22 + 0.3 * m }); b.add('glow', x, y, 0.012, 0.042 * big, { c: tone, a: 0.8 }); b.add('glow', x, y, 0.02, 0.021 * big, { c: mixC(tone, [1, 1, 1], 0.55).map((v) => 2.4 * v) });
@@ -142,11 +146,12 @@ export const CLOSEUPS = {
   },
   // grains that stick, one after another
   settle(b, t) {
-    const N = 230, T = 13, s = t % (T + 2.5), all = b.memo('agg', () => aggregate(N, 51)), fade = ss(0, 0.5, s) * (1 - ss(T + 1.8, T + 2.5, s)), n = 1 + (N - 1) * Math.pow(clamp(s / T), 1.7);
+    // (over and over in the time that the disk's own takes, solids.js: each is one more of its grains, at its beginning)
+    const N = 230, { run: T, hold } = TIMES.settle, s = t % (T + hold), all = b.memo('agg', () => aggregate(N, 51)), fade = ss(0, 0.5, s) * (1 - ss(T + hold - 0.7, T + hold, s)), n = 1 + (N - 1) * Math.pow(clamp(s / T), 1.7);
     // (the frame draws back as it grows)
     const ext = b.memo('ext', () => { let m = 1; return all.map((p) => (m = Math.max(m, Math.hypot(p[0], p[1], p[2]))) + 1); }), i0 = Math.min(N - 1, Math.floor(n)), k = 0.66 / mix(3.4, ext[i0], ss(0, 12, i0)), a = 0.25 * t, c = Math.cos(a), e = Math.sin(a);
-    b.back = { a: [0.05, 0.06, 0.1], b: [0.2, 0.17, 0.17], haze: 0.7, stars: 0, glow: 0.5, flow: [0.04, 0.02] };
-    const put = (p, j, own) => { const x = p[0] * c - p[2] * e, z = p[0] * e + p[2] * c, y = p[1], out = own ? clamp(Math.hypot(p[0], p[1], p[2]) * k / 0.55) : 1; b.add('grain', x * k, y * k, z * k, k * 1.02, { c: mixC(DUST, PALE, 0.35 * rnd(j, 1, 52)).map((v) => v * (0.24 + 0.86 * out * out)), a: fade }); };
+    b.back = COLD;
+    const put = (p, j, own) => { const x = p[0] * c - p[2] * e, z = p[0] * e + p[2] * c, y = p[1], out = own ? clamp(Math.hypot(p[0], p[1], p[2]) * k / 0.55) : 1; b.add('grain', x * k, y * k, z * k, k * (0.8 + 0.34 * rnd(j, 2, 52)), { c: (rnd(j, 5, 52) < 0.3 ? [0.56, 0.42, 0.31] : mixC([0.4, 0.52, 0.64], [0.62, 0.68, 0.72], rnd(j, 1, 52))).map((v) => v * (0.62 + 0.4 * rnd(j, 4, 52)) * (0.24 + 0.86 * out * out)), a: fade }); };   // (ice and some rock, for these are beyond the snow line; not all of one size)
     for (let j = 0; j < i0; j++) put(all[j], j, true);
     for (let j = i0; j < Math.min(N, i0 + 26); j++) { const d = (j + 1 - n) * 0.62; put([0, 1, 2].map((q) => all[j][q] + all[j][q + 3] * d * 2.2), j, false); }
     for (let i = 0; i < 26; i++) { const z = 1.2 * rnd(i, 3, 53) - 0.9; b.add('grain', ((rnd(i, 1, 53) * 2.6 + 0.05 * t) % 2.6) - 1.3, 2 * rnd(i, 2, 53) - 1 + 0.03 * Math.sin(t + i), z, 0.012, { c: DUST, a: 0.5 }); }
@@ -171,7 +176,7 @@ export const CLOSEUPS = {
   // a boulder in the headwind
   drift(b, t) {
     const R = 0.37, sway = [0.1 + 0.012 * Math.sin(0.9 * t), -0.02 + 0.015 * Math.sin(1.3 * t)];
-    b.back = { a: [0.06, 0.09, 0.16], b: [0.24, 0.19, 0.18], haze: 0.85, stars: 0, glow: 0.45, flow: [-0.42, 0] };
+    b.back = { ...COLD, haze: 0.85, flow: [-0.42, 0] };
     b.add('rock', ...sway, 0, R, { c: ROCK, rough: 0.95, lump: 0.42, seed: 7, tilt: 0.5, spin: 0.3 * t });
     for (let i = 0; i < 120; i++) {   // (the gas, from the front: it parts round the body)
       const T = 1.5 + 1.1 * rnd(i, 1, 71), go = rnd(i, 2, 71) + t / T, u = go % 1, k = Math.floor(go), y0 = 2 * rnd(i, k, 72) - 1, z0 = 1.3 * (rnd(i, k, 73) - 0.5);
@@ -181,16 +186,17 @@ export const CLOSEUPS = {
     }
     for (let i = 0; i < 40; i++) { const u = (rnd(i, 1, 74) + 0.35 * t) % 1, y = 2 * rnd(i, 2, 74) - 1; b.add('grain', 1.2 - 2.4 * u, y, rnd(i, 3, 74) - 0.6, 0.008, { c: DUST, a: 0.6 }); }
   },
-  // the disk with a planet in it as a radio telescope would see it
+  // the disk with a planet in it as a radio telescope would see it, from where the page's own picture of it is seen (places.js: 50 degrees
+  // above its plane)
   trap(b) {
     b.back = { a: [0.004, 0.002, 0.006], b: [0.004, 0.002, 0.006], haze: 0, stars: 0, glow: 0, flow: [0, 0] };
-    b.add('rings', 0, 0, 0, 0.97, { a: 1, tilt: 0.42, spin: 0.72, lump: 0.6 });
+    b.add('rings', 0, 0, 0, 0.97, { a: 1, tilt: 0, spin: Math.sin(50 * TAU / 360), lump: 0.6 });
   },
   // a crowd of pebbles that falls together under its own gravity into a pair of lobes
   clump(b, t) {
     // (in step with the planetesimal that it follows in the disk, solids.js HERO: a body from about 8.6 s on)
     const { s: now, fade } = clockOf('clump', t), s = now - 2.4, k = ss(0.5, 6.2, s), body = ss(4.6, 6.6, s), turn = 0.35 * s + 1.7 * ss(1, 7, s), put = lay(0.75, 0.25);
-    b.back = { a: [0.04, 0.06, 0.12], b: [0.13, 0.14, 0.2], haze: 0.7, stars: 0, glow: 0.25, flow: [0.06, 0.01] };
+    b.back = { ...COLD, flow: [0.06, 0.01] };
     const lobes = [[-0.17, 0.235], [0.2, 0.175]].map(([x, r]) => [put([x * Math.cos(turn), x * Math.sin(turn), 0]), r]);
     lobes.forEach(([p, r], i) => b.add('rock', ...p, r * mix(0.55, 1, body), { c: [0.5, 0.3, 0.2], rough: 0.8, lump: 0.3, seed: 3 + 5 * i, tilt: 0.75, spin: turn, a: fade * ss(4.2, 5.4, s) }));
     for (let i = 0; i < 1150; i++) {
@@ -204,7 +210,7 @@ export const CLOSEUPS = {
   oligarch(b, t) {
     // (all come at one speed, 0.45 of what it takes to leave the big one: so it catches from 2.4 times its own radius)
     const R = 0.235, gm = 0.075, v = 0.45 * Math.sqrt(2 * gm / R), way = (y, z) => pass(y, z, v, gm, 0.97 * R), ways = b.memo('ways', () => Array.from({ length: 40 }, (_, i) => way((rnd(i, 1, 91) - 0.5) * 1.95, 0.16 * (rnd(i, 2, 91) - 0.3))));
-    b.back = { a: [0.03, 0.035, 0.06], b: [0.12, 0.1, 0.1], haze: 0.45, stars: 0.5, glow: 0.4, flow: [0.02, 0] };
+    b.back = { ...COLD, haze: 0.45, stars: 0.5, flow: [0.02, 0] };
     b.add('rock', 0, 0, 0, R, { c: [0.5, 0.38, 0.3], rough: 0.9, lump: 0.05, seed: 3, tilt: 0.3, spin: 0.12 * t });
     // (whole ways past it, evenly spaced: those that meet it, those that go by)
     const lines = b.memo('lines', () => Array.from({ length: 15 }, (_, i) => { const w = way(0.13 * (i - 7) + 0.03, 0); return { hit: w.hit, pts: bend(w.at) }; }));
@@ -218,21 +224,23 @@ export const CLOSEUPS = {
       } else if (hit) { const e = (s - T) / 0.5, p = at.at(-1).map((v) => v * 1.0); b.add('glow', p[0], p[1], p[2] + 0.12, 0.045 + 0.05 * e, { c: [1, 0.72, 0.42], a: 0.8 * (1 - ss(0, 1, e)) }); }
     });
   },
-  // pebbles past a protoplanet: the gas slows those that come near, and they spiral in
+  // pebbles past a protoplanet: the gas slows those that come near, and they spiral in. (Seen from the side that the disk is seen from, the
+  // star to the left, the way it goes round up: those outside it, right, fall behind it, and those inside, left, go ahead)
   pebble(b, t) {
+    b.light = [-0.8, 0.1, 0.6];
     const k = 0.52, ways = b.memo('peb', () => Array.from({ length: 48 }, (_, i) => { const side = i % 3 ? 1 : -1, x = side > 0 ? 0.12 + 2.1 * rnd(i, 1, 101) : -(0.5 + 1.5 * rnd(i, 1, 101)); return pebblePath(x, 2.5 * side, 0.12, 0.35); }));
-    b.back = { a: [0.04, 0.06, 0.11], b: [0.16, 0.14, 0.15], haze: 0.75, stars: 0, glow: 0.4, flow: [0, 0.05] };
+    b.back = { ...COLD, flow: [0, 0.05] };
     // (whole ways past it, evenly spaced: those that it catches, those that go by)
     const lines = b.memo('lines', () => [-1.95, -1.6, -1.27, -0.97, -0.7, -0.45, 0.18, 0.34, 0.5, 0.68, 0.88, 1.1, 1.34, 1.6, 1.88, 2.18].map((x) => {
       const { at, hit } = pebblePath(x, x > 0 ? 2.5 : -2.5, 0.12, 0.35);
-      return { pts: bend(at.map(([u, v]) => [-k * u, k * v, -0.02])), hit };
+      return { pts: bend(at.map(([u, v]) => [k * u, k * v, -0.02])), hit };
     }));
     for (const { pts, hit } of lines) b.way(pts, 0.0042, hit ? WARM : [0.5, 0.68, 0.95], hit ? 0.5 : 0.3);
     b.add('glow', 0, 0, 0, 0.42, { c: [0.9, 0.5, 0.25], a: 0.3 });
     b.add('molten', 0, 0, 0, 0.105, { c: [0.42, 0.33, 0.27], heat: 0.4, rough: 0.7, seed: 8, tilt: 0.3, spin: 0.3 * t });
     ways.forEach(({ at, hit }, i) => {
       for (let n = 0; n < 2; n++) {
-        const T = 1.6 + at.length / 170, j = (t / T + rnd(i, 2, 101) + n / 2) % 1, z = 0.12 * (rnd(i, 3, 101) - 0.5) * (1 - j), on = ss(0, 0.08, j) * (hit ? 1 - ss(0.985, 1, j) : 1 - ss(0.9, 1, j)), at3 = (u) => { const p = along(at, u); return [-p[0] * k, p[1] * k, z]; };
+        const T = 1.6 + at.length / 170, j = (t / T + rnd(i, 2, 101) + n / 2) % 1, z = 0.12 * (rnd(i, 3, 101) - 0.5) * (1 - j), on = ss(0, 0.08, j) * (hit ? 1 - ss(0.985, 1, j) : 1 - ss(0.9, 1, j)), at3 = (u) => { const p = along(at, u); return [p[0] * k, p[1] * k, z]; };
         const p = at3(j), c = hit ? WARM : [0.62, 0.8, 1], d = 0.014;
         b.trail([0, 1, 2, 3, 4].map((q) => at3(j - q * d)), 0.0065, c, (hit ? 0.85 : 0.5) * on, { point: false });
         b.add('grain', ...p, 0.015, { c: hit ? [1.4, 0.95, 0.6] : [0.9, 1.1, 1.3], a: on });
@@ -242,14 +250,14 @@ export const CLOSEUPS = {
   // gas onto a core: an envelope that shrinks under its own weight, then a giant (o.m: its mass so far, in Earth masses)
   gas(b, t, o) {
     const m = o.m || 10, big = ss(25, 110, m), r = mix(0.1, 0.4, ss(30, 318, m)), put = lay(0.4, -0.2);
-    b.back = { a: [0.05, 0.06, 0.1], b: [0.22, 0.16, 0.14], haze: 0.8, stars: 0, glow: 0.45, flow: [0.03, 0.02] };
+    b.back = { ...COLD, haze: 0.8, flow: [0.03, 0.02] };
     for (const half of [1, 2]) b.add('disk', 0, 0, half === 1 ? 0.03 : -0.03, 0.92, { c: [0.85, 0.5, 0.28], a: 0.75 * big, tilt: -0.2, spin: 0.39, lump: 1.14 * r / 0.92, hue: half });
     // (the envelope: as thick on every side, its places evenly spread over a ball; inside it is hot, and hides the core more and more)
     const thin = 1 - ss(60, 150, m);
     for (let i = 0; i < 44; i++) { const y = 1 - 2 * (i + 0.5) / 44, q = Math.sqrt(1 - y * y), w = 2.39996 * i + 0.2 * t, R = (0.2 + 0.14 * rnd(i, 3, 111)) * (1 - 0.3 * big); b.add('puff', q * Math.cos(w) * R, y * R, q * Math.sin(w) * R, 0.27, { c: mixC([0.46, 0.6, 0.95], [1, 0.66, 0.42], 0.5 * big), a: 0.3 * thin, seed: i, heat: 0.25 }); }
     b.add('glow', 0, 0, 0.36, 0.46, { c: [1, 0.5, 0.2], a: 0.5 * thin }); b.add('glow', 0, 0, 0.37, 0.2, { c: [1, 0.74, 0.46], a: (0.35 + 0.55 * big) * thin, heat: 0.5 * big });
     b.add('molten', 0, 0, 0.32, 0.1, { c: [0.4, 0.3, 0.25], heat: 0.34, rough: 0.6, seed: 5, spin: 0.2 * t, a: 1 - ss(22, 55, m) });
-    b.add('giant', 0, 0, 0.01, r, { ...JUPITER, heat: 0.34 * (1 - ss(150, 330, m)) + 0.05, seed: 1, tilt: 0.22, spin: 0.35 * t, a: big });
+    b.add('giant', 0, 0, 0.01, r, { ...JUPITER, heat: 0.34 * (1 - ss(150, 330, m)) + 0.05, seed: 1, tilt: -0.2, spin: 0.35 * t, a: big });
     const flow = 0.45 + 0.55 * big;
     for (let i = 0; i < 190; i++) {
       const T = 2.2 + 1.4 * rnd(i, 1, 112), go = rnd(i, 2, 112) + t / T, u = go % 1, n = Math.floor(go), a0 = TAU * rnd(i, n, 113), up = (rnd(i, n, 114) - 0.5) * 1.3;
@@ -262,7 +270,7 @@ export const CLOSEUPS = {
   unstable(b, t) {
     // (in step with the second of the disk's clumps, solids.js clumpsAt)
     const s = Math.max(0, t - TIMES.unstable.wait), born = clumpsAt(s)[1].born, fade = 1, k = ss(born - 2.6, born + 3, s), ball = ss(born + 1.8, born + 4.4, s), put = lay(0.5, 0.2);
-    b.back = { a: [0.04, 0.055, 0.11], b: [0.12, 0.12, 0.18], haze: 0.9, stars: 0, glow: 0.2, flow: [0.08, 0.02] };
+    b.back = { ...COLD, haze: 0.9, flow: [0.08, 0.02] };
     for (let i = 0; i < 120; i++) {
       const q = rnd(i, 1, 121), R0 = 0.12 + 0.95 * Math.sqrt(q), R = mix(R0, 0.1 + 0.5 * R0 * (1 - 0.35 * ball), k), a = TAU * rnd(i, 2, 121) + (0.5 * s + 2.2 * k) * Math.pow(0.3 / Math.max(R, 0.16), 0.75), arm = 1 + 0.22 * Math.sin(2 * a - 5 * R + 1.2 * s) * (1 - k);
       const p = put([R * arm * 1.15 * Math.cos(a), R * arm * Math.sin(a), 0.3 * (rnd(i, 3, 121) - 0.5) * R]);
@@ -274,7 +282,7 @@ export const CLOSEUPS = {
       b.trail([0, 0.2, 0.42, 0.68].map((d) => way(s - d)), 0.0042, mixC([0.62, 0.72, 1], WARM, 0.8 * k * (1 - R0)), 0.5 * fade * ss(0.2, 0.42, R0));
     }
     b.add('glow', 0, 0, 0.02, 0.62, { c: [1, 0.5, 0.2], a: 0.85 * ss(born - 0.5, born + 3, s) * fade });
-    b.add('giant', 0, 0, 0.05, 0.3 * mix(0.6, 1, ball), { c: [0.95, 0.66, 0.46], lump: 0.5, heat: 0.5, seed: 6, tilt: 0.3, spin: 0.8 * t, a: ball * fade });
+    b.add('giant', 0, 0, 0.05, 0.3 * mix(0.6, 1, ball), { c: [0.95, 0.66, 0.46], lump: 0.5, heat: 0.5, seed: 6, tilt: 0.2, spin: 0.8 * t, a: ball * fade });
   },
   // a hot Jupiter close to its star
   migrate(b, t) {
@@ -357,7 +365,7 @@ export const CLOSEUPS = {
   // an ice giant that throws small icy bodies about, and is moved by it
   scatter(b, t) {
     const R = 0.24, ways = b.memo('ways', () => Array.from({ length: 40 }, (_, i) => pass((rnd(i, 1, 161) - 0.5) * 1.8, 0.6 * (rnd(i, 2, 161) - 0.5), 0.42 + 0.14 * rnd(i, 3, 161), 0.105, 0.97 * R)).filter((w) => !w.hit));
-    b.back = { ...SPACE, glow: 0.18 }; b.tint = NIGHT;
+    b.back = { ...SPACE, a: [0.01, 0.017, 0.034], b: [0.02, 0.03, 0.05], glow: 0.06 }; b.tint = NIGHT;
     b.add('giant', 0, 0, 0, R, { ...NEPTUNE, seed: 2, tilt: 0.45, spin: 0.25 * t });
     ways.forEach(({ at }, i) => {
       const T = at.length * 0.012, s = (t * 0.85 + rnd(i, 4, 161) * 9) % (T + 0.4);

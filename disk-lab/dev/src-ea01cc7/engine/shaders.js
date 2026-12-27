@@ -1139,6 +1139,7 @@ uniform float uJetF;                   // 1 while the jet is shown: its region p
 uniform float uMagF;                   // the magnetosphere's share close to the star (the march's uMag)
 uniform vec3 uMagAxisF, uMagE1F;       // its dipole's axis and the origin of its azimuth
 uniform vec3 uCam;
+uniform vec3 uIce;                      // the stages of how planets form: from-to which radius (au) the disk's light turns to the slate of icy dust, and how far
 uniform float uStarR, uFaceR;
 uniform mat3 uBasis;
 uniform vec2 uTan, uAt;                // (as the march's)
@@ -1447,6 +1448,11 @@ vec3 shade(vec2 uv, vec2 px) {
   // the star and its magnetosphere keep their own light whatever the exposure (as the old engine's uStarK), and the star's glow is
   // added unexposed
   vec3 col = c.rgb * (uExposure > 0.0 ? uExposure : exp(texelFetch(uExposed, ivec2(0), 0).r)) + texture(uKept, uv * uBeamUv).rgb;
+  // (its hue alone: how bright it is, and so its gaps and walls, stays. By where the ray meets the midplane; past the horizon, outside)
+  if (uIce.z > 0.0) {
+    float t = -uCam.z / (abs(rd.z) > 1e-5 ? rd.z : 1e-5), R = t > 0.0 ? length(uCam.xy + t * rd.xy) : 1e6;
+    col = mix(col, dot(col, LUM) * vec3(0.60, 1.02, 1.93), uIce.z * smoothstep(uIce.x, uIce.y, R));
+  }
   // the star's glow (starGlow; with the beam, already in the light convolved)
   if (uStarScr.z > 0.0 && uBeamOn == 0.0) col += uStarI * (uStarArt.x > 0.0 ? starArt(px) : starGlow(px, 0.8));
   // the sky: the stars behind, hidden as the gas in front hides the star (c.a, its true transmission), and the old engine's deep

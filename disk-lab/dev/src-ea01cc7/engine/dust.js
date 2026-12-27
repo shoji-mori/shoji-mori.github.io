@@ -84,6 +84,7 @@ void main() { vec2 t = 1.0 / vec2(textureSize(uSrc, 0)), p = gl_FragCoord.xy * t
 const OUT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc, uNear, uFar; uniform vec2 uRes, uSun; uniform vec4 uShade; uniform float uAmp, uGain; out vec4 o;
+uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uTan, uVeil; uniform vec2 uVeilR;   // (the eye; a veil over the disk's plane: its colour, how much it covers, from-to au)
 void main() {
   vec2 p = gl_FragCoord.xy / uRes;
   vec3 c = texture(uSrc, p).rgb + 0.7 * texture(uNear, p).rgb + 0.6 * texture(uFar, p).rgb;
@@ -91,6 +92,10 @@ void main() {
   c *= uGain; float Y = max(max(c.r, c.g), c.b) + 1e-5, T = 1.0 - exp(-Y); c = mix(c / Y, vec3(1.0, 0.97, 0.93), 0.75 * smoothstep(0.9, 5.0, Y)) * T;
   float d = length((gl_FragCoord.xy - uSun) / uRes.y), e = length((p - 0.5) * vec2(1.15, 1.0));
   float a = mix(uShade.x, uShade.y, smoothstep(0.02, uShade.w, d)); a = mix(a, uShade.z, smoothstep(0.3, 0.75, e));
+  if (uVeil.a > 0.0) {
+    vec2 q = 2.0 * p - 1.0 - uTan.zw; vec3 w = uFwd + uRight * q.x * uTan.x + uUp * q.y * uTan.y; float t = -uEye.z / w.z, R = t > 0.0 ? length(uEye.xy + t * w.xy) : 1e6;
+    float k = smoothstep(uVeilR.x, uVeilR.y, R); a = mix(a, max(a, uVeil.a), k); c += uVeil.rgb * k * pow(uVeilR.y / max(R, uVeilR.y), 0.6) * (1.0 - 0.75 * smoothstep(0.3, 0.75, e));
+  }
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   o = vec4(max(c + n / 255.0, 0.0), 0.0) * uAmp; o.a = clamp(a + n / 255.0, 0.0, 1.0);
 }`;
@@ -193,6 +198,8 @@ export class Dust {
     const p = this.out; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.useProgram(p.prog);
     bindTex(gl, 0, this.full.tex[0].tex, p.u.uSrc); bindTex(gl, 1, this.a.tex[0].tex, p.u.uNear); bindTex(gl, 2, this.c.tex[0].tex, p.u.uFar);
     gl.uniform2f(p.u.uRes, w, h); gl.uniform2f(p.u.uSun, (o.sun?.[0] ?? W / 2) * dpr, h - (o.sun?.[1] ?? H / 2) * dpr); gl.uniform4fv(p.u.uShade, o.shade || [0, 0, 0, 1]); gl.uniform1f(p.u.uAmp, o.amp); gl.uniform1f(p.u.uGain, o.gain ?? 1);
+    const v = o.veil; gl.uniform4f(p.u.uVeil, ...(v ? [...v.rgb, v.a] : [0, 0, 0, 0])); gl.uniform2f(p.u.uVeilR, v ? v.from : 0, v ? v.to : 1);
+    gl.uniform3fv(p.u.uEye, cam.pos); gl.uniform3fv(p.u.uRight, cam.right); gl.uniform3fv(p.u.uUp, cam.up); gl.uniform3fv(p.u.uFwd, cam.fwd); gl.uniform4f(p.u.uTan, cam.tanX, cam.tanY, cam.at[0], cam.at[1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
     if (ask && this.timer) gl.endQuery(this.timer.TIME_ELAPSED_EXT); else if (ask) this.asked = { sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t: performance.now() };
     gl.flush();

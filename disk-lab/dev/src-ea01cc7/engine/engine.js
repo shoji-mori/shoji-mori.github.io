@@ -15,7 +15,7 @@ import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
 import { Dust } from './dust.js';
-import { Solids, TIMES, stirOf, stirGoes } from './solids.js';
+import { Solids, TIMES, stirOf, stirGoes, iceOf } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
 
@@ -869,7 +869,7 @@ export class Engine {
     this.r.resize(this.size.w, this.size.h, scale, still);
     const cam = this.camera();
     const more = this.fast || this.r.n < q.spp;
-    const easing = this.exposeStep(t, cam) || !!this.over;
+    const turning = this.iceStep(t), easing = this.exposeStep(t, cam) || !!this.over || turning;
     let done = false;
     if (this.fast) this.bandsDropped();
     // (a still frame in bands, one band a frame, while fewer than two are on their way: bandReady)
@@ -1012,6 +1012,15 @@ export class Engine {
       plG.set([...P, on * D.glowOf(p) * (this.lookId === 'optical' ? 1 : 1 - ss(0.3, 0.8, v)) * (dim ? dim * ss(8, 24, p.a * px) : 1)], 4 * i);
     });
     this.r.planetU = { plV, plG, cpd };
+  }
+
+  // The disk outside the snow line takes the colour of icy dust in the stages that tell of it (solids.js iceOf), over half a second
+  iceStep(t) {
+    const o = this.r.opt, goal = this.lookId === 'model' ? iceOf(this.solids?.stage) : 0, dt = Math.min(t - (this.iceT || t), 100);
+    this.iceT = t;
+    if (o.ice === goal) return false;
+    o.ice = this.manual || this.reduced ? goal : goal > o.ice ? Math.min(goal, o.ice + dt / 500) : Math.max(goal, o.ice - dt / 500);
+    return true;
   }
 
   // The field lines fade in and out over 0.4 s when turned on or off; they are drawn in the model look only (the old engine's wantF).

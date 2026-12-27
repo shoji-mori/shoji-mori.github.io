@@ -13,13 +13,13 @@ import { samePlanets } from './state.js';
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 const HIDE = ['field', 'jet', 'wind', 'env'];   // (none of them has a part in it, but where a stage keeps it: places.js)
-const TO = 2.5;   // (au: where the migrating planet is left)
+const FROM = 5.2, TO = 1.5;   // (au: where the migrating planet sets out, the giant of two stages before, and where it is left)
 
 // The planets of a stage at its time t, for those that change them: the gas giant's mass, the migrating one's orbit
 export function planetsAt(id, t) {
   const { u } = clockOf(id, t);
   if (id === 'gas') return [[5.2, 1, u >= 1 ? 1 : +(10 / M_J * Math.pow(M_J / 10, u)).toPrecision(3)]];
-  if (id === 'migrate') return [[+(8 * Math.pow(TO / 8, u * u * (3 - 2 * u))).toPrecision(3), 1, 1]];
+  if (id === 'migrate') return [[+(FROM * Math.pow(TO / FROM, u * u * (3 - 2 * u))).toPrecision(3), 1, 1]];
   return null;
 }
 // How much of the gas is left: it goes at the beginning of the last stage; and, while the protoplanets grow, as the disk's lifetime
@@ -33,14 +33,14 @@ export function gasLeft(id, t) {
 // The model's time (yr) that a stage has come to: from the start, or since the stage before
 export function yearsAt(id, t, planets) {
   if (id === 'gas') { const m = planets[0][2] * M_J; return m >= 317 ? F.runaway() : F.runaway() * (1 - Math.pow(m / 10, -3)); }
-  if (id === 'migrate') { let y = 0; const n = 24, to = planets[0][0]; for (let i = 0; i < n; i++) { const a = 8 * Math.pow(to / 8, (i + 0.5) / n); y += F.migration(317.8, a) * Math.log(8 / to) / n; } return y; }
+  if (id === 'migrate') { let y = 0; const n = 24, to = planets[0][0]; for (let i = 0; i < n; i++) { const a = FROM * Math.pow(to / FROM, (i + 0.5) / n); y += F.migration(317.8, a) * Math.log(FROM / to) / n; } return y; }
   return id === 'moon' ? MOON.years(t) : clockOf(id, t).years;
 }
 
 // The numbers its words quote, from the model
 export function storyNumbers(snow) {
   const way = F.descent(100, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
-  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.migration(10, 5.2), wind: F.headwind(5), hold: F.hold(5.2), quick: held(), many: 6, worlds: COUNT };
+  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.migration(10, 5.2), giant: F.migration(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), quick: held(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
 }
 // (when a protoplanet at 5.2 au that eats pebbles holds them off, yr)
 function held() {
@@ -93,7 +93,7 @@ export class Story {
     e.setSolids(s.id, { names: app.words.opening, words: app.words.story.marks, from: s.planets ? s.planets[0][0] : 0 });
     app.applyShow(); app.applyTune();
     app.lens?.show(s.id);
-    if (quiet) ui.hideCaption(); else ui.showStage();
+    if (quiet) { ui.hideCaption(); ui.showTold(); } else ui.showStage();
     ui.updateKey(app.faceMaps);
     if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : {}); }
     this.busy = false;
@@ -138,7 +138,7 @@ export class Story {
     app.engine.setSolids(null);
     app.lens?.show(null);
     app.engine.follow = -1;
-    app.ui.placeTitle();
+    app.ui.placeTitle(); app.ui.showTold();
     if (app.ui.tour?.story) { app.ui.tour = null; app.ui.hideCaption(); }
     if (own) app.setPlanets(this.was.planets);
     if (restore) {
