@@ -168,7 +168,7 @@ void main(){
         float l=r*(1.+.16*sin(2.*an+un)+.12*sin(3.*an+1.7*un))+1.15*(soft(vec3(p*2.3,un),5)-.47);e=smoothstep(.86,.86-3.*w,l);
         float v=soft(vec3(p*5.5,un+3.),5),f=smoothstep(.36,.6,v);
         al=mix(vec3(.52,.47,.45),vec3(.93,.90,.86),f);al=mix(al,vec3(.74,.52,.48),.5*smoothstep(.5,.3,v)*smoothstep(.8,.3,l));
-        al=mix(al,vec3(.97,.95,.92),smoothstep(.70,.80,l));gl=.16;
+        al=mix(al,vec3(.97,.95,.92),smoothstep(.70,.80,l))*vC.rgb*1.25;gl=.16;
       }
     }
     float lit=1.02+.16*dot(p,L.xy)*(k==${KIND.stone}?1.:0.),sp=pow(max(dot(N,normalize(L+vec3(-.5*p,1.05))),0.),40.);

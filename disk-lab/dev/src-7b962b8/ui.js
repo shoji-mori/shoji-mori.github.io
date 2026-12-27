@@ -143,7 +143,9 @@ export class UI {
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
     $('#caption .count').addEventListener('click', () => this.showContents($('#toc').hidden));
     $('#caption .again').addEventListener('click', () => this.app.story.again());
+    $('#caption .tell').addEventListener('click', () => { this.saysAll = !this.saysAll; this.foldWords(); });
     $('#caption .end').addEventListener('click', () => this.endTour());
+    $('#hint .tale').addEventListener('click', (ev) => { this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); });
     const tour = $('#hint .tour');
     tour.addEventListener('blur', () => { if (!$('#hint').classList.contains('gone')) this.fadeHint(2000); });
     tour.addEventListener('click', ev => {
@@ -209,7 +211,7 @@ export class UI {
     $('#hint .t').textContent = w.hint;
     $('#hint .touch').textContent = w.touchHint;
     this.pickHint();
-    $('#hint .tour').textContent = w.tour.start;
+    $('#hint .tour').textContent = w.tour.start; $('#hint .tale').textContent = w.story.start;
     $('#panel > .close').setAttribute('aria-label', w.close);
     $('#caption .prev').textContent = w.tour.prev;
     $('#caption .next').textContent = w.tour.next;
@@ -278,10 +280,11 @@ export class UI {
     const box = (s) => { const el = $(s); return el.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight } : null; };
     const stage = { w: $('#app').clientWidth, h: $('#app').clientHeight };
     const sheet = this.open === 'share' || this.app.pictureClock ? null : this.open ? box('#panel') : this.captionCovered ? null : box('#caption');
-    const key = box('#key'), rail = box('#rail'), over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
+    const key = box('#key'), rail = box('#rail'), told = !this.open && this.app.story?.stage, foot = told && !told.cut && this.sidePanel() ? box('#dock') : null, over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
     this.e.standAt(roomAt(stage, sheet, {
       top: Math.max(box('#top')?.bottom || 0, over ? key.bottom : 0),
       right: rail ? rail.right - RAIL_W : stage.w,
+      told: foot ? stage.h - foot.top : 0,
       beside: !(this.app.story?.stage || placeById(this.captionFor))?.cut && matchMedia('(min-width:521px) and (max-width:999px) and (max-height:600px)').matches
     }), instant || this.app.reduce || !this.e.stats.first);
   }
@@ -636,8 +639,9 @@ export class UI {
     $('.t', key).textContent = words.title;
     for (const el of ['.bar', '.ticks', '.sw']) $(el, key).hidden = true;
     $('.lines', key).replaceChildren();
-    this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, names: this.w.opening, many: this.storyNumbers().many, title: words.title }) };
+    this.plot = { sig, ...plotOf(s.id, words, { snow: this.app.numbers().snowR, short: w.short, names: this.w.opening, ticks: w.ticks, title: words.title }) };
     $('.graph', key).innerHTML = this.plot.svg;
+    $('.read', key).textContent = tied(words.read);
     this.stageNow(this.e.solids.t);
   }
   // (ten times a second: story.js tick)
@@ -662,7 +666,8 @@ export class UI {
     if (!co && this.coVel) { this.coVel.remove(); this.coVel = null; }
     this.coSig = co ? this.coSig : null;
     const told = this.app.story?.stage;
-    $('.graph', key).hidden = $('.time', key).hidden = !told;
+    if (told) $('#app').dataset.told = told.id; else delete $('#app').dataset.told;
+    $('.graph', key).hidden = $('.read', key).hidden = $('.time', key).hidden = !told;
     if (told) { this.storyKey(key, told); return; }
     this.plot = null;
     if (co) { this.coKey(key); return; }
@@ -1140,7 +1145,7 @@ export class UI {
     $('h2', cap).textContent = said.title;
     $('p', cap).textContent = said.text;
     this.showContents(false);
-    $('.ladder', cap).hidden = $('.again', cap).hidden = $('.chap', cap).hidden = true;
+    $('.ladder', cap).hidden = $('.again', cap).hidden = $('.chap', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     const nav = $('.tourNav', cap);
     nav.hidden = !this.tour;
     if (this.tour) {
@@ -1163,8 +1168,8 @@ export class UI {
     else if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
   }
 
-  // The card of a stage of "how planets form" (story.js): its words with the model's numbers, how far up the ladder of sizes it has
-  // come, the papers its numbers rest on, and the steps on and back
+  // The card of a stage of "how planets form" (story.js): what it says in one sentence, how far up the ladder of sizes it has come, the
+  // steps on and back; and, once asked for (and then at every stage), all of its words with the model's numbers and the papers they rest on
   showStage(enter = true) {
     const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1;
     this.dismissIntro();
@@ -1172,15 +1177,19 @@ export class UI {
     this.showContents(false);
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
     $('h2', cap).textContent = said.title;
+    $('.lead', cap).textContent = this.leadOf(said); $('.lead', cap).hidden = false;
+    this.showTold();
     $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
-    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size))));
+    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
+    ladder.classList.toggle('walled', !!s.wall);
     // (each rung a small body, drawn once: lensview.js; plain dots without it)
     this.rungs ||= this.app.lens?.rungs() || [];
     ladder.classList.toggle('drawn', this.rungs.length > 0);
     [...ladder.children].forEach((li, i) => { if (this.rungs[i]) li.style.setProperty('--pic', `url(${this.rungs[i]})`); });
     ladder.hidden = nav.hidden = false;
+    this.foldWords();
     $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length); $('.count', nav).disabled = false; $('.count', nav).title = w.contents;
     $('.prev', nav).disabled = story.i === 0;
     $('.next', nav).textContent = last ? w.end : this.w.tour.next;
@@ -1192,12 +1201,25 @@ export class UI {
     cap.hidden = false;
     if (enter) { $('p', cap).scrollTop = 0; cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = ''; }
   }
+  leadOf(said) { return tied(typeof said.lead === 'function' ? said.lead(this.storyNumbers(), this.w.story.yr) : said.lead); }
+  // (its words beyond the one sentence: folded away until they are asked for)
+  foldWords() {
+    const cap = $('#caption'), b = $('.tell', cap), on = !!this.saysAll;
+    b.hidden = false; b.textContent = on ? this.w.story.less : this.w.story.more; b.setAttribute('aria-expanded', String(on));
+    $('p', cap).hidden = !on;
+    if (on) this.moreWords();
+  }
+  // what the presenter shows of a stage: its title and that sentence, over the picture's foot (style.css: while presenting alone)
+  showTold() {
+    const s = this.app.story?.stage, said = s && this.w.story.stages[s.id];
+    $('#told b').textContent = said ? said.title : ''; $('#told span').textContent = said ? this.leadOf(said) : '';
+  }
   // The list of the stages, by chapters, in the words' place: any of them may be told first (a lecture's own order)
   showContents(on) {
     const cap = $('#caption'), toc = $('#toc'), { story } = this.app, w = this.w.story;
     toc.hidden = !on; $('p', cap).hidden = on; $('.count', cap).setAttribute('aria-expanded', String(on));
-    if (!on) { toc.replaceChildren(); if (this.tour?.story) $('.ladder', cap).hidden = false; return; }
-    $('.ladder', cap).hidden = true;
+    if (!on) { toc.replaceChildren(); if (this.tour?.story) { $('.ladder', cap).hidden = $('.lead', cap).hidden = false; this.foldWords(); } return; }
+    $('.ladder', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     toc.setAttribute('aria-label', w.contents);
     toc.replaceChildren(...w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
       h('li', {}, h('button', { type: 'button', ...(i === story.i ? { 'aria-current': 'step' } : {}), on: { click: () => { story.go(i); $('.next', cap).focus({ preventScroll: true }); } } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))]))))));

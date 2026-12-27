@@ -457,6 +457,7 @@ const app = {
       const img = e.pixels(), c = document.createElement('canvas'), g = c.getContext('2d'), lc = e.lines && e.lines.canvas;
       c.width = img.width; c.height = img.height;
       g.putImageData(img, 0, 0);
+      if (e.solids?.dust?.on) g.drawImage(e.solids.dust.canvas, 0, 0, c.width, c.height);
       if (lc && lc.width && e.lines.drawn) g.drawImage(lc, 0, 0, c.width, c.height);   // (the field lines over it)
       this.lens?.paint(g, c.width / e.size.css.w);
       const { w: cw, h: ch } = e.size.css;

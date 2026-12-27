@@ -14,6 +14,7 @@ import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
 import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
+import { Dust } from './dust.js';
 import { Solids, TIMES, stirOf, stirGoes } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
@@ -144,7 +145,7 @@ export class Engine {
     this.lines = new FieldLines(this.linesCanvas || document.createElement('canvas'));
     this.lines.on = true; this.lines.amp = 1; this.linesKey = '';
     this.marks = new IonMarks(); this.marks.on = true;   // (the sources of ionization on their way: marksStep)
-    this.solids = new Solids();   // (the dust and what becomes of it, in the stages of "how planets form": setSolids)
+    this.solids = new Solids(); this.solids.dust = lines ? new Dust(document.getElementById('dust'), matchMedia('(pointer: coarse)').matches ? 45000 : 80000) : null;   // (the dust and what becomes of it, in the stages of "how planets form": setSolids)
     if (tune) this.tuneSet(tune);
     this.timer = this.r.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.pending = [];
@@ -1051,7 +1052,7 @@ export class Engine {
   solidsOf() {
     if (!this.solids?.stage || this.lookId !== 'model') return null;
     const cut = this.r.cut, [a] = this.r.cutPlanes(cut);
-    return { model: String(Model.M.parGen), across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, clock: this.r.opt.clock || 0 };
+    return { model: String(Model.M.parGen), quiet: !!this.alone, across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, clock: this.r.opt.clock || 0 };
   }
   marksTick() {
     const run = this.marksRun();
@@ -1064,7 +1065,7 @@ export class Engine {
       this.marksTimer = 0;
       if (this.raf || !going()) return;   // (the picture's own frame draws them)
       this.marksStep(this.tnow());
-      this.drawLines(this.camera());
+      this.alone = true; this.drawLines(this.camera()); this.alone = false;   // (no frame of the disk's own with it)
       this.marksTick();
     }), this.coarse ? 38 : 22);
   }
@@ -1093,9 +1094,10 @@ export class Engine {
     // (the snow line's ring, with the names: while no cut is open, in the model look, as its name comes and goes with the distance)
     const o = this.r.opt, d = this.view.d, [lo, hi] = RING.RANGE, R = Model.snowLine();
     const a = (o.annot ?? 1) && !now.kind && this.lookId === 'model' ? Math.min(1, Math.log(d / lo) / 0.4, Math.log(hi / (d * Math.min(1, this.aspect))) / 0.4) * (1 - left) : 0;
-    if (a > 0) Object.assign(views[0], { ring: { R, a, seen: (P) => Math.min(1, Math.max(0, (this.seen(P, cam, 24, true) - 0.1) / 0.3)) }, key: views[0].key + ',ring' + [R, a.toFixed(3), o.see[0], o.show[0]].join() });
+    if (a > 0) Object.assign(views[0], { ring: { R, a, lit: !!this.solids?.stage && !!this.solids.dust?.ok, seen: (P) => Math.min(1, Math.max(0, (this.seen(P, cam, 24, true) - 0.1) / 0.3)) }, key: views[0].key + ',ring' + [R, a.toFixed(3), o.see[0], o.show[0], !!this.solids?.stage].join() });
     const base = [...cam.pos, ...cam.fwd, ...cam.up, ...cam.at, this.size.w, this.size.h, ...views.map((v) => v.key), this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
-    const mk = this.marksOf(cam), so = this.solidsOf(), key = base + (mk ? [mk.view, mk.quick, this.marks.amp, this.marks.t] : '') + (so ? [this.solids.stage, this.solids.t, this.solids.amp, so.planet?.a, so.planet?.m] : '');
+    const mk = this.marksOf(cam), so = this.solidsOf(); if (!so) this.solids?.dust?.clear();
+    const key = base + (mk ? [mk.view, mk.quick, this.marks.amp, this.marks.t] : '') + (so ? [this.solids.stage, this.solids.t, this.solids.amp, so.planet?.a, so.planet?.m] : '');
     if (key === this.linesKey) return;
     this.linesKey = key;
     const { w, h, dpr } = this.size;

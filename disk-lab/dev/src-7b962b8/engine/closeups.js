@@ -1,6 +1,6 @@
 // What the magnifier shows at each stage of "how planets form" (lens.js draws it; story.js): one close-up to a stage, each a function of
 // the stage's own time t (s) alone, as what moves over the disk is (solids.js). The frame is the lens's: its rim at 1 from the middle,
-// the star's light from the upper left. They are pictures of what the stage's words tell, not to one scale; how wide each is, the words
+// the star's light from the side the star is on in the picture (solids.js sunward; else from the upper left). They are pictures of what the stage's words tell, not to one scale; how wide each is, the words
 // under it say (words.js story.lens). What is worked out and not only drawn: how grains stick (each flies in straight and stays where it
 // touches), pebbles passing a protoplanet through the gas (Hill's equations with the gas's drag) and planetesimals passing one without
 // (two bodies), the planets' sizes beside each other.
@@ -87,7 +87,7 @@ const along = (at, u) => { const x = clamp(u) * (at.length - 1), i = Math.min(at
 function slab() {
   const out = [], free = (x, y, r) => out.every((g) => Math.hypot(g.x - x, g.y - y) > (g.kind === 'cai' ? 0.94 : 1) * g.r + r + 0.007);
   const TONES = [[0.40, 0.35, 0.28], [0.46, 0.42, 0.35], [0.33, 0.33, 0.29], [0.42, 0.31, 0.22], [0.50, 0.47, 0.42]];
-  [[-0.4, 0.34, 0.22], [0.52, 0.12, 0.13], [-0.08, -0.6, 0.15], [0.36, 0.74, 0.09], [-0.8, -0.3, 0.07], [0.74, -0.46, 0.08]].forEach(([x, y, r], i) => out.push({ kind: 'cai', x, y, r: 1.16 * r, seed: 1.3 + 0.71 * i, t: 0, c: [0.9, 0.88, 0.84] }));
+  [[-0.4, 0.34, 0.22], [0.52, 0.12, 0.13], [-0.08, -0.6, 0.15], [0.36, 0.74, 0.09], [-0.8, -0.3, 0.07], [0.74, -0.46, 0.08]].forEach(([x, y, r], i) => out.push({ kind: 'cai', x, y, r: 1.16 * r, seed: 1.3 + 0.71 * i, t: 0, c: [0.66, 0.61, 0.56] }));
   for (let i = 0, k = 0; i < 5200 && k < 620; i++) {
     // (tried from the largest down: a few of 0.15, many of 0.02)
     const r = (0.017 + 0.15 * Math.pow(1 - i / 5200, 26) + 0.045 * Math.pow(1 - i / 5200, 4)) * (0.72 + 0.5 * rnd(i, 3, 121)), q = 1.12 * Math.sqrt(rnd(i, 1, 121)), w = TAU * rnd(i, 2, 121), x = q * Math.cos(w), y = q * Math.sin(w);
@@ -142,11 +142,12 @@ export const CLOSEUPS = {
   },
   // grains that stick, one after another
   settle(b, t) {
-    const N = 230, T = 13, s = t % (T + 2.5), all = b.memo('agg', () => aggregate(N, 51)), fade = ss(0, 0.5, s) * (1 - ss(T + 1.8, T + 2.5, s)), n = 1 + (N - 1) * Math.pow(clamp(s / T), 1.7);
+    // (over and over in the time that the disk's own takes, solids.js: each is one more of its grains, at its beginning)
+    const N = 230, { run: T, hold } = TIMES.settle, s = t % (T + hold), all = b.memo('agg', () => aggregate(N, 51)), fade = ss(0, 0.5, s) * (1 - ss(T + hold - 0.7, T + hold, s)), n = 1 + (N - 1) * Math.pow(clamp(s / T), 1.7);
     // (the frame draws back as it grows)
     const ext = b.memo('ext', () => { let m = 1; return all.map((p) => (m = Math.max(m, Math.hypot(p[0], p[1], p[2]))) + 1); }), i0 = Math.min(N - 1, Math.floor(n)), k = 0.66 / mix(3.4, ext[i0], ss(0, 12, i0)), a = 0.25 * t, c = Math.cos(a), e = Math.sin(a);
     b.back = { a: [0.05, 0.06, 0.1], b: [0.2, 0.17, 0.17], haze: 0.7, stars: 0, glow: 0.5, flow: [0.04, 0.02] };
-    const put = (p, j, own) => { const x = p[0] * c - p[2] * e, z = p[0] * e + p[2] * c, y = p[1], out = own ? clamp(Math.hypot(p[0], p[1], p[2]) * k / 0.55) : 1; b.add('grain', x * k, y * k, z * k, k * 1.02, { c: mixC(DUST, PALE, 0.35 * rnd(j, 1, 52)).map((v) => v * (0.24 + 0.86 * out * out)), a: fade }); };
+    const put = (p, j, own) => { const x = p[0] * c - p[2] * e, z = p[0] * e + p[2] * c, y = p[1], out = own ? clamp(Math.hypot(p[0], p[1], p[2]) * k / 0.55) : 1; b.add('grain', x * k, y * k, z * k, k * (0.8 + 0.34 * rnd(j, 2, 52)), { c: mixC([0.6, 0.41, 0.27], [0.6, 0.55, 0.5], rnd(j, 1, 52)).map((v) => v * (0.62 + 0.4 * rnd(j, 4, 52)) * (0.24 + 0.86 * out * out)), a: fade }); };   // (rock and what is darker, not all of one size)
     for (let j = 0; j < i0; j++) put(all[j], j, true);
     for (let j = i0; j < Math.min(N, i0 + 26); j++) { const d = (j + 1 - n) * 0.62; put([0, 1, 2].map((q) => all[j][q] + all[j][q + 3] * d * 2.2), j, false); }
     for (let i = 0; i < 26; i++) { const z = 1.2 * rnd(i, 3, 53) - 0.9; b.add('grain', ((rnd(i, 1, 53) * 2.6 + 0.05 * t) % 2.6) - 1.3, 2 * rnd(i, 2, 53) - 1 + 0.03 * Math.sin(t + i), z, 0.012, { c: DUST, a: 0.5 }); }
@@ -218,21 +219,23 @@ export const CLOSEUPS = {
       } else if (hit) { const e = (s - T) / 0.5, p = at.at(-1).map((v) => v * 1.0); b.add('glow', p[0], p[1], p[2] + 0.12, 0.045 + 0.05 * e, { c: [1, 0.72, 0.42], a: 0.8 * (1 - ss(0, 1, e)) }); }
     });
   },
-  // pebbles past a protoplanet: the gas slows those that come near, and they spiral in
+  // pebbles past a protoplanet: the gas slows those that come near, and they spiral in. (Seen from the side that the disk is seen from, the
+  // star to the left, the way it goes round up: those outside it, right, fall behind it, and those inside, left, go ahead)
   pebble(b, t) {
+    b.light = [-0.8, 0.1, 0.6];
     const k = 0.52, ways = b.memo('peb', () => Array.from({ length: 48 }, (_, i) => { const side = i % 3 ? 1 : -1, x = side > 0 ? 0.12 + 2.1 * rnd(i, 1, 101) : -(0.5 + 1.5 * rnd(i, 1, 101)); return pebblePath(x, 2.5 * side, 0.12, 0.35); }));
     b.back = { a: [0.04, 0.06, 0.11], b: [0.16, 0.14, 0.15], haze: 0.75, stars: 0, glow: 0.4, flow: [0, 0.05] };
     // (whole ways past it, evenly spaced: those that it catches, those that go by)
     const lines = b.memo('lines', () => [-1.95, -1.6, -1.27, -0.97, -0.7, -0.45, 0.18, 0.34, 0.5, 0.68, 0.88, 1.1, 1.34, 1.6, 1.88, 2.18].map((x) => {
       const { at, hit } = pebblePath(x, x > 0 ? 2.5 : -2.5, 0.12, 0.35);
-      return { pts: bend(at.map(([u, v]) => [-k * u, k * v, -0.02])), hit };
+      return { pts: bend(at.map(([u, v]) => [k * u, k * v, -0.02])), hit };
     }));
     for (const { pts, hit } of lines) b.way(pts, 0.0042, hit ? WARM : [0.5, 0.68, 0.95], hit ? 0.5 : 0.3);
     b.add('glow', 0, 0, 0, 0.42, { c: [0.9, 0.5, 0.25], a: 0.3 });
     b.add('molten', 0, 0, 0, 0.105, { c: [0.42, 0.33, 0.27], heat: 0.4, rough: 0.7, seed: 8, tilt: 0.3, spin: 0.3 * t });
     ways.forEach(({ at, hit }, i) => {
       for (let n = 0; n < 2; n++) {
-        const T = 1.6 + at.length / 170, j = (t / T + rnd(i, 2, 101) + n / 2) % 1, z = 0.12 * (rnd(i, 3, 101) - 0.5) * (1 - j), on = ss(0, 0.08, j) * (hit ? 1 - ss(0.985, 1, j) : 1 - ss(0.9, 1, j)), at3 = (u) => { const p = along(at, u); return [-p[0] * k, p[1] * k, z]; };
+        const T = 1.6 + at.length / 170, j = (t / T + rnd(i, 2, 101) + n / 2) % 1, z = 0.12 * (rnd(i, 3, 101) - 0.5) * (1 - j), on = ss(0, 0.08, j) * (hit ? 1 - ss(0.985, 1, j) : 1 - ss(0.9, 1, j)), at3 = (u) => { const p = along(at, u); return [p[0] * k, p[1] * k, z]; };
         const p = at3(j), c = hit ? WARM : [0.62, 0.8, 1], d = 0.014;
         b.trail([0, 1, 2, 3, 4].map((q) => at3(j - q * d)), 0.0065, c, (hit ? 0.85 : 0.5) * on, { point: false });
         b.add('grain', ...p, 0.015, { c: hit ? [1.4, 0.95, 0.6] : [0.9, 1.1, 1.3], a: on });
@@ -249,7 +252,7 @@ export const CLOSEUPS = {
     for (let i = 0; i < 44; i++) { const y = 1 - 2 * (i + 0.5) / 44, q = Math.sqrt(1 - y * y), w = 2.39996 * i + 0.2 * t, R = (0.2 + 0.14 * rnd(i, 3, 111)) * (1 - 0.3 * big); b.add('puff', q * Math.cos(w) * R, y * R, q * Math.sin(w) * R, 0.27, { c: mixC([0.46, 0.6, 0.95], [1, 0.66, 0.42], 0.5 * big), a: 0.3 * thin, seed: i, heat: 0.25 }); }
     b.add('glow', 0, 0, 0.36, 0.46, { c: [1, 0.5, 0.2], a: 0.5 * thin }); b.add('glow', 0, 0, 0.37, 0.2, { c: [1, 0.74, 0.46], a: (0.35 + 0.55 * big) * thin, heat: 0.5 * big });
     b.add('molten', 0, 0, 0.32, 0.1, { c: [0.4, 0.3, 0.25], heat: 0.34, rough: 0.6, seed: 5, spin: 0.2 * t, a: 1 - ss(22, 55, m) });
-    b.add('giant', 0, 0, 0.01, r, { ...JUPITER, heat: 0.34 * (1 - ss(150, 330, m)) + 0.05, seed: 1, tilt: 0.22, spin: 0.35 * t, a: big });
+    b.add('giant', 0, 0, 0.01, r, { ...JUPITER, heat: 0.34 * (1 - ss(150, 330, m)) + 0.05, seed: 1, tilt: -0.2, spin: 0.35 * t, a: big });
     const flow = 0.45 + 0.55 * big;
     for (let i = 0; i < 190; i++) {
       const T = 2.2 + 1.4 * rnd(i, 1, 112), go = rnd(i, 2, 112) + t / T, u = go % 1, n = Math.floor(go), a0 = TAU * rnd(i, n, 113), up = (rnd(i, n, 114) - 0.5) * 1.3;
@@ -274,7 +277,7 @@ export const CLOSEUPS = {
       b.trail([0, 0.2, 0.42, 0.68].map((d) => way(s - d)), 0.0042, mixC([0.62, 0.72, 1], WARM, 0.8 * k * (1 - R0)), 0.5 * fade * ss(0.2, 0.42, R0));
     }
     b.add('glow', 0, 0, 0.02, 0.62, { c: [1, 0.5, 0.2], a: 0.85 * ss(born - 0.5, born + 3, s) * fade });
-    b.add('giant', 0, 0, 0.05, 0.3 * mix(0.6, 1, ball), { c: [0.95, 0.66, 0.46], lump: 0.5, heat: 0.5, seed: 6, tilt: 0.3, spin: 0.8 * t, a: ball * fade });
+    b.add('giant', 0, 0, 0.05, 0.3 * mix(0.6, 1, ball), { c: [0.95, 0.66, 0.46], lump: 0.5, heat: 0.5, seed: 6, tilt: 0.2, spin: 0.8 * t, a: ball * fade });
   },
   // a hot Jupiter close to its star
   migrate(b, t) {

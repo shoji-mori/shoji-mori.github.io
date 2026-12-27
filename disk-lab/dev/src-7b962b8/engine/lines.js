@@ -258,7 +258,7 @@ export class FieldLines {
   // The snow line's ring: R (au), a (its share) and seen (P => how much of a place's light reaches the eye): dashes of 6 CSS px and
   // gaps of 5 along a circle of RING.N chords, each at the share of its middle that the eye sees, over a dark edge. Gone where it
   // would be a few pixels wide.
-  ring(cam, W, H, dpr, { R, a, seen }) {
+  ring(cam, W, H, dpr, { R, a, seen, lit }) {
     const g = this.g, eye = cam.pos, zN = Math.min(0.05, 0.02 * cam.d);
     const size = R / Math.hypot(...eye) / cam.tanY * 0.5 * H, all = a * ss(9, 26, size);
     if (!(all > 0.01)) return;
@@ -271,8 +271,8 @@ export class FieldLines {
     for (let i = 0; i <= RING.N; i += 6) light.push(seen(at(i)));   // (every sixth place: the gas over it changes slowly along the ring)
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.lineCap = 'butt';
-    g.setLineDash([6, 5]);
-    for (const [color, width, k] of [['#0a0d18', 4.6, 0.13], ['#0a0d18', 2.8, 0.24], [RING.COLOR, 1.5, 0.95]]) {
+    if (!lit) g.setLineDash([6, 5]);   // (lit: over the dust layer, a line of light in a soft band)
+    for (const [color, width, k] of lit ? [[RING.COLOR, 9, 0.05], [RING.COLOR, 4, 0.1], [RING.COLOR, 1.1, 0.7]] : [['#0a0d18', 4.6, 0.13], ['#0a0d18', 2.8, 0.24], [RING.COLOR, 1.5, 0.95]]) {
       g.strokeStyle = color; g.lineWidth = width;
       for (let i = 0, run = 0; i < RING.N; i++) {
         const p = Q[i], q = Q[i + 1], u = (i + 0.5) / 6, j = Math.floor(u), s = light[j] + (light[Math.min(j + 1, light.length - 1)] - light[j]) * (u - j);

@@ -8,8 +8,8 @@ import * as F from './model/form.js';
 import { GRID, WORLDS } from './model/worlds.js';
 import { clockOf, MOON } from './engine/solids.js';
 
-export const W = 232, H = 152;
-const L = 36, R = 7, T = 21, B = 26, GAS = '#5b9bf0', SOLID = '#cf7f3c', REF = '#8d97a8';
+export const W = 232, H = 156;
+const L = 36, R = 7, T = 21, B = 30, GAS = '#5b9bf0', SOLID = '#cf7f3c', REF = '#8d97a8';
 const SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹', sup = (e) => '10' + String(e).replace('-', '⁻').replace(/\d/g, (d) => SUP[d]);
 const f1 = (x) => x.toFixed(1);
 
@@ -34,6 +34,8 @@ class Frame {
   dot(a, b, col = '#fff', r = 4) { return `<circle cx="${f1(this.X(a))}" cy="${f1(this.Y(b))}" r="${r}" fill="${col}" class="dot"/>`; }
   life(w, x = W - R - 1, anchor = 'end', y = F.T_DISK) { this.out.push(`<path d="M${L} ${f1(this.Y(y))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`, this.word(x, this.Y(y) - 3, w, anchor, 'ref')); }
 }
+// (how a language writes years, words.js ticks; else powers of ten)
+const years = (w, a, b) => decades(a, b).map(([v, t]) => [v, w.ticks ? w.ticks(v) : t]);
 const decades = (a, b, step = 1) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => [Math.pow(10, a + i * step), { '-1': '0.1', 0: '1', 1: '10' }[a + i * step] || sup(a + i * step)]);
 // (about how wide words are, px)
 const wide = (t) => [...t].reduce((n, c) => n + (c > '\u2fff' ? 9.5 : 5), 0);
@@ -64,14 +66,16 @@ const SHEET = {
     return f;
   },
   settle(w) {
-    const f = new Frame({ lo: 30, hi: 1e4, at: decades(2, 4) }, { lo: 1e-4, hi: 10, at: [[1e-4, '1 µm'], [0.1, '1 mm'], [1, '1 cm']] }, w.year, w.size), at = [1, 3, 10];
+    const f = new Frame({ lo: 30, hi: 1e4, at: years(w, 2, 4) }, { lo: 1e-4, hi: 10, at: [[1e-4, '1 µm'], [0.1, '1 mm'], [1, '1 cm']] }, w.year, w.size), at = [1, 3, 10];
     for (const r of at) f.curve((t) => F.grown(t, r, 1e-4, 3), SOLID, { n: 200 });
-    for (const r of at) f.say(f.X(F.growTime(r) * Math.log(3e4)) + 2, T - 3 + (H - T - B) * 0.1, `${r} au`, 'middle');
+    f.say(f.X(42), f.Y(3) - 4, w.limit, 'start', 'ref');
+    for (const r of at) f.say(f.X(F.growTime(r) * Math.log(1.2e3)) - 5, f.Y(0.12), `${r} au`, 'end');
+    f.over = true;
     f.now = ({ years }) => `<path class="when" d="M${f1(f.X(years))} ${T}V${H - B}"/>` + at.map((r) => f.dot(years, F.grown(years, r, 1e-4, 3))).join('');
     return f;
   },
   snow(w) {
-    const f = new Frame({ lo: 1e5, hi: 1e7, at: decades(5, 7) }, { lo: 0.25, hi: 12, at: AU.slice(0, 4) }, w.age, w.orbitY);
+    const f = new Frame({ lo: 1e5, hi: 1e7, at: years(w, 5, 7) }, { lo: 0.25, hi: 12, at: AU.slice(0, 4) }, w.age, w.orbitY);
     f.out.push(`<path d="M${L} ${f1(f.Y(1))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`, f.word(L + 4, f.Y(1) + 11, w.earth, 'start', 'ref'));
     f.curve((t) => F.snowAt(t, true), SOLID); f.curve((t) => F.snowAt(t), GAS);
     f.say(f.X(5.5e5), f.Y(F.snowAt(5.5e5, true)) - 7, w.turbulent); f.say(f.X(7e5), f.Y(F.snowAt(7e5)) + 27, w.magnetic, 'middle');
@@ -114,42 +118,44 @@ const SHEET = {
     return f;
   },
   pebble(w) {
-    const f = new Frame({ lo: 3e4, hi: 3e7, at: decades(5, 7) }, { lo: 1e-2, hi: 100, at: [[0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10'], [100, '100']] }, w.year, w.mass), x = f.X(F.T_DISK), top = F.hold(5.2);
+    const f = new Frame({ lo: 3e4, hi: 3e7, at: years(w, 5, 7) }, { lo: 1e-2, hi: 100, at: [[0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10'], [100, '100']] }, w.year, w.mass), x = f.X(F.T_DISK), top = F.hold(5.2);
     f.out.push(`<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="late"/>`, f.word(W - R - 3, T + 10, w.life, 'end', 'ref'));
     f.curve((t) => F.embryo(t, 5.2), REF, { dash: true, w: 1.4 }); f.curve((t) => F.onPebbles(t), SOLID, { to: 3e6, n: 200 });
-    f.say(f.X(2.8e5), f.Y(0.6), w.pebbles); f.say(W - R - 3, f.Y(0.017), w.planetesimals, 'end', 'ref'); f.say(f.X(3.2e5), f.Y(top) - 6, w.hold, 'end');
+    f.say(f.X(2.9e5), f.Y(0.45), w.pebbles); f.say(L + 4, f.Y(0.0125), w.seed, 'start', 'ref'); f.say(W - R - 3, f.Y(0.017), w.planetesimals, 'end', 'ref'); f.say(f.X(3.2e5), f.Y(top) - 6, w.hold, 'end');
     f.now = ({ years }) => f.dot(years, F.onPebbles(years));
     return f;
   },
   gas(w) {
-    const f = new Frame({ lo: 0, hi: 6, at: [[0, '0'], [2, '2'], [4, '4'], [6, '6']], log: false }, { lo: 3, hi: 600, at: [[10, '10'], [100, '100']] }, w.myr, w.mass), x = f.X(F.T_DISK / 1e6);
-    f.out.push(`<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="late"/>`, f.word(W - R - 3, T + 24, w.late, 'end', 'ref'), f.word(L + 3, f.Y(317.8) - 3, w.jupiter, 'start', 'ref'));
+    const f = new Frame({ lo: 0, hi: 4, at: [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4']], log: false }, { lo: 2, hi: 600, at: [[10, '10'], [100, '100']] }, w.myr, w.mass), x = f.X(F.T_DISK / 1e6);
+    f.out.push(`<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="late"/>`, f.word(W - R - 3, H - B - 6, w.late, 'end', 'ref'), f.word(L + 3, f.Y(317.8) - 3, w.jupiter, 'start', 'ref'));
     f.out.push(`<path d="M${L} ${f1(f.Y(317.8))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`);
-    for (const [m, dash] of [[20, true], [10, false], [5, true]]) {
-      const end = Math.min(6, F.runaway(m) / 1e6), pts = Array.from({ length: 200 }, (_, i) => { const u = 1 - Math.pow(1 - i / 199, 3), t = end * u; return [t, F.giant(t * 1e6, m, 317.8)]; });
-      if (end < 6) pts.push([end, 317.8]);
-      f.out.push(`<path d="${f.path(pts)}" stroke="${GAS}" stroke-width="${dash ? 1.2 : 2}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
+    // (the core of the stage; one half as heavy; and one as heavy whose envelope has all the dust of interstellar gas)
+    for (const [m, grains, col, dash] of [[10, F.GROWN, GAS, false], [5, F.GROWN, GAS, true], [10, 1, REF, true]]) {
+      const end = F.runaway(m, grains) / 1e6, pts = Array.from({ length: 200 }, (_, i) => { const u = 1 - Math.pow(1 - i / 199, 3), t = end * u; return [t, F.giant(t * 1e6, m, 317.8, grains)]; });
+      pts.push([end, 317.8]);
+      f.out.push(`<path d="${f.path(pts)}" stroke="${col}" stroke-width="${dash ? 1.2 : 2.2}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
     }
-    f.say(f.X(0.62), f.Y(38), w.cores[0]); f.say(f.X(1.7), f.Y(18), w.cores[1]); f.say(f.X(1.7), f.Y(5) - 4, w.cores[2]);
+    f.say(f.X(0.42), f.Y(60), w.cores[0]); f.say(f.X(0.5), f.Y(5) + 11, w.cores[1]); f.say(f.X(1), f.Y(10.8) - 8, w.cores[2], 'start', 'ref');
     f.now = ({ m }) => f.dot(m >= 317 ? F.runaway() / 1e6 : F.runaway() / 1e6 * (1 - Math.pow(m / 10, -3)), Math.max(10, Math.min(m, 317.8)));
     return f;
   },
   unstable(w, o) {
-    const f = new Frame({ lo: 3, hi: 30, at: [[3, '3'], [10, '10'], [30, '30']] }, { lo: 0.3, hi: 30, at: [[0.3, '0.3'], [1, '1'], [3, '3'], [10, '10'], [30, '30']] }, w.orbit, w.q), y = f.Y(1), many = o.many || 6;
-    f.out.push(`<rect x="${L}" y="${f1(y)}" width="${W - R - L}" height="${f1(H - B - y)}" class="hot"/>`, f.word(L + 5, H - B - 6, w.breaks));
-    f.curve((r) => F.toomre(r), GAS); f.curve((r) => F.toomre(r, many), SOLID);
-    f.say(f.X(13), f.Y(F.toomre(13)) - 7, w.model); f.say(f.X(6), f.Y(F.toomre(6, many)) - 7, w.heavy(many));
+    // (two bands: where a disk's own pull wins, and where its arms cool fast enough to break; both where they cross)
+    const { many, edge, cools } = F.HEAVY, f = new Frame({ lo: 3, hi: 120, at: [[3, '3'], [10, '10'], [30, '30'], [100, '100']] }, { lo: 0.3, hi: 30, at: [[0.3, '0.3'], [1, '1'], [3, '3'], [10, '10'], [30, '30']] }, w.orbit, w.q), y = f.Y(1), x = f.X(cools);
+    f.out.push(`<rect x="${L}" y="${f1(y)}" width="${W - R - L}" height="${f1(H - B - y)}" class="hot"/>`, `<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="cold"/>`, f.word(L + 5, H - B - 6, w.breaks), f.word(W - R - 3, T + 10, w.cools, 'end'));
+    f.curve((r) => F.toomre(r), GAS, { to: 30 }); f.curve(F.toomreHeavy, SOLID, { to: edge, w: 2.2 });
+    f.say(f.X(9), f.Y(F.toomre(9)) - 9, w.model); f.say(L + 5, f.Y(1.65), w.heavy(many));
     return f;
   },
   migrate(w) {
     const f = new Frame({ lo: 1, hi: 1000, at: decades(0, 3) }, { lo: 1e3, hi: 1e7, at: decades(3, 7) }, w.mass, w.move);
     f.life(w.life); f.curve((m) => F.migration(m, 5.2, false), REF, { dash: true, w: 1.2 }); f.curve((m) => F.migration(m, 5.2), GAS);
     f.out.push(f.dot(10, F.migration(10, 5.2)), f.dot(317.8, F.migration(317.8, 5.2)));
-    f.say(f.X(12), f.Y(F.migration(10, 5.2)) - 7, w.coreAt); f.say(f.X(317.8), f.Y(F.migration(317.8, 5.2)) - 8, w.jupiter, 'middle'); f.say(f.X(70), f.Y(1.7e3), w.nogap, 'end', 'ref');
+    f.say(f.X(14), f.Y(9.5e4), w.coreAt, 'middle'); f.say(f.X(317.8), f.Y(F.migration(317.8, 5.2)) - 8, w.jupiter, 'middle'); f.say(f.X(48), f.Y(1.4e3), w.nogap, 'end', 'ref');
     return f;
   },
   impact(w, o) {
-    const f = new Frame({ lo: 1e6, hi: 2e8, at: decades(6, 8) }, { lo: 0.2, hi: 1.75, at: [[0.5, '0.5'], [1, '1'], [1.5, '1.5']], log: false }, w.year, w.orbitY), at = (u) => 1e6 * Math.pow(200, u), tree = [];
+    const f = new Frame({ lo: 1e6, hi: 2e8, at: years(w, 6, 8) }, { lo: 0.2, hi: 1.75, at: [[0.5, '0.5'], [1, '1'], [1.5, '1.5']], log: false }, w.year, w.orbitY), at = (u) => 1e6 * Math.pow(200, u), tree = [];
     const all = F.impacts();
     for (const b of all) { const P = all[b.into], x0 = f.X(at(b.t0)), x1 = f.X(at(b.t1)), y = f.Y(b.a); tree.push(`<path d="M${f1(x0)} ${f1(y)}H${f1(x1)}${P ? `V${f1(f.Y(P.a))}` : ''}" stroke="${SOLID}" stroke-width="${f1(0.8 + 2.4 * Math.cbrt(b.m))}"/>`); }
     f.out.push(`<g opacity=".28">${tree.join('')}</g>`);
@@ -163,7 +169,7 @@ const SHEET = {
     return f;
   },
   scatter(w, o) {
-    const f = new Frame({ lo: 1e5, hi: 1e8, at: decades(5, 8) }, { lo: 4, hi: 40, at: [[5, '5'], [10, '10'], [20, '20'], [30, '30']] }, w.year, w.orbitY), ids = Object.keys(F.GIANTS);
+    const f = new Frame({ lo: 1e5, hi: 1e8, at: years(w, 5, 8) }, { lo: 4, hi: 40, at: [[5, '5'], [10, '10'], [20, '20'], [30, '30']] }, w.year, w.orbitY), ids = Object.keys(F.GIANTS);
     ids.forEach((id, i) => { f.curve((t) => F.giantAt(id, t), i < 2 ? SOLID : GAS); f.say(W - R - 1, f.Y(F.giantAt(id, 1e8)) - 6, o.names[id], 'end'); });
     f.now = ({ years }) => ids.map((id, i) => f.dot(years, F.giantAt(id, years), i < 2 ? SOLID : GAS, 3.6)).join('');
     return f;
@@ -171,13 +177,15 @@ const SHEET = {
   // what is dated, on one line of time: bars of the solids' ages and, broken, what is inferred from them
   ages(w) {
     const f = new Frame({ lo: 0.04, hi: 300, at: [[0.1, '0.1'], [1, '1'], [10, '10'], [100, '100']] }, { lo: 0, hi: 6, at: [], log: false }, w.myr, ''), bars = [];
-    F.AGES.forEach(([id, a, b, sure], i) => {
-      const y = T + 9.5 + 17.6 * i, x0 = a ? f.X(a) : L, x1 = f.X(b), name = w[id];
+    F.AGES.forEach(([id, a, b, sure, moot], i) => {
+      const y = T + 9.5 + 17.4 * i, x0 = a ? f.X(a) : L, x1 = f.X(b), name = w[id];
       bars.push(id === 'cai' ? `<path d="M${L} ${y - 5}l5 5l-5 5l-5 -5z" style="fill:#fff"/>` : `<path d="M${f1(x0)} ${f1(y)}H${f1(x1)}" stroke="${sure ? SOLID : GAS}" stroke-width="${sure ? 7 : 5}"${sure ? '' : ' stroke-dasharray="3 2"'}/>`);
+      if (moot) bars[bars.length - 1] = `<g opacity=".45">${`<path d="M${f1(x0)} ${f1(y)}H${f1(f.X(moot))}" stroke="${SOLID}" stroke-width="7"/>`}</g><path d="M${f1(f.X(moot))} ${f1(y)}H${f1(x1)}" stroke="${SOLID}" stroke-width="7"/>`;
       f.say(...(x1 > 0.6 * W ? [x0 - 6, y + 3.4, name, 'end'] : [id === 'cai' ? L + 9 : x1 + 6, y + 3.4, name]));
     });
     f.out.push(`<g opacity=".34">${bars.join('')}</g>`);
     f.under = true; // the line of the time crosses the rows' names: it goes behind them
+    f.over = true;
     f.now = ({ years }) => { const x = f.X(years / 1e6); return `<svg x="0" y="0" width="${f1(x)}" height="${H}" viewBox="0 0 ${f1(x)} ${H}">${bars.join('')}</svg><path class="when" d="M${f1(x)} ${T}V${H - B}"/>`; };
     return f;
   },
@@ -193,6 +201,6 @@ const SHEET = {
 
 // The graph of a stage: { svg, now(t, extra) }, `now` the moving part's own markup (null: nothing moves)
 export function plotOf(id, w, o) {
-  const f = SHEET[id](w, o), NOW = '<g class="now"></g>';
-  return { svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}">${f.under ? NOW : ''}${f.out.join('')}${f.under ? '' : NOW}</svg>`, now: f.now ? (t, more = {}) => f.now({ ...clockOf(id, t), ...(id === 'moon' ? { years: MOON.years(t) } : {}), ...more }) : null };
+  const f = SHEET[id]({ ...w, ticks: o.ticks }, o), NOW = '<g class="now"></g>', said = f.out.filter((s) => s.startsWith('<text')), drawn = f.out.filter((s) => !s.startsWith('<text'));   // (over: its words above the line that says when)
+  return { svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}">${f.under ? NOW : ''}${(f.over ? drawn : f.out).join('')}${f.under ? '' : NOW}${f.over ? said.join('') : ''}</svg>`, now: f.now ? (t, more = {}) => f.now({ ...clockOf(id, t), ...(id === 'moon' ? { years: MOON.years(t) } : {}), ...more }) : null };
 }

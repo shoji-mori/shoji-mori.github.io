@@ -67,7 +67,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #app{position:fixed;inset:0;user-select:none;-webkit-user-select:none}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:var(--night)}
 #stage:active{cursor:grabbing}
-#lines{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#dust{opacity:0;transition:opacity .6s}
+#lines,#dust{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 
 /* chips: the one button style, a capsule; a flat fill of the glass it is on (no glass on glass: "the glass" below). The chips that
@@ -350,7 +351,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 #caption h2{margin:0 26px 6px 0;font-size:15px;font-weight:600;letter-spacing:.01em}
 #caption p{margin:0 -10px 0 0;padding-right:10px;scrollbar-color:var(--line-2) transparent;font-size:13px;line-height:1.7;color:var(--text-2);text-wrap:pretty}   /* (its bar runs in the card's margin, not over the ends of the lines) */
-:is(#caption h2,#lens span,#panel .note):lang(ja){word-break:auto-phrase}   /* (lines end between phrases, where the browser can tell them apart, not within a word) */
+:is(#caption h2,#lens span,#panel .note,#key .read,#told):lang(ja){word-break:auto-phrase}   /* (lines end between phrases, where the browser can tell them apart, not within a word) */
 #caption .close{position:absolute;top:8px;right:10px;width:26px;height:26px;border-radius:13px;color:var(--text-3);font-size:18px;line-height:1;transition:scale .5s var(--spring)}
 #caption .close:hover{color:var(--text);background:var(--wash)}
 /* Scroll the explanation alone, leaving the tour controls within reach. */
@@ -380,6 +381,15 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
       background:rgba(255,255,255,.26)}
   }
 }
+/* (a stage's one sentence, and the way to the rest of its words) */
+#caption .lead{margin:1px 0 11px;font-size:14.5px;line-height:1.65;color:var(--text);text-wrap:pretty;flex:none}
+:is(#caption .lead,#told):lang(ja){line-break:strict}
+#caption .tell{align-self:flex-start;flex:none;margin:0 0 0 -8px;height:28px;padding:0 9px;border-radius:9px;font-size:12px;color:var(--text-2)}
+#caption .tell:hover{color:var(--text);background:var(--wash)}
+#caption .tell::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 3px 7px;border:solid currentColor;border-width:0 1.3px 1.3px 0;transform:rotate(45deg)}
+#caption .tell[aria-expanded=true]::after{transform:rotate(-135deg) translate(-2px,-2px)}
+#caption .tell[aria-expanded=true]{margin-bottom:3px}
+#caption :is(.lead,.tell)[hidden]{display:none}
 #caption .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #caption .actions .ways{flex:1 0 auto;display:flex;gap:8px}
 #caption .actions .chip{white-space:nowrap}
@@ -407,6 +417,10 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .ladder b{display:block;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
 @media (max-width:385px){#caption .ladder b{font-size:9.8px;letter-spacing:-.02em}}   /* (Planetesimals and Protoplanets side by side) */
 #caption .ladder small{display:block;font-size:10px;white-space:nowrap}
+/* (the metre barrier between two rungs: the stages about it) */
+#caption .ladder.walled{margin-top:17px}
+#caption .ladder em{position:absolute;left:0;top:-15px;transform:translateX(-50%);font-style:normal;font-size:10px;white-space:nowrap;color:#ff9d78}
+#caption .ladder em::after{content:'';position:absolute;left:50%;top:15px;height:27px;border-left:1.5px dashed rgba(255,157,120,.8)}
 #caption .ladder .done{color:var(--text-2)}
 #caption .ladder [aria-current]{color:var(--text)}
 #caption .ladder [aria-current]::before{background:#f2b26b;box-shadow:0 0 0 3px rgba(242,178,107,.28)}
@@ -507,19 +521,25 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .graph .dot{stroke:#141925;stroke-width:1.5}
 #key .graph .cold{fill:rgba(140,190,255,.1)}
 #key .graph .late{fill:rgba(255,255,255,.08)}
-#key .time{margin-top:3px;color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums}
+#key .time{margin-top:2px;color:var(--text);font-size:11.5px;font-variant-numeric:tabular-nums}
 #key .graph .hot{fill:rgba(255,120,70,.16)}
 #key .graph .many{stroke-width:1.7;stroke-linecap:round;opacity:.6}
-#key :is(.graph,.time)[hidden]{display:none}
+#key .read{margin-top:4px;font-size:11.5px;line-height:1.45;color:var(--text-2);text-wrap:pretty}
+#key :is(.graph,.read,.time)[hidden]{display:none}
+/* (the stage of the disk that breaks up is a sketch of a larger one, engine/solids.js SHRUNK: this disk's scale is not its own) */
+#app[data-told=unstable] #rail{visibility:hidden}
+@media (max-width:640px){#app[data-told] #rail{visibility:hidden}}   /* (nor is there room for it on a phone: the picture has its own scale) */
 /* the magnifier of "how planets form" (lensview.js): the close-up in a round glass, its words under it; larger at a click */
-#lens{--size:min(268px,38vh);position:absolute;right:calc(var(--pad) + 76px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 94px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
+#lens{--size:min(236px,34vh);position:absolute;right:calc(var(--pad) + 76px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 94px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
   text-align:center;animation:lens .5s var(--ease) both;-webkit-tap-highlight-color:transparent}
 #lens[hidden]{display:none}
 #lens[aria-pressed=true]{--size:min(480px,calc(100vh - 230px),46vw);cursor:zoom-out}
 #lens i{display:block;width:var(--size);height:var(--size);border-radius:50%;overflow:hidden;background:#05070d;
-  box-shadow:0 0 0 1.5px rgba(222,234,255,.75),0 0 0 6px rgba(150,180,235,.13),0 18px 44px rgba(0,0,0,.55),0 0 38px rgba(120,160,255,.12)}
+  position:relative;box-shadow:0 0 0 1px rgba(222,234,255,.42),0 10px 34px rgba(0,0,0,.5)}
+#lens i::after{content:'';position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 26px 4px rgba(5,7,13,.62)}   /* (darker to its rim, as a lens's view is) */
 #lens canvas{display:block;width:100%;height:100%}
-#lens span{display:block;margin:13px -14px 0;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
+#lens span{display:block;margin:12px -20px 0;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
+#lens small{display:none}
 #lens:focus-visible{outline:none}#lens:focus-visible i{outline:2px solid var(--on);outline-offset:5px}
 @keyframes lens{from{opacity:0;scale:.86}}
 @media (prefers-reduced-motion:reduce){#lens{animation:none}}
@@ -530,12 +550,13 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 @media (max-width:640px),(max-height:560px){
   #lens{--size:118px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 104px);bottom:auto}
   #lens:not([aria-pressed=true]) span{display:none}
+  #lens:not([aria-pressed=true]) small{display:block;margin:7px -8px 0;font-size:10.5px;line-height:1.4;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
   #lens[aria-pressed=true]{--size:min(300px,calc(100vw - 2 * var(--pad) - 60px),44vh)}
   #app:has(#home:not([hidden])) #lens{top:calc(var(--safe-t) + 146px)}
   #app:not([data-present]):has(#key[open]:not([hidden])) #lens{display:none}
 }
 @media (max-height:560px) and (min-width:641px){#lens{left:auto;right:calc(var(--pad) + 70px);top:calc(var(--safe-t) + 60px)}}
-#app[data-present] #lens{--size:calc(268px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px)}
+#app[data-present] #lens{--size:calc(248px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px)}
 #app[data-present] #lens span{font-size:calc(12px * var(--talk-k,1))}
 /* (the graph over the card on a wide page: the card's words scroll before it reaches the graph) */
 @media (min-width:1000px) and (min-height:601px){
@@ -605,11 +626,11 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 }
 #hint.gone{opacity:0;visibility:hidden;transition:opacity .8s var(--ease),visibility 0s .8s}
 /* A light wash loses the button against the illuminated outer disk. */
-#hint .tour{display:none;pointer-events:auto;color:#f7faff;text-shadow:none;background:rgba(10,15,25,.7);box-shadow:inset 0 0 0 1px rgba(255,255,255,.32);
+#hint .chip{display:none;pointer-events:auto;color:#f7faff;text-shadow:none;background:rgba(10,15,25,.7);box-shadow:inset 0 0 0 1px rgba(255,255,255,.32);
   height:32px;border-radius:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
-#hint.first .tour{display:inline-flex}
-#hint.gone .tour{pointer-events:none}
-#hint .tour:hover{background:#28394f}
+#hint.first .chip{display:inline-flex}
+#hint.gone .chip{pointer-events:none}
+#hint .chip:hover{background:#28394f}
 
 :is(dialog#about,dialog#news){max-width:min(520px,calc(100vw - 32px));padding:22px 24px;border-radius:24px;color:var(--text)}
 :is(dialog#about,dialog#news)::backdrop{background:rgba(3,5,9,.55);backdrop-filter:blur(3px)}
@@ -764,6 +785,12 @@ dialog#news p.old a{color:var(--accent)}
 #app[data-present] #key{transform-origin:top left;transform:scale(var(--talk-k,1));animation:none}
 #app[data-present] #rail{bottom:auto;height:calc(var(--rail-h) / var(--talk-k,1));transform-origin:top right;transform:scale(var(--talk-k,1))}
 #app[data-present].still,#app[data-present].still #stage{cursor:none}
+/* (the stage's title and its sentence, large, at the picture's lower left; the close-up is at the right) */
+#told{display:none}
+#app[data-present] #told:has(b:not(:empty)){display:block;position:absolute;left:calc(var(--pad) + 6px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 34px);max-width:min(56vw,calc(31em * var(--talk-k,1)));pointer-events:none;
+  font-size:calc(15px * var(--talk-k,1));line-height:1.6;color:var(--text);text-shadow:0 0 3px #060911,0 0 9px #060911,0 1px 16px #060911;text-wrap:pretty}
+#told b{display:block;margin-bottom:.15em;font-size:1.3em;font-weight:600;line-height:1.35}
+#app[data-present][data-black] #told{display:none}
 #app[data-black]::after{content:'';position:absolute;inset:0;background:#000;z-index:60}
 #hud{position:absolute;left:50%;bottom:calc(var(--safe-b) + 26px);transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;max-width:80vw;padding:9px 18px;
   border-radius:22px;color:var(--text);font-size:clamp(14px,1.9vmin,24px);opacity:0;pointer-events:none;transition:opacity .5s var(--ease);z-index:50}
@@ -868,6 +895,7 @@ dialog#news p.old a{color:var(--accent)}
   #caption{bottom:calc(var(--safe-b) + 76px);left:var(--sheet-x);width:calc(100vw - 2 * var(--sheet-x));padding:12px 14px}
   #caption p{font-size:12.5px;max-height:28vh;overflow:auto}
   #caption .ladder{font-size:10.5px;margin-bottom:6px}
+  #caption .lead{font-size:13.5px;line-height:1.55;margin-bottom:8px}
   #caption .ladder small{font-size:9.5px}
   @media (max-height:745px){#caption .ladder{margin-bottom:4px}#caption .ladder small{display:none}}
   /* The widest readout (0.005 au) is about 64px across, centred on the track. */
@@ -878,8 +906,9 @@ dialog#news p.old a{color:var(--accent)}
   #rail .now{right:20px}
   #rail .marks button span{display:none}
   #rail .ticks em{display:none}
-  #hint{bottom:calc(var(--safe-b) + 80px);font-size:12px;gap:9px}
-  #app:has(#hint.first:not(.gone)) #mark{bottom:calc(var(--safe-b) + 120px)}
+  #hint{bottom:calc(var(--safe-b) + 80px);flex-wrap:wrap;justify-content:center;width:min(340px,calc(100vw - 24px));font-size:12px;gap:7px}
+  #hint span{flex:0 0 100%;text-align:center}
+  #app:has(#hint.first:not(.gone)) #mark{bottom:calc(var(--safe-b) + 146px)}
   .brand .place{display:none}
   .brand .site span,.brand .slash{display:none}
   .brand .site{padding:0 11px 0 9px}
@@ -888,8 +917,6 @@ dialog#news p.old a{color:var(--accent)}
   #newsBtn .short{display:inline}
 }
 @media (max-width:374px){
-  #hint{flex-direction:column;gap:7px}
-  #app:has(#hint.first:not(.gone)) #mark{bottom:calc(var(--safe-b) + 146px)}
   .brand{gap:8px}
   .brand .name{font-size:14px;white-space:nowrap}
   .brand .ver{display:none}

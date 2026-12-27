@@ -389,6 +389,7 @@ export class Talk {
       this.tells = !!story?.on;
       if (this.tells) { this.at = story.i; ui.tour = null; }   // (the story goes on, without its words)
       ui.hideCaption();   // (and the tour with it)
+      ui.showTold();
       this.wasFull = !!(document.fullscreenElement || document.webkitFullscreenElement);
       this.fullscreen(true);
       this.keepAwake(true);
@@ -454,7 +455,7 @@ export class Talk {
     this.stop();
     this.at = i;
     this.black(false);
-    this.hud(this.nameOf(i), `${i + 1} / ${n}`);
+    this.hud(this.tells ? '' : this.nameOf(i), `${i + 1} / ${n}`);   // (a stage's title stays on the picture: ui.js showTold)
     await this.step0(i);
   }
   // the presenter's keys (taken before the page's: a capture on the window), true when taken

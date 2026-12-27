@@ -1,6 +1,6 @@
 // The magnifier on the page (index.html #lens): the close-up of the stage of "how planets form" that is told (engine/closeups.js, drawn
-// by engine/lens.js), as round as a glass, with two lines from its rim to the place on the disk that it shows (engine/solids.js lead),
-// and what it shows in words. A click makes it large and small again, for a room. It moves with the stage's own clock, and rests as that
+// by engine/lens.js), as round as a glass, with a soft beam to it from the place on the disk that it shows (engine/solids.js lead), lit
+// from the side that the star is on there, and what it shows in words. A click makes it large and small again, for a room. It moves with the stage's own clock, and rests as that
 // does. The same drawing makes the small balls that stand for the bodies in the picture and on the ladder of sizes. Where a second WebGL
 // 2 context is not to be had, the stages are told without it, and the bodies are dots.
 
@@ -41,14 +41,19 @@ export class LensView {
   say() {
     if (!this.id) return;
     const w = this.app.words.story.lens;
-    this.el.querySelector('span').textContent = tied(w[this.id]);
+    this.el.querySelector('span').textContent = tied(w[this.id]); this.el.querySelector('small').textContent = tied(this.app.words.story.tag[this.id]);
     this.el.setAttribute('aria-label', `${w.title}: ${w[this.id]}`); this.el.title = this.big ? w.smaller : w.larger;
   }
-  // where it is over the picture, for the lines from its rim
+  // where it is over the picture, for the beam to its rim; and where the picture's scale stands (engine/solids.js measure): beside the card
+  // at its foot, over it where it fills the width (a phone), over the presenter's sentence
   place() {
     const s = this.app.engine.solids;
-    if (!this.id) { s.lens = null; return; }
-    const a = this.face.getBoundingClientRect(), b = document.getElementById('stage').getBoundingClientRect(), to = a.width > 8 ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top, r: a.width / 2 } : null, was = s.lens;
+    if (!this.id) { s.lens = s.rule = null; return; }
+    const a = this.face.getBoundingClientRect(), b = document.getElementById('stage').getBoundingClientRect();
+    const [card, told] = ['caption', 'told'].map((id) => document.getElementById(id)?.getBoundingClientRect()), near = card?.width ? card : told?.width ? told : null, rule = s.rule;
+    s.rule = !near ? { x: 24, y: b.height - 104 } : near === card && card.right < 0.6 * b.width ? { x: card.right - b.left + 22, y: card.bottom - b.top - 8 } : { x: near.left - b.left + (near === card ? 6 : 1), y: near.top - b.top - 14 };
+    if (!rule || Math.abs(rule.x - s.rule.x) + Math.abs(rule.y - s.rule.y) > 0.5) { this.app.engine.linesKey = ''; this.app.engine.request(); }
+    const to = a.width > 8 ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top, r: a.width / 2 } : null, was = s.lens;
     s.lens = to;
     if (!was !== !to || (to && Math.abs(to.x - was.x) + Math.abs(to.y - was.y) + Math.abs(to.r - was.r) > 0.5)) { this.app.engine.linesKey = ''; this.app.engine.request(); }
   }
@@ -56,7 +61,8 @@ export class LensView {
   draw() {
     if (!this.id || !this.ok || !(this.face.clientWidth > 8)) return;
     const { solids } = this.app.engine, set = this.app.story.set, px = Math.min(640, Math.round(this.face.clientWidth * Math.min(2, devicePixelRatio || 1)));
-    if (!this.lens.draw((b) => CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0 }), solids.t, px)) return;
+    const sun = solids.sunward;
+    if (!this.lens.draw((b) => { if (sun) b.light = [0.75 * sun[0], 0.75 * sun[1], 0.62]; CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0 }); }, solids.t, px)) return;
     if (this.face.width !== px) this.face.width = this.face.height = px;
     this.g.drawImage(this.lens.canvas, 0, 0);
   }
@@ -95,6 +101,6 @@ export class LensView {
     if (!at || !this.face.width) return;
     const x = at.x * k, y = at.y * k, r = at.r * k;
     g.save(); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.clip(); g.drawImage(this.face, x - r, y - r, 2 * r, 2 * r); g.restore();
-    g.lineWidth = 1.5 * k; g.strokeStyle = 'rgba(222,234,255,.75)'; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+    g.lineWidth = k; g.strokeStyle = 'rgba(222,234,255,.42)'; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
   }
 }

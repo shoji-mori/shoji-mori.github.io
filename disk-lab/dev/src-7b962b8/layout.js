@@ -4,9 +4,12 @@
 // of what is left free, [across, up] from the stage's own middle in halves of its width and height (engine/camera.js at). A sheet
 // across the stage leaves the picture what is above it, down from `top`; a card at the left of a phone held sideways (`beside`)
 // leaves it what is between the two, up to `right`. Any other leaves the picture where it is.
-export function roomAt({ w, h }, sheet, { top, right, beside }) {
+// (told: beside a card of "how planets form" on a wide stage, the height of what stands at the foot: half the way to the middle of what is
+// free, for the magnifier too stands at the right)
+export function roomAt({ w, h }, sheet, { top, right, beside, told }) {
   if (!sheet) return [0, 0];
   if (sheet.left <= w / 2 && sheet.right > w / 2) return [0, Math.max(0, 1 - (top + sheet.top) / h)];
+  if (told) return [Math.max(0, (sheet.right + right) / w - 1) / 2, Math.max(0, (told - top) / h)];
   return beside ? [Math.max(0, (sheet.right + right) / w - 1), 0] : [0, 0];
 }
 
