@@ -6,7 +6,6 @@
 
 import { Lens } from './engine/lens.js';
 import { BODIES, CLOSEUPS } from './engine/closeups.js';
-import { SIDES } from './engine/solids.js';
 import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
@@ -24,7 +23,7 @@ export class LensView {
   get ok() { return !!this.lens?.ok; }
   // made at the first stage told, not with the page
   ready() {
-    if (!this.lens) { this.lens = new Lens(document.createElement('canvas')); this.app.engine.solids.art = (name, side) => this.art(name, side); }
+    if (!this.lens) { this.lens = new Lens(document.createElement('canvas')); this.app.engine.solids.art = (...a) => this.art(...a); }
     return this.ok;
   }
   // the close-up of a stage (null: none)
@@ -61,15 +60,20 @@ export class LensView {
     if (this.face.width !== px) this.face.width = this.face.height = px;
     this.g.drawImage(this.lens.canvas, 0, 0);
   }
-  // a small ball: { canvas, fill } (null: not to be had); lit from the left, or from one of SIDES round about it (solids.js)
-  art(name, side = -1) {
-    const key = side < 0 ? name : `${name}/${side}`;
-    let v = this.kept.get(key);
-    if (v === undefined) { const canvas = this.ok && BODIES[name] ? this.lens.sprite((b) => BODIES[name](b, side < 0 ? null : 2 * Math.PI * side / SIDES), 112) : null; v = canvas && { canvas, fill: BODIES[name].fill }; if (v || this.ok) this.kept.set(key, v); }
+  // a small ball: { canvases, fill } (null: not to be had), each canvas half as large as the one before; lit from the left, or by `light`,
+  // the way to the star (key: that light's name); within: in the disk, where its night side is lit too
+  art(name, key = '', light = null, within = false) {
+    const id = `${name}/${key}/${within}`;
+    let v = this.kept.get(id);
+    if (v === undefined) {
+      const canvas = this.ok && BODIES[name] ? this.lens.sprite((b) => BODIES[name](b, light, within), 112) : null, canvases = [canvas];
+      if (canvas) for (let n = 56; n > 12; n /= 2) { const c = document.createElement('canvas'), g = (c.width = c.height = n, c.getContext('2d')); g.imageSmoothingEnabled = true; g.drawImage(canvases.at(-1), 0, 0, n, n); canvases.push(c); }
+      v = canvas && { canvases, fill: BODIES[name].fill }; if (v || this.ok) this.kept.set(id, v);
+    }
     return v;
   }
   // the ladder's rungs, as pictures' addresses
-  rungs() { return this.ready() ? RUNGS.map((n) => this.art(n)?.canvas.toDataURL()) : []; }
+  rungs() { return this.ready() ? RUNGS.map((n) => this.art(n)?.canvases[0].toDataURL()) : []; }
   // the small pictures of the close-ups of these stages, one after another as the page has the time, so that a list opens at once:
   // put(id, canvas) places each; it stops when put says so (false)
   thumbs(ids, put) {

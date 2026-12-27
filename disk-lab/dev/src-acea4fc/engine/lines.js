@@ -272,7 +272,7 @@ export class FieldLines {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.lineCap = 'butt';
     g.setLineDash([6, 5]);
-    for (const [color, width, k] of [['#0a0d18', 3, 0.5], [RING.COLOR, 1.5, 0.95]]) {
+    for (const [color, width, k] of [['#0a0d18', 4.6, 0.13], ['#0a0d18', 2.8, 0.24], [RING.COLOR, 1.5, 0.95]]) {
       g.strokeStyle = color; g.lineWidth = width;
       for (let i = 0, run = 0; i < RING.N; i++) {
         const p = Q[i], q = Q[i + 1], u = (i + 0.5) / 6, j = Math.floor(u), s = light[j] + (light[Math.min(j + 1, light.length - 1)] - light[j]) * (u - j);
