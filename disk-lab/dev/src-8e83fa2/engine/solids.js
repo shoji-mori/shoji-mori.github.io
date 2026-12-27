@@ -27,7 +27,7 @@ export const FOLLOWED = 'rgba(245,248,254,.94)';
 // the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
 export const TIMES = {
   birth: { still: 8 }, matter: { still: 0 }, drift: { still: 9 }, trap: { still: 9 }, unstable: { wait: 0.6, run: 13, still: 9 }, worlds: { still: 4 },
-  life: { run: 13, hold: 3, years: [3e5, 1.2e7], still: 8 },
+  life: { run: 13, hold: 3, years: [F.T_DISK, 1.2e7], still: 4 },   // (from where the stage of the protoplanets stops: the story's clock never goes back while the gas is there)
   snow: { run: 17, hold: 4, years: [1e5, 1e7], still: 9 },
   pebble: { run: 13, hold: 5, years: [3e4, 2e6], still: 9 },
   moon: { run: 16.2, hold: 0.8, still: 9 },
@@ -35,9 +35,9 @@ export const TIMES = {
   ages: { run: 17, hold: 4, years: [4e4, 3e8], still: 7 },
   settle: { run: 11, hold: 4, years: [30, 1e4], still: 7 },
   clump: { run: 11, hold: 6, still: 12 },
-  oligarch: { run: 13, hold: 5, years: [1e4, 1e8], still: 10 },
+  oligarch: { run: 13, hold: 5, years: [3e4, F.T_DISK], still: 13 },   // (as long as the gas is there: the outer ones are not done by then)
   gas: { wait: 2.5, run: 7, still: 99 }, migrate: { wait: 2, run: 9, still: 99 },
-  impact: { wait: 3, run: 18, hold: 6, years: [1e6, 2e8], still: 24 }
+  impact: { wait: 1.5, run: 18, hold: 6, years: [1e6, 2e8], still: 22.5 }
 };
 // where a stage is at t: u, the share of its run done; years, the model's time; fade, how much of it is seen as it ends and begins again
 export function clockOf(id, t) {
@@ -355,6 +355,11 @@ const DRAW = {
   // they begin, ever less as they widen (it keeps the spin it has). Whole ways, faint, and gas that runs along them; less as less is left
   life(pic, t, o) {
     const { years, fade } = clockOf('life', t), left = (1 - ss(Math.log(2e6), Math.log(8e6), Math.log(years))) * fade;
+    // (the giants, which stay as the gas goes: where they stand when the next stage begins)
+    Object.keys(F.GIANTS).forEach((id, i) => {
+      const p = o.planets?.[i], a = F.giantAt(id, 1e5), P = p ? [...planetPosOf(p, o.clock).slice(0, 2), 0] : pic.round(a, [0.4, 2.6, 4.3, 5.75][i] + turnRate(a, 12, 7) * t);
+      pic.body(P, [6, 5.4, 4.2, 4.2][i], id, 1, 0.3); if (id === 'jupiter' || id === 'neptune') pic.word(P, o.names[id], 9);
+    });
     if (!(left > 0.02)) return;
     // (x: how far along, 0 to 1. The angle it goes round by: the spin it left with times the time spent, both falling as 1 / R^2 and with
     // its speed; so nearly all of it close to the disk)
@@ -373,9 +378,9 @@ const DRAW = {
   },
   // pebbles come in to the planet's outer gap edge, where the pressure is the highest, and stay; those inside have gone on to the star
   trap(pic, t, o) {
-    const p = o.planet, a = p ? p.a : 7, Rt = p && p.trap && p.trap.R > a ? p.trap.R : 1.36 * a, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
+    const p = o.planet, a = p ? p.a : 5.2, Rt = p && p.trap && p.trap.R > a ? p.trap.R : 1.36 * a, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
     // (the way in ends where this planet's pressure peak is: worked out again when the planet is another or has moved)
-    if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(26, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
+    if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(3.7 * a, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
     const { way } = kept;
     if (p) pic.body([...planetPosOf(p, o.clock).slice(0, 2), 0], 6.5, 'jupiter', 1, 0.3);
     for (let i = 0; i < 640; i++) {

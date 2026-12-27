@@ -141,7 +141,7 @@ export class UI {
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
-    $('#caption .count').addEventListener('click', () => this.showContents($('#toc').hidden));
+    $('#caption .count').addEventListener('click', () => ($('#toc').hidden ? this.showContents(true) : this.showStage(false)));
     $('#caption .again').addEventListener('click', () => this.app.story.again());
     $('#caption .tell').addEventListener('click', () => { this.saysAll = !this.saysAll; this.foldWords(); });
     $('#caption .end').addEventListener('click', () => this.endTour());
@@ -1180,7 +1180,8 @@ export class UI {
 
   // (made again as what they speak of changes: a model's numbers, the look, the gas line's map, the cut)
   recaption() {
-    if (this.tour?.story) { if (this.app.story.on) this.showStage(false); }
+    // (not under the open list of the stages: a planet that grows or moves has the words made again time after time, and that shut it)
+    if (this.tour?.story) { if (this.app.story.on && ($('#toc').hidden || this.listed !== this.app.state.lang)) this.showStage(false); }
     else if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
   }
 
@@ -1189,7 +1190,7 @@ export class UI {
   showStage(enter = true) {
     const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1, on = !cap.hidden && !$('.spine', cap).hidden;
     this.seatKey();
-    // (how far the story has come: a mark to a stage, in its four chapters)
+    // (how far the story has come: a mark to a stage, in its chapters)
     $('.spine', cap).replaceChildren(...w.chapters.map((_, c) => h('span', { style: `flex:${STAGES.filter((x) => x.chapter === c).length}` }, ...STAGES.flatMap((x, i) => (x.chapter !== c ? [] : [h('i', { class: i < story.i ? 'done' : i === story.i ? 'here' : '' })])))));
     $('.spine', cap).hidden = false;
     this.dismissIntro();
@@ -1202,7 +1203,7 @@ export class UI {
     $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
-    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
+    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung && !s.apart ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
     ladder.classList.toggle('walled', !!s.wall);
     // (each rung a small body, drawn once: lensview.js; plain dots without it)
     this.rungs ||= this.app.lens?.rungs() || [];
@@ -1244,12 +1245,13 @@ export class UI {
     const cap = $('#caption'), toc = $('#toc'), { story } = this.app, w = this.w.story;
     toc.hidden = !on; $('p', cap).hidden = on; $('.count', cap).setAttribute('aria-expanded', String(on));
     if (!on) { toc.replaceChildren(); if (this.tour?.story) { $('.ladder', cap).hidden = $('.lead', cap).hidden = false; this.foldWords(); } return; }
+    this.listed = this.app.state.lang;
     $('.ladder', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     toc.setAttribute('aria-label', w.contents);
     toc.replaceChildren(...w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
       h('li', {}, h('button', { type: 'button', ...(i === story.i ? { 'aria-current': 'step' } : {}), on: { click: () => { story.go(i); $('.next', cap).focus({ preventScroll: true }); } } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))]))))));
     this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => { const at = $(`[data-pic=${id}]`, toc); if (!at) return false; at.append(pic); });
-    $('[aria-current]', toc)?.scrollIntoView({ block: 'nearest' });
+    const at = $('[aria-current]', toc); if (at) toc.scrollTop += at.getBoundingClientRect().top - toc.getBoundingClientRect().top - (toc.clientHeight - at.offsetHeight) / 2;   // (the one that is told in the middle)
   }
   // (kept for the model's values: the words are made again with each planet's model too)
   storyNumbers() {

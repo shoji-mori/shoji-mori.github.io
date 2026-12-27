@@ -1,6 +1,6 @@
-// How planets form, in eighteen stages of four chapters: the explanations that lectures on planet formation have in common (the owner,
+// How planets form, in eighteen stages of five chapters: the explanations that lectures on planet formation have in common (the owner,
 // 2026-12-26: "look for the slides on planet formation out there, and let the typical explanations and understanding in them be had here
-// too", and "find as many more (English) slides as you can": notes/journal.md has which), told on this disk. Each stage has a view, what
+// too", and "find as many more (English) slides as you can": notes/journal.md has which), told on this disk. Each stage begins where the one before it ends (places.js). It has a view, what
 // it leaves of the picture, what moves over it (engine/solids.js), a close-up (engine/closeups.js, in the magnifier), a small graph
 // (plot.js) and its words (words.js story). It is told in the caption's card, as the tour is; the visitor may turn the disk meanwhile. What the visitor had set, the planets, the look, the cut and the view, is there again when it ends.
 
@@ -13,6 +13,7 @@ import { samePlanets } from './state.js';
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
 const HIDE = ['field', 'jet', 'wind', 'env'];   // (none of them has a part in it, but where a stage keeps it: places.js)
+const TRACE = 0.015;
 const FROM = 5.2, TO = 1.5;   // (au: where the migrating planet sets out, the giant of two stages before, and where it is left)
 
 // The planets of a stage at its time t, for those that change them: the gas giant's mass, the migrating one's orbit
@@ -22,13 +23,12 @@ export function planetsAt(id, t) {
   if (id === 'migrate') return [[+(FROM * Math.pow(TO / FROM, u * u * (3 - 2 * u))).toPrecision(3), 1, 1]];
   return null;
 }
-// How much of the gas is left: it goes at the beginning of the last stage; and, while the protoplanets grow, as the disk's lifetime
-// passes, before the outer ones are done, and in the stage of that lifetime itself (nearly all: the picture keeps a trace of the disk)
+// How much of the gas is left: it goes in the stage of its lifetime, but for a trace. The stages before it
+// have all of it, for they happen while it is there; those after it have none (places.js see)
 export function gasLeft(id, t) {
-  if (id === 'impact') return 1 - ss(0.4, TIMES.impact.wait, t);
-  if (id !== 'oligarch' && id !== 'life') return 1;
-  const { years, s, turn } = clockOf(id, t), left = 1 - 0.88 * ss(Math.log(F.T_DISK), Math.log((id === 'life' ? 3.6 : 4) * F.T_DISK), Math.log(years));
-  return turn && s < 0.6 ? 0.12 + (left - 0.12) * ss(0, 0.6, s) : left;
+  if (id !== 'life') return 1;
+  const { years, s, turn } = clockOf(id, t), left = 1 - (1 - TRACE) * ss(Math.log(F.T_DISK), Math.log(3.6 * F.T_DISK), Math.log(years));
+  return turn && s < 0.6 ? TRACE + (left - TRACE) * ss(0, 0.6, s) : left;
 }
 // The model's time (yr) that a stage has come to: from the start, or since the stage before
 export function yearsAt(id, t, planets) {
