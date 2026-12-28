@@ -1,16 +1,17 @@
 // The magnifier on the page (index.html #lens): the close-up of the stage of "how planets form" that is told (engine/closeups.js, drawn
 // by engine/lens.js), as round as a glass, with a soft beam to it from the place on the disk that it shows (engine/solids.js lead), lit
-// from the side that the star is on there, and what it shows in words. A click makes it large and small again, for a room. It moves with the stage's own clock, and rests as that
+// from the side that the star is on there. Under it, after the same white ring, the name of what is ringed in the picture and in the graph,
+// and what is seen of it from near. (In the two stages that it shows from farther off, closeups.js WIDE: after a frame, the page's own picture.) A click makes it large and small again, for a room. It moves with the stage's own clock, and rests as that
 // does. The same drawing makes the small balls that stand for the bodies in the picture and on the ladder of sizes. Where a second WebGL
 // 2 context is not to be had, the stages are told without it, and the bodies are dots.
 
 import { Lens } from './engine/lens.js';
-import { BODIES, CLOSEUPS } from './engine/closeups.js';
+import { BODIES, CLOSEUPS, WIDE } from './engine/closeups.js';
 import { FOLLOWED } from './engine/solids.js';
 import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
-const MOMENTS = { matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 5, moon: 6.5, ages: 13, worlds: 3 };
+const MOMENTS = { birth: 8, matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 5, moon: 6.5, ages: 13, worlds: 3 };
 const RUNGS = ['grain', 'ice', 'rock', 'body', 'earth'];   // (the ladder's: dust, pebbles, planetesimals, protoplanets, planets)
 
 export class LensView {
@@ -41,9 +42,9 @@ export class LensView {
   }
   say() {
     if (!this.id) return;
-    const w = this.app.words.story.lens;
-    this.el.querySelector('span').textContent = tied(w[this.id]); this.el.querySelector('small').textContent = tied(this.app.words.story.tag[this.id]);
-    this.el.setAttribute('aria-label', `${w.title}: ${w[this.id]}`); this.el.title = this.big ? w.smaller : w.larger;
+    const all = this.app.words.story, w = all.lens, wide = WIDE.has(this.id), name = tied(wide ? w.here : all.mark[this.id]), b = document.createElement('b');
+    b.textContent = name; this.el.querySelector('span').replaceChildren(b, tied(w[this.id])); this.el.querySelector('small').textContent = tied(all.tag[this.id]);
+    this.el.toggleAttribute('data-wide', wide); this.el.setAttribute('aria-label', `${wide ? w.wide : w.title}: ${name}. ${w[this.id]}`); this.el.title = this.big ? w.smaller : w.larger;
   }
   // where it is over the picture, for the beam to its rim; and where the picture's scale stands (engine/solids.js measure): beside the card
   // at its foot, over it where it fills the width (a phone), over the presenter's sentence
@@ -63,9 +64,27 @@ export class LensView {
     if (!this.id || !this.ok || !(this.face.clientWidth > 8)) return;
     const { solids } = this.app.engine, set = this.app.story.set, px = Math.min(640, Math.round(this.face.clientWidth * Math.min(2, devicePixelRatio || 1)));
     const sun = solids.sunward;
-    if (!this.lens.draw((b) => { if (sun) b.light = [0.75 * sun[0], 0.75 * sun[1], 0.62]; CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0 }); }, solids.t, px)) return;
+    if (!this.lens.draw((b) => { if (sun) b.light = [0.75 * sun[0], 0.75 * sun[1], 0.62]; CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0, ...solids.place }); }, solids.t, px)) return;
     if (this.face.width !== px) this.face.width = this.face.height = px;
     this.g.drawImage(this.lens.canvas, 0, 0);
+    this.write(px);
+  }
+  // over it, where it asks for them (lens.js Shot): the frame of the page's own picture, and a few words (none on a phone's small one)
+  write(px) {
+    const { g } = this, { says, frame } = this.lens.shot, k = px / this.face.clientWidth, h = px / 2, w = this.app.words.story.inside;
+    g.save(); g.shadowColor = 'rgba(6,9,17,.95)';
+    if (frame) {
+      const [x, y, a, b] = [h * (1 + frame[0]), h * (1 - frame[1]), Math.max(h * frame[2], 3.5 * k), Math.max(h * frame[3], 2.4 * k)];
+      g.strokeStyle = FOLLOWED; g.lineWidth = 1.4 * k; g.shadowBlur = 4 * k; g.beginPath(); g.roundRect(x - a, y - b, 2 * a, 2 * b, 1.5 * k); g.stroke();
+    }
+    if (says.length && this.face.clientWidth > 170) {
+      g.font = `600 ${11 * k * Math.min(1.35, this.face.clientWidth / 236)}px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(245,248,254,.96)';
+      for (const [x, y, key, v, a] of says) {
+        const text = key === 'own' ? v : typeof w[key] === 'function' ? w[key](v) : w[key], wide = g.measureText(text).width / 2, Y = h * (1 - y), far = Math.sqrt(Math.max(0, (0.94 * h) ** 2 - (Y - h) ** 2)) - wide, X = h + Math.max(-far, Math.min(far, h * x));   // (within the rim)
+        g.globalAlpha = a; for (const blur of [6, 3, 1.5]) { g.shadowBlur = blur * k; g.fillText(text, X, Y); }
+      }
+    }
+    g.restore();
   }
   // a small ball: { canvases, fill } (null: not to be had), each canvas half as large as the one before; lit from the left, or by `light`,
   // the way to the star (key: that light's name); within: in the disk, where its night side is lit too
@@ -102,6 +121,6 @@ export class LensView {
     if (!at || !this.face.width) return;
     const x = at.x * k, y = at.y * k, r = at.r * k;
     g.save(); g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.clip(); g.drawImage(this.face, x - r, y - r, 2 * r, 2 * r); g.restore();
-    g.lineWidth = 1.6 * k; g.strokeStyle = FOLLOWED; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+    g.lineWidth = 1.6 * k; g.strokeStyle = WIDE.has(this.id) ? 'rgba(245,248,254,.36)' : FOLLOWED; g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
   }
 }

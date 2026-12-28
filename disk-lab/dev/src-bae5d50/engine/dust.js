@@ -2,8 +2,9 @@
 // thousand motes of dust go round with the gas (placed by the GPU alone, from a seed each and the time), and what a stage's own solids
 // give (solids.js: a place on the screen, where it was a moment ago, a colour, a flux). All of it is light: each mote is smeared along
 // its way as in an exposure, its flux kept, summed in half floats, with the glow that bright points have in a lens, and then through one
-// curve onto the page. The canvas is premultiplied, so a pixel of alpha 0 adds its light to the disk; what alpha there is dims the disk
-// beneath (its middle tones are deepened towards the picture's edges, so that the star and the dust are what is bright).
+// curve onto the page. The canvas is premultiplied, so a pixel of little alpha adds its light to the disk; what alpha there is dims the
+// disk beneath (its middle tones are deepened towards the picture's edges, so that the star and the dust are what is bright). Never of none:
+// some browsers leave out a pixel of alpha 0 whatever its light, and a black patch stood over the star (OUT_FS).
 
 import { bindTex, FULLSCREEN_VS, freeTarget, program, target } from './gl.js';
 
@@ -97,7 +98,7 @@ void main() {
     float k = smoothstep(uVeilR.x, uVeilR.y, R); a = mix(a, max(a, uVeil.a), k); c += uVeil.rgb * k * pow(uVeilR.y / max(R, uVeilR.y), 0.6) * (1.0 - 0.75 * smoothstep(0.3, 0.75, e));
   }
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  o = vec4(max(c + n / 255.0, 0.0), 0.0) * uAmp; o.a = clamp(a + n / 255.0, 0.0, 1.0);
+  o = vec4(max(c + n / 255.0, 0.0), 0.0) * uAmp; o.a = clamp(a + n / 255.0, 1.2 / 255.0, 1.0);
 }`;
 
 export class Dust {

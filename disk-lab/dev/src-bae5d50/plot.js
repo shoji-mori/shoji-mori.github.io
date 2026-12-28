@@ -58,6 +58,7 @@ const SHEET = {
     for (const d of F.DISKS) f.curve((r) => F.observed(d, r), REF, { from: 20, w: 0.9, n: 60 });
     f.curve(F.gas, GAS, { to: 60 }); f.curve(F.solid, SOLID, { to: 60, n: 300 });
     f.say(f.X(2.2), f.Y(F.gas(2.2)) - 8, w.gas); f.say(f.X(2.2), f.Y(F.solid(2.2)) - 8, w.solid); f.say(L + 4, H - B - 5, w.seen, 'start', 'ref');
+    f.now = ({ r }) => (r ? f.dot(r, F.gas(r), GAS) + f.followed(r, F.solid(r), SOLID) : '');
     return f;
   },
   life(w) {
@@ -91,7 +92,7 @@ const SHEET = {
     for (const [a, name, dx, dy, anchor] of [[1e-3, w.dust, 7, -2, 'start'], [100, w.metre, 0, -15, 'middle'], [1e6, w.big, -7, -2, 'end']]) if (name) f.out.push(f[a === 100 ? 'followed' : 'dot'](a, time(a)), f.word(f.X(a) + dx, f.Y(time(a)) + dy, name, anchor));
     return f;
   },
-  // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 7 au, and which way the pebbles go
+  // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 5.2 au, and which way the pebbles go
   trap(w) {
     const a = 5.2, q = M.qOfM(1), p = (r) => F.gas(r) * F.thick(r) / (r * r * r) * r, at5 = p(5), gap = M.gapDepth({ a, q, amp: 1 }), fn = (r) => p(r) / at5 * Math.exp(M.gapLnJS(r, gap, a, q));
     const f = new Frame({ lo: 2.6, hi: 12, at: [[3, '3'], [5, '5'], [7, '7'], [10, '10']] }, { lo: 0.004, hi: 6, at: [[0.01, '0.01'], [0.1, '0.1'], [1, '1']] }, w.orbit, w.press);
