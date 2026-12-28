@@ -1,0 +1,161 @@
+// The page's version and its record of updates, newest first (the owner, 2026-12-09: "show the record of updates somewhere, and the
+// version"): the version beside the title and at the end of About, the record in the header's What's new (ui.js text, index.html
+// #news), the version in the citation (share.js SITE). The first Disk Lab's rule (its CHANGELOG.md): a new feature or a change of
+// the physics raises the second number, a small fix the third; the date is the day it went public (for one not yet public, the day
+// it was finished: set again when it goes out). The first Disk Lab's own record, 1.0 to 1.14.3, is at /disk-lab-old/changelog.html (that
+// Disk Lab itself at /disk-lab-old/ since 2026-12-10, when this one took /disk-lab/).
+// Each change: [its kind, what changed], in the visitor's words, in both languages.
+
+export const CHANGES = [
+  {
+    v: '2.6', date: '2026-12-29',
+    ja: [
+      ['惑星ができるまで', '惑星形成を 18 の段階に分けて、順に説明するようになりました(「学習」)。内容は、円盤の形成と材料、重い円盤の分裂、塵の成長、スノーライン、1 m の壁、微惑星、原始惑星、小石集積、巨大ガス惑星、ギャップの外側の小石の環、惑星の移動、ガスの消失、巨大惑星の軌道の変化、巨大衝突、月の形成、隕石の年代、系外惑星です。各段階は、前の段階の終わりから始まります。段階を移っても、眺める角度はそのまま引き継ぎます。説明は、日本語と英語の講義・講演のスライドでよく使われるものを選びました。段階ごとに、動く絵、小さなグラフ、参考文献があります。「1 / 18」を押すと目次が開きます。大きさや時間は、この模型のガスと温度から計算した目安か、観測の値です。計算していない動きは、文の中に模式図と書いています。説明の途中でも円盤を回転できます。終了すると、元の惑星、切り口、視点に戻ります。途中で「発表」を始めると、矢印キーで段階を移動できます。'],
+      ['拡大鏡', '円盤の絵では小さすぎて見えないものを、段階ごとに丸い拡大鏡で表示します。円盤の上の白い輪の中を、同じ時刻に近くから見た図です。付着する塵、向かい風を受ける岩、小石の集団からできる微惑星、小石を取り込む原始惑星、溶けた地球と月になる破片、地球に落ちる隕石とその断面などを表示します。拡大鏡の中の向きは、円盤の向きに合わせて変わります。雲の収縮とガスの消失の段階では、反対に、遠くから見た図を表示し、現在の画面の範囲を四角い枠で示します。押すと大きくなります。円盤、グラフ、拡大鏡の白い輪は、同じものを示しています。'],
+      ['映像で見る', '18 の段階を、最初から最後まで続けて再生できます(約 4 分半)。「学習」の「映像で見る」か、段階のカードの「続けて再生」を押すと始まります。再生中は操作の部品を隠し、題と短い文だけを下に表示します。再生中も、一時停止、別の段階への移動、円盤の回転ができます。「詳しく」を押すと、その段階のグラフと解説を読めます。空白キーで一時停止し、左右の矢印キーで段階を移動します。'],
+      ['論文との照合', '18 の段階と「場所」の絵、グラフ、文を、論文と講義のスライドと照合し、修正しました。計算ではない動き、複数ある見積もりの一つを使った数値、研究者の間で意見が分かれている事柄は、文の中にそう書いています。'],
+      ['文章', '画面の文章を、平易な表現に書き直しました。引用の表記例も改めました。']
+    ],
+    en: [
+      ['How planets form', 'Planet formation is now described in eighteen stages (under Learn): the formation and material of the disk, the fragmentation of a massive disk, dust growth, the snow line, the metre barrier, planetesimals, protoplanets, pebble accretion, gas giants, the ring of pebbles outside a gap, planet migration, the loss of the gas, changes in the giant planets’ orbits, giant impacts, the formation of the Moon, dates from meteorites, and exoplanets. Each stage begins where the previous one ends, and the viewing angle is carried over. The explanations are those often used in lecture and talk slides in Japanese and English. Each stage has a moving picture, a small graph and references. Press “1 / 18” to open the contents. Sizes and times are either observed values or estimates calculated from this model’s gas and temperature. Where a motion is not calculated, the text says that it is schematic. The disk can be rotated at any time. At the end, the previous planets, cut and view are restored. If you start presenting during the stages, the arrow keys move between them.'],
+      ['Magnifier', 'For each stage, a round magnifier shows what is too small to see in the picture of the disk. It shows the inside of the white ring on the disk from close up at the same moment. Examples are dust sticking together, a rock in the headwind, planetesimals forming from a group of pebbles, a protoplanet collecting pebbles, the molten Earth and the debris that becomes the Moon, and a meteorite that falls to the Earth and its cut surface. The contents of the magnifier turn with the disk. For the collapse of the cloud and the loss of the gas, it shows a view from farther away instead, with a frame around the area of the main view. Press it to enlarge it. The white rings on the disk, in the graph and around the magnifier mark the same thing.'],
+      ['Watch as a video', 'The eighteen stages can be played in order from start to end (about four and a half minutes). Press “Watch video” under Learn, or “Play all stages” on the card of a stage. During playback the controls are hidden, and only a title and a short text are shown at the bottom. You can pause, move to another stage or rotate the disk at any time. “Read more” opens the graph and the text of the current stage. The space bar pauses and resumes, and the left and right arrow keys move between stages.'],
+      ['Comparison with papers', 'The pictures, graphs and texts of the eighteen stages and of Places were compared with papers and lecture slides, and corrected. The text says so where a motion is not calculated, where a number is one of several estimates, and where researchers disagree.'],
+      ['Texts', 'The texts on the page were rewritten in plainer language. The example citation was also revised.']
+    ]
+  },
+  {
+    v: '2.5', date: '2026-12-24',
+    ja: [
+      ['電離源', '円盤のガスを電離しているものを、色で表示できるようになりました。「見え方」と「切り口」の「電離源」を選ぶと、遠紫外線、X 線、宇宙線、短寿命の放射性核種、熱のうち、その場所で最もよく効くものの色で塗ります。宇宙線は、さまざまな向きに飛ぶ短い線で描きます。星の遠紫外線と X 線は波形の矢印で描き、矢印が届いた所からは、散乱された分が小さな波になって円盤の内部へ広がります。²⁶Al の崩壊は小さな火花、熱電離は動く高温のガスと、閃光から飛び出す電子で描きます。線と矢印は、ガスに止められるにつれて薄くなります。遠紫外線、X 線、宇宙線が届く深さの目安は、細い破線で示します。これらの動きは、「表示」の「電離源の動き」で消せます。色の明るさは電離度(ガス 1 分子あたりの電子の数)で、模型の密度と温度から計算します。'],
+      ['オープニング', '太陽系の場面を長くしました。水星から火星まで、次に海王星までの全体が、惑星の名前と軌道とともに画面に収まります。'],
+      ['磁力線', '内側の、熱で電離した乱流の領域では、円盤の中の磁力線を乱れた形で描きます。'],
+      ['温度', '重い惑星が開けたギャップの中は、星の光が深くまで届くため、周囲より少し高温になります(最初の設定では、10 au で約 16 K)。'],
+      ['切り口', '「スノーライン」の名前を、上から見た環と、断面で水が昇華する 160 K の線の両方に付けました。円盤の外側の色は、円盤のガスが薄くなってエンベロープに替わる所までにしました(これまでは円盤のない所まで塗っていました)。領域の図では、ホール効果の働く層を描かないことにしました。'],
+      ['操作', '矢印キーで、注視点を上下左右に動かせます。回転は Shift と矢印キーです。'],
+      ['探針', '触れた場所の数値を読む「探針」を廃止しました。温度などの値は、「切り口」の色と凡例で確認できます。']
+    ],
+    en: [
+      ['Ionization', 'The page can now show what ionizes the gas of the disk. “Ionization” under Look and under Cut colours each place by its strongest source: far ultraviolet, X-rays, cosmic rays, short-lived radionuclides or heat. Cosmic rays are drawn as short lines in various directions. The star’s far ultraviolet and X-rays are drawn as wavy arrows, and from where they arrive, the scattered part spreads into the disk as small waves. Decays of ²⁶Al are drawn as small sparks, and thermal ionization as moving hot gas with electrons released from flashes. Lines and arrows fade as the gas stops them. Thin broken lines show roughly how deep the far ultraviolet, the X-rays and the cosmic rays reach. “Sources in motion” under Show turns all of these off. The brightness is the electron fraction (the number of electrons per gas molecule), calculated from the density and temperature of the model.'],
+      ['Opening', 'The scene of the Solar System is longer. The planets from Mercury to Mars, and then all eight out to Neptune, fit in the view with their names and orbits.'],
+      ['Field lines', 'In the inner turbulent region, where heat ionizes the gas, the magnetic field lines inside the disk are drawn in a disordered shape.'],
+      ['Temperature', 'Inside a gap opened by a massive planet, the temperature is slightly higher than around it, because starlight reaches deeper (about 16 K at 10 au in the default settings).'],
+      ['Cut', 'The snow line is now labelled both on the ring seen from above and on the cut, along the 160 K line where water ice sublimates. The colours of the disk now end where its gas becomes thin and changes into the envelope (they used to continue where there is no disk). The map of regions no longer shows the layer where the Hall effect acts.'],
+      ['Controls', 'The arrow keys move the centre of the view. Shift with the arrow keys rotates it.'],
+      ['Probe', 'The probe, which showed the values at a selected point, was removed. The temperature and other quantities are shown by the colours and the key under Cut.']
+    ]
+  },
+  {
+    v: '2.4', date: '2026-12-24',
+    ja: [
+      ['オープニング', '地球の夜の街明かり、天の川銀河の星の集まりと暗い筋、おうし座の雲の細い筋を描くようになりました(細部は想像です)。最後に現れる円盤は、そのまま操作できます。'],
+      ['模型の絵', '円盤の内側と外側を色で分け、星に照らされた面の陰影をはっきりさせました。ジェットは、中心に細い明るい部分をもつ形にしました。星の近くでは、星の磁力線と、それに沿って落ちるガスの経路を描いています。円盤の中へ横から入ったときも画面が真っ暗にならず、環やギャップがガスを透かして見えます。'],
+      ['動き', '円盤を回転している間も、時計を動かしている間も、細かい模様が消えなくなりました。見え方や切り口を変えると、前の絵から次の絵へ滑らかに切り替わります。'],
+      ['見え方', '可視光、中間赤外、ミリ波では、星の近くから遠くまで、どの距離でも円盤の波やギャップが見えます。見るものが画面にない場合(望遠鏡の分解能より表示範囲が狭い、選んだ速度のガスがない、視点がガスの中にある)は、見える場所へ移動するボタンを表示します。'],
+      ['惑星', '惑星の周りの円盤を温度に応じた色にし、離れて見ても実際の大きさで表示するようにしました(これまでは光の点に変わっていました)。「惑星」と「ミリ波」は、最初の画面と同じ 10 au の惑星を表示します。惑星を置けない場所では理由を表示し、追加した惑星はすぐに編集できます。'],
+      ['名前', 'ギャップ、小石の環、デッドゾーンなど、説明に出てくるものの名前を絵の中に表示します。名前を押すと、その対象がよく見える場所に移動し、解説が開きます。ブラウザーの「戻る」で元の視点に戻ります。'],
+      ['場所と解説', '場所を絵から選べます。解説の右下の「次へ」で、九つの場所を順に見られます。見え方や切り口を変えると、解説もその内容に替わります。'],
+      ['操作', '「見え方」で、真上、斜め、真横の視点を切り替えられます。携帯電話では、解説やパネルを開くと円盤が空いた側へ移動します。解説やパネルは、下へスワイプすると閉じます。探針は主な値を先に表示し、詳しい数値はボタンで開きます。小石だけを隠すこともできます。'],
+      ['モデル', 'モデルパネルのつまみを動かしている間も、絵が変わるようになりました(これまでは手を止めた後でした)。近くで見ている惑星の軌道を変えると、視点も一緒に移動します。風と降着の関係を設定画面で確認できます。明るい星の周りでスノーラインが途中から平らになる不具合と、円盤の半径を変える順番によって小石の集まる位置が変わる不具合を修正しました。'],
+      ['読み込みと保存', '最初の絵が表示されるまでの時間を短縮しました。初めて開くときや、携帯電話の回線で特に短くなります。画像の保存中は進み具合を表示します。場面を読み込んだ後も、元の一覧に戻せます。模型を動かせない端末には、現在の模型の静止画と解説を表示します。動画の書き出しは休止しています。'],
+      ['修正', '円盤のガスに重なっていた細かい縞、4 分の 1 の切り口の左に出ていた黒い三角、星の周りの円い縁をなくしました。磁力線は、切り口で滑らかになり、円盤を横から見ても途中で切れなくなりました。「円盤の内部の温度」から移動するときに暗くなる不具合も修正しました。']
+    ],
+    en: [
+      ['Opening', 'The opening now shows city lights on the night side of the Earth, star clusters and dark lanes in the Milky Way, and thin filaments in the Taurus clouds (the fine details are imagined). The disk that appears at the end can be operated directly.'],
+      ['The model’s picture', 'The inner and outer disk are distinguished by colour, and the shading of the surfaces lit by the star is clearer. The jet has a narrow bright core. Near the star, the star’s magnetic field lines and the paths of the gas falling along them are drawn. When the view enters the disk from the side, the screen no longer becomes black, and the rings and gaps are visible through the gas.'],
+      ['Motion', 'Fine detail no longer disappears while the disk is rotated or the clock is running. When the look or the cut is changed, the picture changes smoothly to the next one.'],
+      ['Looks', 'In visible light, in the mid-infrared and at millimetre wavelengths, the waves and gaps of the disk are visible at every distance, from near the star to far away. When there is nothing to see in the view (the field of view is smaller than the telescope’s resolution, there is no gas at the selected velocity, or the viewpoint is inside the gas), a button moves to a place where there is.'],
+      ['Planets', 'The disk around a planet is coloured by temperature and is shown at its real size from farther away (it used to change into a point of light). “Planet” and “Millimetre” show the same planet at 10 au as the first view. Where a planet cannot be placed, the reason is shown. A new planet can be edited at once.'],
+      ['Names', 'The picture shows the names of things mentioned in the texts, such as the gap, the pebble ring and the dead zone. Selecting a name moves to a place where it is easy to see and opens its description. The browser’s Back button returns to the previous view.'],
+      ['Places and texts', 'Places can be selected by picture. “Next” at the lower right of each text goes through all nine places in order. When the look or the cut is changed, the text changes accordingly.'],
+      ['Controls', 'Face-on, oblique and edge-on views can be selected under Look. On a phone, the disk moves to the free side when a text or a panel is open, and swiping down closes it. The probe shows the main values first, and a button opens the details. Pebbles can be hidden separately.'],
+      ['Model', 'The picture now changes while a slider in the Model panel is moved (it used to change after the slider stopped). When the orbit of a planet seen from close up is changed, the view moves with it. The settings show how the wind and the accretion are related. Two faults were fixed: the snow surface became flat partway out around bright stars, and the position where pebbles gather depended on the order in which the disk’s radius was changed.'],
+      ['Loading and saving', 'The first picture appears sooner, especially on a first visit and on a mobile connection. Progress is shown while an image is saved. The previous list of scenes can be restored after a list is loaded. Devices that cannot run the model show still images and texts of the present model. Video export is suspended.'],
+      ['Fixes', 'Removed the fine stripes over the gas of the disk, the black triangle to the left of the quarter cut, and the round edge around the star. The field lines are smooth on the cut and no longer break off when the disk is seen from the side. The view no longer becomes dark when leaving “Temperature inside the disk”.']
+    ]
+  },
+  {
+    v: '2.3', date: '2026-12-10',
+    ja: [
+      ['見え方', '観測の見え方に、「望遠鏡の分解能でぼかす」スイッチを追加しました(最初はオフ)。おうし座の距離 140 pc にある円盤を、可視光は VLT/SPHERE(0.04″)、中間赤外は JWST/MIRI(0.33″)、ミリ波は ALMA(0.035″)、ガス輝線は ALMA(0.15″)の分解能で表示します。右下の円はビームの大きさです。'],
+      ['オープニング', '最初の設定で開いたときは、毎回オープニングから始まるようにしました(これまでは初回だけ)。いつでもスキップできます。'],
+      ['修正', 'オープニングの後、右の縮尺の目盛りと名前が上端に重なる不具合を修正しました。オープニングの終わりに同じ計算を繰り返さないようにしました。']
+    ],
+    en: [
+      ['Looks', 'Added a “Blur to the telescope’s resolution” switch to the observed looks (off at first). It shows a disk at the distance of Taurus, 140 pc, at the resolution of VLT/SPHERE (0.04″) in visible light, JWST/MIRI (0.33″) in the mid-infrared, ALMA (0.035″) at millimetre wavelengths and ALMA (0.15″) in the gas line. The circle at the lower right is the size of the beam.'],
+      ['Opening', 'When the page is opened with the default settings, it now always starts with the opening (it used to do so only on the first visit). The opening can be skipped at any time.'],
+      ['Fixes', 'After the opening, the ticks and names of the scale on the right no longer overlap at its top. The same calculation is no longer repeated at the end of the opening.']
+    ]
+  },
+  {
+    v: '2.2', date: '2026-12-10',
+    ja: [
+      ['画面', 'パネルとドックを Liquid Glass の質感に変えました。文字を載せる面と小さな操作の部品で、2 段階のガラスを使い分けています。右上のボタンを一つにまとめ、ドックでは、開いているパネルを丸い印で示します。ボタンは押すと少し大きくなり、パネルは押したボタンから開きます。携帯電話では、パネルを画面の端から離して表示します。スイッチとスライダーの形も変えました(対応するブラウザーでは、小さな操作の部品の縁がわずかに屈折します)。'],
+      ['画質', '表示パネルで、静止した絵の画質を 4 段階(低・中・高・最高)から選べるようにしました。保存する画像と動画にも適用され、設定はこの端末に保存されます。'],
+      ['オープニング', '円盤の半径、円盤風、表示の設定を変えてから「オープニングを見る」を押したときも、最後の場面が現在の模型にそのままつながるようにしました。'],
+      ['省電力', 'タブが表示されていない間は描画を止めます。時計を動かしたまま操作がないときは、しばらくすると自動で休止し、触れると再開します。時計だけが動いている間のフレーム数を抑え、GPU の負荷と電池の消費を減らしました。'],
+      ['ページ', 'アドレスを /disk-lab/ に変更しました(これまでの /disk-lab-next/ へのリンクも、このページを開きます)。前の版の Disk Lab は、/disk-lab-old/ で開けます。'],
+      ['修正', '同じタブでリンクを開き直したときや履歴を戻ったときに、視点だけでなく、見え方、切り口、惑星、物理量もリンクのとおりに切り替わるようにしました。解像度の異なる画面へウィンドウを移したときの表示と、発表中に拡大した縮尺の目盛りのずれを修正しました。ブラウザーの保存領域が使えない設定でも動くようにし、GPU リソースの解放を改善しました。']
+    ],
+    en: [
+      ['Interface', 'The panels and the dock now have a Liquid Glass finish, with two kinds of glass: one for surfaces with text and one for small controls. The tools at the top right are joined into one, and a round mark in the dock shows which panel is open. Buttons become slightly larger when pressed, and a panel opens from the button that was pressed. On phones, the panel is shown away from the edges of the screen. The switches and sliders have a new shape (in browsers that support it, the edges of small controls refract slightly).'],
+      ['Quality', 'The quality of the still picture can be selected from four levels (Low, Medium, High, Max) in the Show panel. It also applies to saved images and videos and is stored on this device.'],
+      ['Opening', 'When “Watch the opening” is pressed after the disk’s radius, the wind or the display settings have been changed, the last scene now connects directly to the current model.'],
+      ['Power', 'Drawing stops while the tab is hidden. When the clock is running without any input, it pauses automatically after a while and resumes at the next input. The frame rate is limited while only the clock is moving, which reduces the GPU load and battery use.'],
+      ['Page', 'The address is now /disk-lab/ (links to /disk-lab-next/ also open this page). The first Disk Lab can be opened at /disk-lab-old/.'],
+      ['Fixes', 'When a link is opened again in the same tab, or when going back in the history, the look, cut, planets and physical values now change as well as the view. The display is correct after the window is moved to a screen with a different resolution, and the marks of the enlarged scale stay aligned while presenting. The page works when browser storage is blocked, and it releases GPU resources more reliably.']
+    ]
+  },
+  {
+    v: '2.1', date: '2026-12-10',
+    ja: [
+      ['オープニング', '初めて開いたときに、約 26 秒のオープニングを表示するようにしました。地球から太陽系、天の川銀河へ離れた後、おうし座の生まれたばかりの星に近づきます。いつでもスキップできます。場所パネルの「オープニングを見る」でもう一度見られます(「動きを減らす」設定では静止画です)。'],
+      ['切り口', '切った円盤をドラッグで回転できるようにしました(切り口は円盤と一緒に回ります)。断面に色を塗らずにモデルを切る「切るだけ」を追加しました。切り口の色を少し透過させ、割合を切り口パネルのつまみで変えられるようにしました。スノーラインは、温度の切り口だけに表示します。4 分の 1 の切り口で左の面がちらつく不具合を修正しました。'],
+      ['モデル', 'モデルパネルの「物理量」で、円盤の半径を変えられるようにしました(10〜100 au)。エンベロープの空洞を、円盤風の外側まで開いた椀形にしました(これまでは、遠くから見ると天井の平らな形でした)。見え方「モデル」のエンベロープの明るさを半分にしました。'],
+      ['操作', 'パネルを半透明にしました(開いたままでも絵の色が見えます)。見え方パネルに、注視点を星に戻す「既定」を追加しました。時計を 1.2 倍の速さにしました。'],
+      ['文章', 'ツアーの説明を書き直しました。'],
+      ['ページ', '左上のサイトの印と名前から、サイトに戻れるようにしました。版と、この更新履歴を表示します。']
+    ],
+    en: [
+      ['Opening', 'On a first visit, an opening of about 26 s is shown. The view moves away from the Earth through the Solar System and the Milky Way, and then approaches a newborn star in Taurus. It can be skipped at any time. “Watch the opening” in the Places panel shows it again (as still images when “reduce motion” is on).'],
+      ['Cut', 'The cut disk can be rotated by dragging (the cut turns with the disk). “Cut only” was added, which cuts the model without colouring the faces. The colours of the cut are slightly transparent, and a slider in the Cut panel changes this. The snow line is shown only on the temperature cut. The left face of the quarter cut no longer flickers.'],
+      ['Model', 'The radius of the disk can be changed under Physics in the Model panel (10–100 au). The cavity of the envelope now has a bowl shape that opens beyond the disk wind (from far away it used to have a flat top). The envelope is half as bright in the Model look.'],
+      ['Controls', 'The panels are translucent, so the colours of the picture are visible under an open panel. A Default button in the Look panel centres the view on the star. The clock runs 1.2 times faster.'],
+      ['Texts', 'The texts of the tour were rewritten.'],
+      ['Page', 'The mark and name at the top left link back to the site. The version and this record of updates are shown.']
+    ]
+  },
+  {
+    v: '2.0', date: '2026-12-08',
+    ja: [
+      ['作り直し', 'Disk Lab を最初から作り直した最初の版です。物理モデルは前の版(1.14.3)と同じで、描き方と画面を新しくしました。'],
+      ['内容', '九つの場所とツアー、五つの見え方、切り口と探針、惑星と物理量、時間、場面と発表、画像と動画の保存、リンクと QR コードがあります。前の版のリンクと場面も開けます。']
+    ],
+    en: [
+      ['Rebuilt', 'This is the first version of the rebuilt Disk Lab. The physical model is the same as in the earlier version (1.14.3), and the drawing and the interface are new.'],
+      ['Contents', 'Nine places and a tour, five looks, cuts and a probe, planets and physical values, time, scenes and presenting, saving of images and videos, links and QR codes. Links and scenes from the earlier version can also be opened.']
+    ]
+  }
+];
+
+export const VERSION = CHANGES[0].v + "-dev", RELEASED = CHANGES[0].date;
+
+// The version beside the title and at the end of About, and the header's What's new with its record, in the language chosen: for
+// the live page (ui.js text) and the stills (stills.js show), which has no ui. Each change's kind in bold before it.
+export function versionText(w, lang) {
+  const $ = (s) => document.querySelector(s), el = (tag, ...kids) => { const n = document.createElement(tag); n.append(...kids); return n; };
+  $('#ver').textContent = 'v' + VERSION;
+  $('#about .ver').textContent = $('#news .ver').textContent = w.news.ver(VERSION, RELEASED);
+  $('#newsBtn .long').textContent = w.news.btn;
+  $('#newsBtn .short').textContent = w.news.short;
+  $('#news h2').textContent = w.news.title;
+  $('#news .log').replaceChildren(...CHANGES.map((c) => el('section', el('h3', 'v' + c.v, el('small', c.date)),
+    el('ul', ...c[lang].map(([kind, text]) => el('li', el('b', kind), text))))));
+  $('#news .old a').textContent = w.news.old;
+}
+// (opened at its newest)
+export function openNews() {
+  const d = document.getElementById('news');
+  d.showModal();
+  d.querySelector('.log').scrollTop = 0;
+}

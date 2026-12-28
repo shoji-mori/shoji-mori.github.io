@@ -809,6 +809,7 @@ dialog#news p.old a{color:var(--accent)}
 #video .chip{background:var(--wash-2)}   /* (Cancel, flat on the dark cover, not on the picture: a fill that still reads as a button) */
 #video .chip:hover{background:rgba(255,255,255,.18)}
 #panel .cite{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--wash);font-size:12px;line-height:1.5;color:var(--text);user-select:all;overflow-wrap:anywhere}
+#panel .cite span{color:var(--text-3)}   /* (what the page is, in brackets: the citation holds without it) */
 
 /* the presenter: the picture alone (with its names, the key and the scale), the cursor hidden when still; a black screen on B */
 #app[data-present] #top .tools,#app[data-present] .brand .place,#app[data-present] #dock,#app[data-present] #panel,#app[data-present] #caption,
@@ -831,8 +832,7 @@ dialog#news p.old a{color:var(--accent)}
 /* "how planets form" played through (film.js): the controls and the card away; the title and the sentence at the foot, in the middle, as a
    film's words; the magnifier with its few words; a bar that goes while the pointer is still */
 #app[data-film] :is(#top,#dock,#panel,#caption,#hint,#home,#toast,#rail,#mark),#app[data-film] > #key{display:none!important}
-#veil{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-#veil[hidden],#film[hidden]{display:none}
+#film[hidden]{display:none}
 #app[data-film] #told:has(b:not(:empty)){display:block;position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--safe-b) + 74px);width:min(640px,calc(100% - 2 * (300px + var(--pad))));pointer-events:none;
   text-align:center;font-size:16px;line-height:1.6;color:var(--text);text-shadow:0 0 3px #060911,0 0 9px #060911,0 1px 16px #060911;text-wrap:balance}
 #app[data-film] #lens{--size:min(248px,36vh);right:calc(var(--pad) + 22px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 66px)}

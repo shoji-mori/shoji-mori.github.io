@@ -301,7 +301,7 @@ const app = {
   shows() { return this.story ? this.story.shown(this.state.show) : this.state.show; },
   applyShow() {
     const s = this.shows(), o = this.engine.r.opt;
-    const to = { show: [s.gas ? 1 : 0, s.skin ? 1 : 0, s.wind ? 1 : 0, s.jet ? 1 : 0], env: s.env ? null : 0, sky: s.stars ? 1 : 0.0 };
+    const to = { show: [s.gas ? 1 : 0, s.skin ? 1 : 0, s.wind ? 1 : 0, s.jet ? 1 : 0], env: s.env ? this.story?.env ?? null : 0, sky: s.stars ? 1 : 0.0 };
     // (a cut's face has the field lines in its plane, with the lines' see-through: applyTune; and its own lines, annotations as the
     // labels are: the old ANN.CUT)
     const face = { flines: s.field ? this.state.op[5] : 0, annot: s.labels && (this.story?.annot ?? true) ? 1 : 0 };

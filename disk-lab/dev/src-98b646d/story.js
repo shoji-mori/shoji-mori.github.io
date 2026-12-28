@@ -8,6 +8,7 @@ import { placeById, placeView, STAGES, stageAt } from './places.js';
 import { clockOf, MOON, TIMES } from './engine/solids.js';
 import * as F from './model/form.js';
 import { COUNT } from './model/worlds.js';
+import { Omega } from './model/disk.js';
 import { samePlanets } from './state.js';
 
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -59,10 +60,11 @@ export class Story {
       this.was = { planets: st.planets.map((p) => [...p]), look: st.look, cut: { ...st.cut }, place: step ? st.place : 'whole', view: step ? { ...app.engine.view } : null, follow: step ? app.engine.follow : -1 };
       this.freed.clear();
     }
+    const first = !this.on;
     this.on = true;
     app.ui.stopPicking();
     app.ui.tour = quiet ? null : { i, story: true };
-    this.go(i, { view, quiet, fly });
+    this.go(i, { view, quiet, fly, first });
     clearInterval(this.timer);
     this.timer = setInterval(() => this.tick(), 100);
   }
@@ -72,25 +74,43 @@ export class Story {
     if (i >= STAGES.length) { this.app.ui.endTour(); return; }
     if (i >= 0) this.go(i);
   }
-  // (fly: false where the eye is moved by what calls it, a scene; or how it flies, view.js flightPath: film.js)
-  go(i, { view = null, quiet = !this.app.ui.tour, fly = true } = {}) {
+  // Where the eye goes for a stage: as near as it asks, to what it is about; but from the side and the height that the eye has by now, or is on
+  // its way to (the owner, 2026-12-28: "the angle is to be handed on from scene to scene"): it is one disk that is looked at all the while
+  viewOf(s) {
+    const { engine: e, control: c } = this.app, to = placeView(s, e.aspect, this.app.planetAt()), now = c.flight ? c.along(c.flight, 1) : e.view;
+    return { ...to, az: now.az, el: now.el, roll: now.roll || 0 };
+  }
+  // how long it is on its way there (ms), while one stage gives way to the next: slow enough to be followed
+  wayOf(to) { const v = this.app.engine.view; return Math.min(3000, Math.max(1500, 900 + 480 * Math.abs(Math.log(to.d / v.d)))); }
+  // (a planet goes on from where the stage before had it: the clock is put on to when it stands there, under the picture that is let go)
+  planetOn() {
+    const { app } = this, e = app.engine, at = e.solids.left?.jupiter, i = app.state.planets.findIndex((p) => p[1]);
+    if (at == null || i < 0) return;
+    const { x, y } = app.planetAt(i), d = at - Math.atan2(y, x), on = d - 2 * Math.PI * Math.floor(d / (2 * Math.PI));
+    if (Math.min(on, 2 * Math.PI - on) > 0.05) e.setClock({ t: e.clock.t + on / Omega(app.state.planets[i][0]) });
+  }
+  // (fly: false where the eye is moved by what calls it, a scene; or how it flies, view.js flightPath: film.js. first: none is told yet)
+  go(i, { view = null, quiet = !this.app.ui.tour, fly = true, first = false } = {}) {
     const { app } = this, { engine: e, ui } = app, s = STAGES[i];
     this.busy = true;
+    e.keepShown?.('stage');
     this.i = i; this.gas = 1;
     if (ui.tour) ui.tour.i = i;
     app.state.place = null; app.state.stage = s.id;
     ui.placeTitle();
     if (app.state.look !== 'model') app.setLook('model');
     this.toPlanets((app.reduce && planetsAt(s.id, TIMES[s.id].still)) || s.planets || []);
+    this.planetOn();
     e.follow = s.view.p ? app.state.planets.findIndex((p) => p[1]) : -1;
-    const to = view || placeView(s, e.aspect, app.planetAt());
+    const to = view || (first ? placeView(s, e.aspect, app.planetAt()) : this.viewOf(s)), pace = fly?.pace || 1, way = this.wayOf(to);
+    e.keepShown?.('stage', way / pace);
     app.setCut(s.cut ? s.cut.kind : null, s.cut ? s.cut.q : 'T', s.cut ? e.cutAz(s.cut.kind, to) : null, true);
-    e.setSolids(s.id, { names: app.words.opening, words: app.words.story.marks, from: s.planets ? s.planets[0][0] : 0 });
+    e.setSolids(s.id, { names: app.words.opening, words: app.words.story.marks, from: s.planets ? s.planets[0][0] : 0, d: to.d, az: to.az, come: way / pace });
     app.applyShow(); app.applyTune();
     app.lens?.show(s.id);
     if (quiet) { ui.hideCaption(); ui.showTold(); } else ui.showStage();
     ui.updateKey(app.faceMaps);
-    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : fly === true ? {} : fly); }
+    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : { duration: way, ...(fly === true ? {} : fly) }); }
     this.busy = false;
     this.tick();
     app.writeHash();
@@ -121,6 +141,8 @@ export class Story {
   see(op) { const s = this.stage; return s ? op.map((v, k) => (k > 1 ? v : v * s.see[k] * (k ? 1 : this.gas))) : op; }
   // whether the lines that annotate the disk are there: the snow line's ring, the star's reach on a cut. Only where the words speak of them
   get annot() { const s = this.stage; return !s || s.names.includes('snow'); }
+  // how much of the cloud is left about the disk (null: as much as there is from where the eye is)
+  get env() { return this.stage?.env ?? null; }
   // the switches of the show panel: its own, but for those that the visitor has pressed meanwhile
   shown(show) { return this.on ? { ...show, ...Object.fromEntries(HIDE.filter((k) => !this.freed.has(k)).map((k) => [k, !!this.stage.keep?.includes(k)])) } : show; }
 

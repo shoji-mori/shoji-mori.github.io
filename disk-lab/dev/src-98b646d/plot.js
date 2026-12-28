@@ -198,7 +198,7 @@ const SHEET = {
     f.out.push(`<g opacity=".34">${bars.join('')}</g>`);
     f.under = true; // the line of the time crosses the rows' names: it goes behind them
     f.over = true;
-    f.now = ({ years }) => { const x = f.X(years / 1e6); return `<svg x="0" y="0" width="${f1(x)}" height="${H}" viewBox="0 0 ${f1(x)} ${H}">${bars.join('')}</svg><path class="when" d="M${f1(x)} ${T}V${H - B}"/>`; };
+    f.now = ({ years }) => { if (!years) return bars.join(''); const x = f.X(years / 1e6); return `<svg x="0" y="0" width="${f1(x)}" height="${H}" viewBox="0 0 ${f1(x)} ${H}">${bars.join('')}</svg><path class="when" d="M${f1(x)} ${T}V${H - B}"/>`; };
     return f;
   },
   worlds(w, o) {

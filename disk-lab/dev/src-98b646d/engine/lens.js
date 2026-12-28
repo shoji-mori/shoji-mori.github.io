@@ -4,6 +4,7 @@
 // that a picture costs a small part of a millisecond, and the disk's own finished picture rests meanwhile.
 //
 // The frame: x to the right, y up, z toward the eye; the lens's rim is at the distance 1 from its middle. The light comes from the star.
+// What is in it lies as it would in the disk that the page shows, and turns as that is turned (Shot rel, world; closeups.js has the rest).
 
 const EYE = 5, FLOATS = 16, MAX = 1500;   // (the eye's distance, for the perspective; numbers to a body)
 export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, molten: 8, disk: 9, stone: 10, chon: 11, cai: 12, core: 13 };
@@ -30,13 +31,13 @@ vec4 fbm(vec3 p,int n){return fbm(p,n,0.);}`;
 const BACK = `#version 300 es
 precision highp float;precision highp int;
 in vec2 p;out vec4 o;
-uniform vec3 A,B,L;uniform vec4 K;uniform vec2 F;   // (the two colours, the star's side; K: haze, stars, the star's glow, time; F: which way the gas goes)
+uniform vec3 A,B,L;uniform vec4 K;uniform vec2 F,O;   // (O: how far what lies behind has moved as the view was turned; the two colours, the star's side; K: haze, stars, the star's glow, time; F: which way the gas goes)
 ${NOISE}
 void main(){
   float r=length(p),s=dot(p,L.xy);
   vec3 c=mix(A,B,smoothstep(-1.1,1.1,s));
   if(K.x>0.){
-    vec3 q=vec3(p*1.25-F*K.w,K.w*.045);
+    vec3 q=vec3((p+O)*1.25-F*K.w,K.w*.045);
     float n=soft(q+.9*vec3(soft(q*.8+4.,3),soft(q*.8+9.,3),0.),5);
     c*=max(0.,1.+K.x*(n-.45)*4.2);c+=K.x*.22*B*smoothstep(.45,.8,n);
   }
@@ -44,7 +45,7 @@ void main(){
   if(K.y>0.){
     float e=fwidth(p.x);
     for(int k=0;k<3;k++){
-      float f=k==0?3.7:k==1?7.9:15.3,t=.6+1.1*float(k);vec2 g=mat2(cos(t),sin(t),-sin(t),cos(t))*p*f+3.7*float(k),i=floor(g);vec3 h=h3(ivec3(i,k+3)),v=h3(ivec3(i,k+40));
+      float f=k==0?3.7:k==1?7.9:15.3,t=.6+1.1*float(k);vec2 g=mat2(cos(t),sin(t),-sin(t),cos(t))*(p+O)*f+3.7*float(k),i=floor(g);vec3 h=h3(ivec3(i,k+3)),v=h3(ivec3(i,k+40));
       vec2 d=(g-i-(.07+.86*h.xy))/f/e;float on=step(h.z,k==0?.42:.34),b=(k==0?.55:k==1?.24:.10)*(.22+1.9*pow(v.x,5.));
       c+=K.y*on*b*mix(vec3(1.,.80,.58),vec3(.74,.86,1.),smoothstep(.1,.6,v.y))*(exp(-dot(d,d)*.62)+(k==0?.10*exp(-dot(d,d)*.09):0.));
     }
@@ -76,7 +77,7 @@ void main(){
 const FRAG = `#version 300 es
 precision highp float;precision highp int;
 in vec2 p;flat in vec4 vK,vC,vS,at;flat in float w,far;flat in vec2 cap;out vec4 o;
-uniform vec3 L,T;uniform float time;uniform vec4 G;   // (the light's way; T: the tint of the light that comes from all sides; G: a ball that others of melt go into, its place and radius)
+uniform vec3 L,T;uniform float time;uniform vec4 G;uniform mat3 V;   // (V: from the frame to the disk's own, its axis up; the light's way; T: the tint of the light that comes from all sides; G: a ball that others of melt go into, its place and radius)
 ${NOISE}
 mat3 turn(float tilt,float a){float c=cos(a),s=sin(a),d=cos(tilt),e=sin(tilt);return mat3(c,0.,s,0.,1.,0.,-s,0.,c)*mat3(d,-e,0.,e,d,0.,0.,0.,1.);}
 // craters: a bowl with a raised rim, one to a cell; the height and its slope
@@ -140,7 +141,8 @@ void main(){
     if(k==${KIND.stone}){
       float n=soft(vec3(g,1.),5),d=soft(vec3(g*9.,3.),3),m=smoothstep(.705,.73,soft(vec3(g*2.3,7.),4));
       al=mix(vec3(.040,.040,.044),vec3(.105,.099,.095),smoothstep(.3,.7,n))*(.35+1.3*d);
-      al=mix(al,vec3(.58,.53,.42),m);gl=mix(gl,2.2,m);N=normalize(vec3((nd(vec3(g*2.,9.)).yz)*.05*m,1.));
+      if(vS.y>.5){float an=atan(p.y,p.x),l=r*(1.1+.045*sin(2.*an+1.)+.03*sin(3.*an+2.)+.05*(soft(vec3(p*3.,4.),3)-.47));e=smoothstep(1.,1.-2.*w,l);al=mix(al,vec3(.018,.015,.014),smoothstep(.925,.955,l));}   // (S.y: a whole stone's face, with its edge, and the dark crust that it got as it fell)
+      al=mix(al,vec3(.58,.53,.42),m*(1.-step(.5,vS.y)*smoothstep(.9,.93,r)));gl=mix(gl,2.2,m);N=normalize(vec3((nd(vec3(g*2.,9.)).yz)*.05*m,1.));
     }else{
       float an=atan(p.y,p.x),un=vK.y*9.7;
       if(k==${KIND.chon}){   // (its kind, S.z: crystals of olivine in glass, bars, a fan of needles from its edge, or too fine to tell)
@@ -164,7 +166,7 @@ void main(){
     float lit=1.02+.16*dot(p,L.xy)*(k==${KIND.stone}?1.:0.),sp=pow(max(dot(N,normalize(L+vec3(-.5*p,1.05))),0.),40.);
     o=vec4(film(al*up*lit*1.12+gl*vec3(1.,.95,.86)*sp*.30),1.)*a*e;return;
   }
-  mat3 M=turn(vS.x,vS.y);float lump=k==${KIND.rock}||k==${KIND.ice}?vS.z:0.,R=1.,z=sqrt(max(0.,1.-rr));vec3 n=vec3(p,z),m;vec4 lo=vec4(0.);float e=smoothstep(R+w,R-w,r);
+  mat3 M=turn(vS.x,vS.y)*V;float lump=k==${KIND.rock}||k==${KIND.ice}?vS.z:0.,R=1.,z=sqrt(max(0.,1.-rr));vec3 n=vec3(p,z),m;vec4 lo=vec4(0.);float e=smoothstep(R+w,R-w,r);
   // (a lumpy one: its surface looked for along the line of sight, from the front inward; e, at its outline, by how near the line passed)
   if(lump>0.){
     float zt=sqrt(max(0.,(1.+.5*lump)*(1.+.5*lump)-rr)),zb=-min(zt,.5),h=(zt-zb)/9.,lo1=zt,hi1=zt,least=9.;bool met=false;z=zt;
@@ -251,7 +253,29 @@ export class Shot {
   constructor() { this.raw = new Float32Array(FLOATS * MAX); this.buf = new Float32Array(FLOATS * MAX); this.kept = new Map(); this.clear(); }
   // (says: words in it, [x, y, the word's key in words.js story.inside, what it is told, how much of it is seen]; frame: the page's own picture in a
   // view from farther off, [x, y, half its width, half its height]: lensview.js puts both over it)
-  clear() { this.n = 0; this.says = []; this.frame = null; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; }
+  clear() { this.n = 0; this.says = []; this.frame = null; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; this.rel = this.world = null; this.rigid = false; }
+  // How it is turned with the disk of the page's picture (solids.js place). rel: from the frame of the eye as it came to the stage to its frame
+  // now (three rows); world: from the frame now to the disk's own, its axis up, by which the bodies' own axes and marks stand. A close-up that
+  // is rigid was composed as a whole for the eye as it came, and is turned so once it is filled; the others lay their places themselves
+  rot(p) { const m = this.rel; return m ? m.map((r) => r[0] * p[0] + r[1] * p[1] + r[2] * (p[2] || 0)) : [p[0], p[1], p[2] || 0]; }
+  laid() {
+    const { raw, rel } = this;
+    if (!rel || !this.rigid) return;
+    const go = (i) => raw.set(this.rot([raw[i], raw[i + 1], raw[i + 2]]), i);
+    for (let n = 0; n < this.n; n++) {
+      const i = FLOATS * n, kind = raw[i + 4], half = kind === KIND.disk && raw[i + 15] > 0.5, z = raw[i + 2];
+      if (half) raw[i + 2] = 0;
+      go(i);
+      if (kind === KIND.streak) go(i + 12);
+      if (kind !== KIND.disk) continue;
+      // (a flat one: by its normal; the half of it that is before a body, and that behind, stay so)
+      if (half) raw[i + 2] = z;
+      const a = raw[i + 12], s = raw[i + 13], c = Math.sqrt(Math.max(0, 1 - s * s)), N = this.rot([-Math.sin(a) * c, Math.cos(a) * c, s]), k = N[2] < 0 ? -1 : 1;
+      raw[i + 12] = Math.atan2(-k * N[0], k * N[1]); raw[i + 13] = Math.abs(N[2]);
+    }
+    if (this.into) this.into = [...this.rot(this.into), this.into[3]];
+    if (this.frame) this.frame = [...this.rot(this.frame).slice(0, 2), this.frame[2], this.frame[3]];
+  }
   memo(k, make) { let v = this.kept.get(k); if (v === undefined) this.kept.set(k, v = make()); return v; }
   // kind, its place and radius; c colour (linear light), a how much of it is seen, seed its own shape, heat, rough its bumps and craters,
   // tilt and spin its axis, lump how far from round, hue (closeups.js: each kind's use of them stands in the shader)
@@ -308,7 +332,7 @@ export class Lens {
     this.ok = [this.bodies, this.back].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS));
     if (!this.ok) { if (!gl.isContextLost()) console.warn('lens', [this.bodies, this.back].map((p) => gl.getShaderInfoLog(p.v) + gl.getShaderInfoLog(p.f) + gl.getProgramInfoLog(p)).join('\n')); return; }
     const at = (p, names) => Object.fromEntries(names.map((k) => [k, gl.getUniformLocation(p, k)]));
-    this.uB = at(this.bodies, ['px', 'L', 'T', 'time', 'G']); this.uK = at(this.back, ['A', 'B', 'L', 'K', 'F']);
+    this.uB = at(this.bodies, ['px', 'L', 'T', 'time', 'G', 'V']); this.uK = at(this.back, ['A', 'B', 'L', 'K', 'F', 'O']);
     this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -322,19 +346,19 @@ export class Lens {
   draw(fill, time, px, { clear = false } = {}) {
     const { gl, shot, canvas } = this;
     if (!this.ok || gl.isContextLost() || !(px > 0)) return false;
-    if (canvas.width !== px) canvas.width = canvas.height = px;
-    shot.clear(); fill(shot);
+    if (canvas.width !== px || canvas.height !== px) canvas.width = canvas.height = px;   // (a new canvas is 300 by 150)
+    shot.clear(); fill(shot); shot.laid();
     gl.viewport(0, 0, px, px); gl.bindVertexArray(this.vao);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND);
     const l = Math.hypot(...shot.light), L = shot.light.map((v) => v / l), { a, b, haze, stars, glow, flow } = shot.back;
     if (!clear) {
       gl.useProgram(this.back);
-      gl.uniform3fv(this.uK.A, a); gl.uniform3fv(this.uK.B, b); gl.uniform3fv(this.uK.L, L); gl.uniform4f(this.uK.K, haze, stars, glow, time); gl.uniform2fv(this.uK.F, flow);
+      gl.uniform3fv(this.uK.A, a); gl.uniform3fv(this.uK.B, b); gl.uniform3fv(this.uK.L, L); gl.uniform4f(this.uK.K, haze, stars, glow, time); gl.uniform2fv(this.uK.F, flow); gl.uniform2f(this.uK.O, ...(shot.rel ? [1.3 * shot.rel[0][2], 1.3 * shot.rel[1][2]] : [0, 0]));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     if (shot.n) {
       gl.useProgram(this.bodies); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1f(this.uB.px, 2 / px); gl.uniform3fv(this.uB.L, L); gl.uniform3fv(this.uB.T, shot.tint); gl.uniform1f(this.uB.time, time); gl.uniform4fv(this.uB.G, shot.into || [0, 0, 0, 0]);
+      gl.uniform1f(this.uB.px, 2 / px); gl.uniform3fv(this.uB.L, L); gl.uniform3fv(this.uB.T, shot.tint); gl.uniform1f(this.uB.time, time); gl.uniform4fv(this.uB.G, shot.into || [0, 0, 0, 0]); gl.uniformMatrix3fv(this.uB.V, false, shot.world || [1, 0, 0, 0, 1, 0, 0, 0, 1]);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.data); gl.bufferSubData(gl.ARRAY_BUFFER, 0, shot.sorted(), 0, FLOATS * shot.n);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, shot.n);
     }

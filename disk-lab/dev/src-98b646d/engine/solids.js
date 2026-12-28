@@ -9,7 +9,7 @@
 //
 // Every stage is a function of its own time t (s) alone, so that a picture, a video or a test at a time is always the same.
 
-import { M, MODEL, pebbleAll, planetPosOf, hillOf } from '../model/disk.js';
+import { M, MODEL, Omega, pebbleAll, planetPosOf, hillOf } from '../model/disk.js';
 import * as F from '../model/form.js';
 import { ball, LOOKS, shadow } from './balls.js';
 import { rnd } from './marks.js';
@@ -33,7 +33,7 @@ export const TIMES = {
   pebble: { run: 13, hold: 5, years: [1.29e6, 2.1e6], still: 9 },   // (from when there is a body heavy enough for them, form.js seeded)
   moon: { run: 16.2, hold: 0.8, still: 9 },
   scatter: { run: 14, hold: 4, years: [1e5, 1e8], still: 11 },
-  ages: { run: 17, hold: 4, years: [4e4, 3e8], still: 7 },
+  ages: { run: 19, hold: 4, from: 9.9, years: [4e4, 3e8], still: 17 },   // (from: when its years begin: the meteorite falls today, and tells of them once it is cut)
   settle: { run: 15, hold: 4, years: [30, 1e4], still: 9 },
   clump: { run: 11, hold: 6, still: 12 },
   oligarch: { run: 13, hold: 5, years: [3e4, F.T_DISK], still: 13 },   // (as long as the gas is there: the outer ones are not done by then)
@@ -44,9 +44,9 @@ export const TIMES = {
 export function clockOf(id, t) {
   const c = TIMES[id];
   if (!c || !c.run) return { s: t, u: 0, turn: 0, years: null, fade: 1 };
-  const { wait = 0, hold = 0 } = c, loop = c.run + hold, on = t - wait, turn = hold && on > 0 ? Math.floor(on / loop) : 0, s = on - turn * loop, u = Math.min(1, Math.max(0, s / c.run));
+  const { wait = 0, hold = 0, from = 0 } = c, loop = c.run + hold, on = t - wait, turn = hold && on > 0 ? Math.floor(on / loop) : 0, s = on - turn * loop, u = Math.min(1, Math.max(0, (s - from) / (c.run - from)));
   // (its first beginning is there at once: the layer itself comes in)
-  return { s, u, turn, years: c.years ? c.years[0] * Math.pow(c.years[1] / c.years[0], u) : null, fade: hold ? (turn ? ss(0, 0.6, s) : 1) * (1 - ss(loop - 0.7, loop, s)) : 1 };
+  return { s, u, turn, years: c.years && !(s < c.from) ? c.years[0] * Math.pow(c.years[1] / c.years[0], u) : null, fade: hold ? (turn ? ss(0, 0.6, s) : 1) * (1 - ss(loop - 0.7, loop, s)) : 1 };
 }
 
 // The great impact that the Moon came from: when it is (s), and the years since then that stand for each moment after it: from hours to
@@ -134,22 +134,34 @@ const spread = (lo, hi, w = () => 1, n = 200) => {
 };
 export const bodyPx = (m) => 1.1 + 2.1 * Math.cbrt(m);   // (a protoplanet's dot, by its mass in Earth masses)
 
+// What falls in from the cloud: n of it, k as bright. In the first two stages it is the same gas, on its way from the one into the other
+// (how far it has come is handed on): there is only less of it in the second
+const FALLS = { Rc: 30, far: 640, T: 9 };
+function falling(pic, t, n, k) {
+  const { Rc, far, T } = FALLS, on = pic.left.fall = (pic.came.fall || 0) + t;
+  // (whole ways, faint; what runs along others)
+  const ways = pic.memo('ways', () => Array.from({ length: 34 }, (_, i) => { const c = [0.1, 0.24, 0.38, 0.52][i % 4], th = Math.acos(i & 4 ? c : -c), ph = 2.39996 * i; return { ph, at: Array.from({ length: 26 }, (_, j) => F.infall(th, ph, far * Math.pow(1 - j / 25, 2.6), Rc)).reverse() }; }));
+  // (fainter before the cavity and behind it: there they seemed to fall within it)
+  const aside = (ph) => 0.2 + 0.8 * ss(0.35, 0.85, Math.abs(Math.sin(ph - pic.az)));
+  for (const w of ways) pic.rise(w.at, 9, 'gas', 0.34 * k * aside(w.ph), 1);   // (gone before they reach the bright disk)
+  for (let i = 0; i < n; i++) {
+    const go = rnd(i, 1, 18) + on / T, turn = Math.floor(go), u = go - turn, c = 0.05 + 0.47 * rnd(i, turn, 19), th = Math.acos(i & 1 ? c : -c), ph = TAU * rnd(i, turn, 20), left = far * Math.pow(1 - u, 1.35), end = k * ss(0, 0.18, u) * (1 - ss(0.985, 1, u)) * aside(ph);
+    const at = (l) => F.infall(th, ph, l, Rc), P = at(left), v = 5 + 0.022 * left, ink = 'gas';
+    pic.tail([P, at(left + 0.5 * v), at(left + v), at(left + 1.7 * v)], ink, 0.6 * end, 1.1, true);
+    pic.dot(P, 0.7 + 0.8 * rnd(i, 4, 18), ink, 0.95 * end);
+  }
+}
+
 // What each stage draws at t: at(P) a place (au) to the screen. They fill `pic`: dots [x, y, r] by colour and opacity (dot), lines
 // (line), glows and words
 const DRAW = {
-  // the Solar System's orbits over the disk, its dust turning with the gas
+  // a disk just born: its dust turning with the gas, and the last of the cloud still coming down on its outer part, thinner than at the stage
+  // before. No planet and no orbit in it yet
   matter(pic, t, o) {
     const from = pic.memo('from', () => spread(0.5, MODEL.R_OUT, F.solid));
-    for (let i = 0; i < 420; i++) { const R = from(rnd(i, 1, 1)); pic.dot(pic.round(R, TAU * rnd(i, 2, 1) + turnRate(R, 10, 26) * t, (rnd(i, 3, 1) - 0.5) * Hof(R)), 0.45 + 0.75 * rnd(i, 5, 1) ** 2, 'dust', 0.28 + 0.4 * rnd(i, 4, 1)); }
-    Object.entries(F.SOLAR).forEach(([id, [a]], i) => {
-      // (Neptune, the slowest, starts at the right: clear of the card and of the magnifier)
-      const ph = (id === 'neptune' ? 1.8 : 0.7 + 2.39996 * i) + turnRate(a, 10, 26) * t, P = pic.round(a, ph);
-      pic.ring(a, 'orbit', 0.55, 1);
-      if (a < 4) return;   // (those within are lost in the star's light, from so far)
-      pic.wake(a, ph, 0.5, 'body', 0.8, 1.6); pic.body(P, 6 + 1.6 * Math.log10(F.SOLAR[id][1]), id);
-      if (pic.scale * a > 34) pic.word(P, o.names[id], 11);
-    });
-    // (a place in it, for the magnifier and the graph: any would do; on the magnifier's side of the star, between two of the orbits)
+    for (let i = 0; i < 420; i++) { const R = from(rnd(i, 1, 1)); pic.dot(pic.round(R, TAU * rnd(i, 2, 1) + turnRate(R, 10, 26) * t, (rnd(i, 3, 1) - 0.5) * Hof(R)), 0.45 + 0.6 * rnd(i, 5, 1) ** 2, 'dust', 0.1 + 0.24 * rnd(i, 4, 1)); }
+    falling(pic, t, 170, 0.42);
+    // (a place in it, for the magnifier and the graph: any would do; on the magnifier's side of the star)
     pic.spot = pic.round(14, pic.az + (o.left ? -1.9 : 1.25)); pic.tell = { r: 14 };
   },
   // on the cut's face: grains that grow and sink to the midplane, from the inside out
@@ -163,7 +175,12 @@ const DRAW = {
     }));
     pic.spot = [o.across[0] * 3, o.across[1] * 3, 0];   // (one of the graph's three)
     for (const [text, R, z] of [[o.words.gas, 9, 1.9 * Hof(9)], [o.words.laid, 1.55, -0.62]]) pic.middle([o.across[0] * R, o.across[1] * R, z], text);   // (dust that has sunk: where it has at every time but the first)
-    pic.dusk = [[1.8, 0], [4, 0.5], [6.5, 0.84], [10, 0.96]];   // (the wind and its empty middle, over the disk: not what this stage is about)
+    // (the wind and its empty middle, over the disk on the cut's face: not what this stage is about. From far over it the face is hardly seen)
+    const low = 1 - ss(0.95, 1.3, Math.abs(pic.tilt)); if (low > 0.01) pic.dusk = [[1.8, 0], [4, 0.5], [6.5, 0.84], [10, 0.96]].map(([z, a]) => [z, a * low]);
+    // (the empty middle itself, above the star and below: through it the far half of the disk would show, an orange pillar when seen from higher
+    // up. Its shape on the face: the model's, 0.8 au to either side from some 2 au up; from clear of the star, whose light lies under this)
+    const wide = (z) => (z < 0.4 ? 0 : 0.8 * Math.sqrt(Math.min(1, z / 1.8))), up = [0.32, 0.45, 0.7, 1.05, 1.8, 4, 12];
+    if (low > 0.01) for (const s of [-1, 1]) for (const [k, a] of [[1.16, 0.3], [1.06, 0.5], [0.96, 0.8]]) { const q = [...up.map((z) => [k * wide(z), z]), ...up.map((z) => [-k * wide(z), z]).reverse()].map(([x, z]) => pic.at([o.across[0] * x, o.across[1] * x, s * z])); if (q.every(Boolean)) pic.hollow.push({ q, a: a * low }); }
     for (const [i, b] of all.entries()) {
       const a = F.grown(years, b.R, 1e-4, 3), big = Math.log10(a / 1e-4) / 4.48, h = F.sunk(years, b.R, b.St, alpha, 3) * b.H;
       // (as they stick together they are fewer)
@@ -260,20 +277,20 @@ const DRAW = {
   },
   // planetesimals eaten by the largest among them, the inner ones first, until each has emptied its reach
   oligarch(pic, t) {
-    const { years, fade } = clockOf('oligarch', t), spin = (R) => turnRate(R, 4, 9), big = pic.memo('big', () => F.embryos(0.5, 24));
+    const { years, fade } = clockOf('oligarch', t), spin = (R) => turnRate(R, 4, 16), big = pic.memo('big', () => F.embryos(0.5, 24)), next = pic.memo('next', () => big.reduce((p, q) => (Math.abs(q.a - 5.2) < Math.abs(p.a - 5.2) ? q : p)));   // (next: the one that the next stage goes on with)
     const small = pic.memo('small', () => { const from = spread(0.45, 22, F.solid); return Array.from({ length: 850 }, (_, i) => { const R = from(rnd(i, 1, 11)); let k = 0; big.forEach((b, j) => { if (Math.abs(Math.log(b.a / R)) < Math.abs(Math.log(big[k].a / R))) k = j; }); return { R, k, ph: TAU * rnd(i, 2, 11), q: rnd(i, 3, 11), s: rnd(i, 4, 11) }; }); });
     const full = big.map((b) => { const m = F.embryo(years, b.a); return { m, f: m / F.isolation(b.a) }; });
     for (const b of small) { const a = 1 - ss(0, 0.2, full[b.k].f * 1.15 - b.q); if (a > 0) pic.grain(pic.round(b.R, b.ph + spin(b.R) * t), pic.round(b.R, b.ph + spin(b.R) * (t - 0.2)), 0.55 + 1.1 * b.s ** 4, F.icy(b.R) > 0.5 ? 'ice' : 'stone', (0.5 + 0.4 * b.s) * a * fade); }
     big.forEach((b, i) => {
-      const { m, f } = full[i];
+      const { m, f } = full[i], ph = TAU * rnd(i, 357, 13) + spin(b.a) * t, P = pic.round(b.a, ph); if (b === next) pic.hand('jupiter', P);
       if (m < 1e-3) return;
       // (where each begins: chosen, of 400 ways, so that no more than two at a time come side by side; at even angles nine did, in a row)
-      const ph = TAU * rnd(i, 357, 13) + spin(b.a) * t, P = pic.round(b.a, ph), on = ss(1e-3, 0.02, m) * fade;
+      const on = ss(1e-3, 0.02, m) * fade;
       pic.ring(b.a, 'orbit', 0.3 * ss(0.05, 0.6, f) * fade, 0.8);
       pic.wake(b.a, ph, 0.45, 'body', 0.6 * on, 1.3);
       // (in the dust layer points of light, the larger the heavier, but for the one in the magnifier: small balls with their night side to the
       // eye lay dark on the bright disk near the star)
-      const seen = b.a > 2.2 && !pic.spot, r = 1.6 * bodyPx(m); if (seen) { pic.spot = P; pic.tell = { r: b.a }; }
+      const seen = b.a > 2.6 && !pic.spot, r = 1.6 * bodyPx(m); if (seen) { pic.spot = P; pic.tell = { r: b.a }; }
       if (pic.dust && !seen) { const q = pic.at(P); if (q) { pic.shine(q, 0.62 * r, [1, 0.93, 0.8], on, 2.6); pic.shine(q, 2.4 * r, [1, 0.72, 0.42], on, 0.16); } } else pic.body(P, r, 'body', on, 0.5 * (1 - ss(0.9, 1, f)));
     });
   },
@@ -283,7 +300,7 @@ const DRAW = {
     if (!p) return;
     const P = planetPosOf(p, o.clock), rh = hillOf(p), k = 0.4 + 0.6 * ss(0.03, 0.12, p.m), core = 1 - ss(0.1, 0.4, p.m);
     // (its orbit, and its core till the planet's own disk shines)
-    pic.ring(p.a, 'orbit', 0.5, 1);
+    pic.ring(p.a, 'orbit', 0.5, 1); pic.hand('jupiter', P);
     pic.spot = [P[0], P[1], 0];
     // (it grows with what it has taken, for the eye: a ball of 5 to 15 px)
     const r = 5 + 10 * ss(0.03, 1, Math.sqrt(p.m));
@@ -304,7 +321,7 @@ const DRAW = {
     const p = o.planet;
     if (!p) return;
     const [x, y] = planetPosOf(p, o.clock), turned = Math.atan2(y, x);
-    pic.spot = [x, y, 0];
+    pic.spot = [x, y, 0]; pic.hand('jupiter', pic.spot);
     pic.ring(o.from, 'orbit', 0.75, 1.2, [6, 6]); pic.beside(o.from, 0.35, o.words.first); if (p.a > 2.6 * o.snow) pic.beside(o.snow, 0.5, o.words.line, 'plain');
     pic.ring(p.a, 'body', 0.4, 1.1);
     // (the way it came: round and round, and in, fading: its last turns from where it was, far fewer than they are)
@@ -315,18 +332,23 @@ const DRAW = {
   // the gas gone: orbits that cross, bodies that meet
   impact(pic, t) {
     const { s, u, fade } = clockOf('impact', t), run = TIMES.impact.run, spin = (a) => turnRate(a, 1, 5.5), all = pic.memo('all', () => F.impacts({ turn: (a) => spin(a) * run })), line = pic.memo('line', () => new Set(heirs(all)));
+    // (the four that are left, from the star out, stand where the next stage has Mercury, Venus, the Earth and Mars)
+    const names = pic.memo('names', () => new Map(all.filter((b) => b.into < 0).sort((p, q) => p.a - q.a).map((b, i) => [b, ['mercury', 'venus', 'earth', 'mars'][i]])));
     const place = (b, e, ph) => pic.round(b.a * (1 - e * Math.cos(ph - b.w)), ph);
     for (const b of all) {
       if ((b.into >= 0 && s >= b.t1 * run) || (b.t0 > 0 && s < b.t0 * run)) continue;
-      const e = b.e * Math.pow(Math.min(1, Math.max(0, (u - b.t0) / (b.t1 - b.t0))), 1.2), ph = b.ph + spin(b.a) * (s - b.t1 * run);
+      const e = b.e * Math.pow(Math.min(1, Math.max(0, (u - b.t0) / (b.t1 - b.t0))), 1.2), id = names.get(b), own = b.ph + spin(b.a) * (s - b.t1 * run), ph = id && id !== 'earth' ? pic.stands(id, own) : own;
       // (the orbits of the two that meet next stand out, till they are one; the others are faint)
       const soon = b.into >= 0 ? ss(2.6, 0.6, b.t1 * run - s) : 0, lit = 0.16 + 0.16 * ss(0.1, 0.8, b.m) + 0.6 * soon;
       pic.loop((w) => place(b, e, w), soon > 0.02 ? 'rock' : 'orbit', lit * fade, 0.9);
       { const at = [], n = b.m > 0.3 ? 14 : 8; for (let j = 0; j <= n; j++) at.push(place(b, e, ph - 0.055 * j)); pic.tail(at, 'body', (b.m > 0.3 ? 0.75 : 0.45) * fade, b.m > 0.3 ? 1.7 : 1); }
-      const P = place(b, e, ph); pic.body(P, 2.4 + 8.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
+      // (as this stage goes, to how far from the star the next one has it: by the time that one's is all there they are one)
+      let P = place(b, e, ph); if (id && pic.stand[id] != null) { const k = mix(1, F.SOLAR[id][0] / Math.hypot(P[0], P[1]), ss(0, 1, 2 * (1 - pic.amp))); P = P.map((v) => k * v); }
+      pic.body(P, 2.4 + 8.4 * Math.cbrt(b.m), b.m > 0.3 ? 'body' : 'mercury', fade);
       // (where two have met it glows, molten, as in the magnifier, and cools)
       const e0 = s - b.t0 * run; if (b.t0 > 0) pic.body(P, 2.4 + 8.4 * Math.cbrt(b.m), 'hot', ss(0, 0.2, e0) * Math.exp(-e0 / 2) * fade);
-      if (line.has(b)) { pic.spot = P; pic.tell = { a: b.a }; }
+      if (id) pic.hand(id, P);
+      if (line.has(b)) { pic.spot = P; pic.tell = { a: b.a }; pic.hand('earth', P); }
     }
     // (the flash where two met, and what flies off)
     for (let i = 0; i < all.length; i++) {
@@ -345,19 +367,9 @@ const DRAW = {
   // (from outside the cavity that the wind keeps open: its wall is 30 degrees from the axis at the model's edge but the wider the nearer to
   // the star, 50 to 55 degrees over what is drawn here, so only what sets out within some 35 degrees of the plane falls beside it)
   birth(pic, t, o) {
-    const Rc = 30, far = 640, T = 9, right = pic.az + Math.PI / 2;
+    const { Rc, far, T } = FALLS, right = pic.az + Math.PI / 2;
     pic.middle([0, 0, 92], o.words.cavity); pic.middle(F.infall(1.02, right - 0.5, 330, Rc), o.words.falls);
-    // (whole ways, faint; what runs along others)
-    const ways = pic.memo('ways', () => Array.from({ length: 34 }, (_, i) => { const c = [0.1, 0.24, 0.38, 0.52][i % 4], th = Math.acos(i & 4 ? c : -c), ph = 2.39996 * i; return { ph, at: Array.from({ length: 26 }, (_, j) => F.infall(th, ph, far * Math.pow(1 - j / 25, 2.6), Rc)).reverse() }; }));
-    // (fainter before the cavity and behind it: there they seemed to fall within it)
-    const aside = (ph) => 0.2 + 0.8 * ss(0.35, 0.85, Math.abs(Math.sin(ph - pic.az)));
-    for (const w of ways) pic.rise(w.at, 9, 'gas', 0.34 * aside(w.ph), 1);   // (gone before they reach the bright disk)
-    for (let i = 0; i < 420; i++) {
-      const go = rnd(i, 1, 18) + t / T, turn = Math.floor(go), u = go - turn, c = 0.05 + 0.47 * rnd(i, turn, 19), th = Math.acos(i & 1 ? c : -c), ph = TAU * rnd(i, turn, 20), left = far * Math.pow(1 - u, 1.35), end = ss(0, 0.18, u) * (1 - ss(0.985, 1, u)) * aside(ph);
-      const at = (l) => F.infall(th, ph, l, Rc), P = at(left), v = 5 + 0.022 * left, ink = 'gas';
-      pic.tail([P, at(left + 0.5 * v), at(left + v), at(left + 1.7 * v)], ink, 0.6 * end, 1.1, true);
-      pic.dot(P, 0.7 + 0.8 * rnd(i, 4, 18), ink, 0.95 * end);
-    }
+    falling(pic, t, 420, 1);
     // (one of them followed, in the graph too: near the plane, where the gas has the spin that the graph's line is for)
     const u = (t / T) % 1, left = far * Math.pow(1 - u, 1.35), on = ss(0, 0.06, u) * (1 - ss(0.97, 1, u)), way = (l) => F.infall(Math.acos(0.16), right - 0.62, l, Rc), P = way(left);
     pic.tail(Array.from({ length: 12 }, (_, j) => way(left + 0.16 * j * (6 + 0.05 * left))), 'gas', on, 2, true); pic.dot(P, 2.4, 'gas', on); if (on > 0.3) pic.mark = P; pic.tell = { r: Math.hypot(...P) };
@@ -368,7 +380,8 @@ const DRAW = {
     const { years, fade } = clockOf('life', t), left = (1 - 0.5 * ss(Math.log(F.T_DISK), Math.log(F.HOLE[0]), Math.log(years))) * fade, hole = F.holeAt(years);
     // (the giants, which stay as the gas goes: where they stand when the next stage begins)
     Object.keys(F.GIANTS).forEach((id, i) => {
-      const p = o.planets?.[i], a = F.giantAt(id, 1e5), P = p ? [...planetPosOf(p, o.clock).slice(0, 2), 0] : pic.round(a, [0.4, 2.6, 4.3, 5.75][i] + turnRate(a, 12, 7) * t);
+      const p = o.planets?.[i], a = p ? p.a : F.giantAt(id, 1e5), own = pic.from0(id, [0.4, 2.6, 4.3, 5.75][i]) + turnRate(a, 12, 7) * t, [x, y] = p ? planetPosOf(p, o.clock) : pic.round(a, own), P = pic.round(a, pic.stands(id, Math.atan2(y, x) - pic.turn));
+      pic.hand(id, P);
       pic.body(P, [6, 5.4, 4.2, 4.2][i], id, 1, 0.3); if (id === 'jupiter' || id === 'neptune') pic.word(P, o.names[id], 9);
     });
     if (!(left > 0.02) || hole > 26) return;
@@ -394,7 +407,7 @@ const DRAW = {
     // (the way in ends where this planet's pressure peak is: worked out again when the planet is another or has moved)
     if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(3.7 * a, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
     const { way } = kept;
-    if (p) pic.body([...planetPosOf(p, o.clock).slice(0, 2), 0], 6.5, 'jupiter', 1, 0.3);
+    if (p) { const P = [...planetPosOf(p, o.clock).slice(0, 2), 0]; pic.body(P, 6.5, 'jupiter', 1, 0.3); pic.hand('jupiter', P); }
     for (let i = 0; i < 640; i++) {
       const go = rnd(i, 1, 26) + t / T, turn = Math.floor(go), u = go - turn, [R, ph] = way(u / 0.6), stay = Math.max(0, u - 0.6) * T, end = ss(0, 0.05, u) * (1 - ss(0.95, 1, u)), off = 0.05 * a * (rnd(i, 2, 26) + rnd(i, 3, 26) - 1) * ss(0.4, 0.6, u);
       const w = TAU * rnd(i, turn, 27) + ph + spin(Rt) * stay;
@@ -405,7 +418,7 @@ const DRAW = {
   },
   // a protoplanet that eats the pebbles going by; once heavy enough it holds them off, and none come to the inner disk
   pebble(pic, t, o) {
-    const { years, s, fade } = clockOf('pebble', t), a = 5.2, spin = (R) => turnRate(R, 5.2, 8), T = 15, way = pic.memo('way', () => wayIn(17, 0.5, T, (R) => Math.pow(R, 0.35), spin)), ph0 = 0.9 + spin(a) * t, m = F.onPebbles(years, a);
+    const { years, s, fade } = clockOf('pebble', t), a = 5.2, spin = (R) => turnRate(R, 5.2, 13), T = 15, way = pic.memo('way', () => wayIn(17, 0.5, T, (R) => Math.pow(R, 0.35), spin)), ph0 = pic.from0('jupiter', 0.9) + spin(a) * t, m = F.onPebbles(years, a);
     const at = pic.memo('at', () => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const x = (lo + hi) / 2; if (way(x)[0] > a) lo = x; else hi = x; } return lo; });
     // (when it holds them off, s of the stage's time)
     const stop = pic.memo('stop', () => pebblesStop(a)), since = s - stop, edge = 1.2 * a;
@@ -425,13 +438,14 @@ const DRAW = {
     }
     pic.ring(a, 'orbit', 0.45 * fade, 1);
     pic.body(P, 1.75 * bodyPx(m), 'body', fade, 0.8 * (1 - ss(-0.5, 0.5, since)) + 0.25);
-    pic.spot = P;
+    pic.spot = P; pic.hand('jupiter', P);
   },
   // a heavy disk's own gravity: arms gather in the gas itself (stirOf, diskmap.js), and in them clumps, some of which hold together. Over
   // the picture: some of the gas on its way through the arms, slower where they are, and what the clumps become
-  // (at the height of the surface that the starlight shows, where the arms are seen, LIFT scale heights up)
+  // (at the height of the surface that the starlight shows, where the arms are seen, LIFT scale heights up; seen from the side, where that
+  // height shows for what it is, in the disk's middle plane: there they had hung in the air over the disk)
   unstable(pic, t) {
-    const LIFT = 3.2;
+    const LIFT = 3.2 * Math.sign(pic.tilt) * overOf(pic.tilt);
     const c = TIMES.unstable, s = Math.max(0, t - c.wait), at = clumpsAt(s), from = pic.memo('from', () => spread(6, 33)), on = ss(1, 4, s);
     for (let i = 0; i < 420; i++) {
       const R0 = from(rnd(i, 1, 33)), w0 = TAU * rnd(i, 2, 33) + ARMS.rate(R0) * s, z = (LIFT + rnd(i, 3, 33) - 0.5) * Hof(R0);
@@ -443,8 +457,8 @@ const DRAW = {
   },
   // the Earth to be, and the last that crosses its way
   moon(pic, t, o) {
-    const s = t % (TIMES.moon.run + TIMES.moon.hold), fade = ss(0, 0.5, s) * (1 - ss(TIMES.moon.run, TIMES.moon.run + 0.7, s)), w = turnRate(1, 1, 9), hit = 0.95 + w * MOON.hit, e = s - MOON.hit, ph = 0.95 + w * s, P = pic.round(1, ph);
-    for (const [id, i] of [['mercury', 0], ['venus', 1], ['mars', 2]]) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.36, 0.9); pic.body(pic.round(a, 2 + 2.1 * i + turnRate(a, 1, 9) * t), [3, 5.8, 4.2][i], id); }
+    const s = t % (TIMES.moon.run + TIMES.moon.hold), fade = ss(0, 0.5, s) * (1 - ss(TIMES.moon.run, TIMES.moon.run + 0.7, s)), w = turnRate(1, 1, 9), ph0 = pic.from0('earth', 0.95), hit = ph0 + w * MOON.hit, e = s - MOON.hit, ph = ph0 + w * s, P = pic.round(1, ph);
+    for (const [id, i] of [['mercury', 0], ['venus', 1], ['mars', 2]]) { const a = F.SOLAR[id][0], Q = pic.round(a, pic.stands(id, pic.from0(id, 2 + 2.1 * i) + turnRate(a, 1, 9) * t)); pic.ring(a, 'orbit', 0.36, 0.9); pic.body(Q, [3, 5.8, 4.2][i], id); pic.hand(id, Q); }
     pic.ring(1, 'orbit', 0.6 * fade, 1.1);
     if (e < 0) {
       // (its orbit's nearest place to the star is on the Earth's: there it goes faster than the Earth, by e / 2, and comes from behind)
@@ -464,7 +478,7 @@ const DRAW = {
     }
     if (e < 0) pic.body(P, 7, 'body', fade);
     pic.word(P, o.names.earth, 12);
-    pic.spot = P;
+    pic.spot = P; pic.hand('earth', P);
   },
   // the giant planets and the small icy bodies outside them: these are thrown about, and the planets' orbits widen (Jupiter's shrinks)
   scatter(pic, t, o) {
@@ -499,15 +513,17 @@ const DRAW = {
     }
     pic.middle(pic.round(43, pic.az - 2.8), o.words.kuiper, 'ice');
     Object.keys(F.GIANTS).forEach((id, i) => {
-      const a = F.giantAt(id, years), ph = [0.4, 2.6, 4.3, 5.75][i] + spin(a) * t, P = pic.round(a, ph), now = F.SOLAR[id][0];
+      const a = F.giantAt(id, years), ph = pic.stands(id, pic.from0(id, [0.4, 2.6, 4.3, 5.75][i]) + spin(a) * t), P = pic.round(a, ph), now = F.SOLAR[id][0];
       pic.ring(now, 'orbit', 0.32, 1, [3, 6]); if (id === 'neptune') pic.beside(now, pic.az + 2.8, o.words.today); pic.ring(a, 'body', 0.6 * fade, 1.2); pic.wake(a, ph, 0.5, 'body', 0.8 * fade, 1.7);
       pic.body(P, [10.5, 8, 7, 7][i], id, fade); pic.word(P, o.names[id], 13);
       if (id === 'neptune') pic.spot = P;
+      pic.hand(id, P);
     });
   },
-  // the asteroid belt within Jupiter's orbit, stony bodies more inside and dark ones outside, and pieces of them that fall to the Earth
+  // the asteroid belt within Jupiter's orbit, stony bodies more inside and dark ones outside, and a piece of one of them that is followed to the
+  // Earth, where the magnifier cuts it open: a dark one of the outer belt, such as the meteorites with many white inclusions are pieces of
   ages(pic, t, o) {
-    const spin = (R) => turnRate(R, 2.5, 12), J = F.SOLAR.jupiter[0], home = (at) => 0.4 + spin(1) * at;
+    const { s, turn, fade } = clockOf('ages', t), spin = (R) => turnRate(R, 2.5, 12), J = F.SOLAR.jupiter[0], home0 = pic.from0('earth', 0.4), home = (at) => home0 + spin(1) * at;
     const all = pic.memo('belt', () => Array.from({ length: 820 }, (_, i) => {
       // (thinner where a body's period and Jupiter's are as small whole numbers)
       let a = 2.7; for (let k = 0; k < 20; k++) { a = 2.08 + 1.36 * rnd(i, k, 41); if (![[2.5, 0.05], [2.82, 0.035], [2.96, 0.03], [3.28, 0.06]].some(([g, w]) => Math.abs(a - g) < w)) break; }
@@ -516,33 +532,54 @@ const DRAW = {
     pic.haze(2.5, 0.75, '255,178,112', 0.2); pic.haze(3.1, 0.75, '140,170,214', 0.15);
     for (const id of ['earth', 'mars', 'jupiter']) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.45, 1); }
     for (const b of all) { const ph = b.ph + spin(b.a) * t, R = b.a * (1 - b.e * Math.cos(ph - b.w)); pic.dot(pic.round(R, ph, b.z * Math.sin(ph + b.w)), b.r, b.stony ? 'stone' : 'ore', 0.5 + 0.3 * b.r); }
-    const mars = 2.4 + spin(F.SOLAR.mars[0]) * t, jup = 5.1 + spin(J) * t;
+    const mars = pic.stands('mars', pic.from0('mars', 2.4) + spin(F.SOLAR.mars[0]) * t), jup = pic.from0('jupiter', 5.1) + spin(J) * t;
     pic.body(pic.round(F.SOLAR.mars[0], mars), 4.4, 'mars'); pic.wake(J, jup, 0.4, 'body', 0.8, 1.7); pic.body(pic.round(J, jup), 11, 'jupiter'); pic.word(pic.round(J, jup), o.names.jupiter, 13);
-    // (half an ellipse from the belt to where the Earth will be)
-    const T = 6.6, a = 1.82, e = 0.45;
-    for (let i = 0; i < 3; i++) {
-      const go = t / T + i / 3, turn = Math.floor(go), u = go - turn, end = (turn + 1 - i / 3) * T, way = (x) => { let E = Math.PI * (1 + x); const m = E; for (let k = 0; k < 6; k++) E = m + e * Math.sin(E); return pic.round(a * (1 - e * Math.cos(E)), home(end) + 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2)) - TAU); };
-      pic.tail(Array.from({ length: 22 }, (_, j) => way(Math.max(0, u - 0.018 * j))), 'rock', 0.95 * ss(0, 0.1, u), 2);
-      pic.body(way(u), 4, 'rock', ss(0, 0.1, u), 0.6);
-      if (go > 1 && u < 0.12) pic.glow(pic.round(1, home(t)), 9 + 160 * u, 0.9 * (1 - u / 0.12));
-    }
-    pic.body(pic.round(1, home(t)), 6.4, 'earth'); pic.word(pic.round(1, home(t)), o.names.earth, 10);
+    // (half an ellipse from where it was to where the Earth will be, `end`: its place at a share x of the way, by Kepler's equation)
+    const fall = (a0, end) => { const a = (1 + a0) / 2, e = (a0 - 1) / (a0 + 1); return (x) => { let E = Math.PI * (1 + x); const m = E; for (let k = 0; k < 8; k++) E = m + e * Math.sin(E); return pic.round(a * (1 - e * Math.cos(E)), home(end) + 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(E / 2), Math.sqrt(1 - e) * Math.cos(E / 2)) - TAU); }; };
+    // (others, faint: it is not the only one)
+    for (let i = 0; i < 2; i++) { const T = 7.7, go = t / T + 0.3 + i / 2, n = Math.floor(go), u = go - n, way = fall(2.5, (n + 0.7 - i / 2) * T), on = ss(0, 0.1, u); pic.tail(Array.from({ length: 16 }, (_, j) => way(Math.max(0, u - 0.018 * j))), 'rock', 0.4 * on, 1.1); pic.body(way(u), 2.2, 'rock', 0.8 * on); }
+    // (the one: off its parent, which goes on round the star, and down)
+    const { off, hit } = PIECE, loop = TIMES.ages.run + TIMES.ages.hold, from = turn * loop, parent = (n, at) => pic.round(3.1, home(n * loop + hit) - Math.PI + spin(3.1) * (at - off)), earth = pic.round(1, home(t)), u = (s - off) / (hit - off), way = fall(3.1, from + hit);
+    pic.body(parent(turn, s), 5.4, 'dark', fade, 0.4);
+    if (s < PIECE.lies) { const v = Math.min(0.96, Math.max(0, u)), P = way(v), E = pic.round(1, home(from + off + v * (hit - off))); pic.aim = E.map((x, i) => x - P[i]); }   // (which way the Earth is from it, for the magnifier)
+    if (u > 0 && u < 1) { pic.tail(Array.from({ length: 30 }, (_, j) => way(Math.max(0, u - 0.016 * j))), 'rock', ss(0, 0.06, u), 2.4); pic.body(way(u), 4, 'dark', 1, 0.7); pic.word(way(u), o.words.piece, 12); }
+    pic.body(earth, 6.4, 'earth'); pic.word(earth, o.names.earth, 10); pic.hand('earth', earth); pic.hand('jupiter', pic.round(J, jup)); pic.hand('mars', pic.round(F.SOLAR.mars[0], mars));
+    if (s > hit && s < hit + 1.2) pic.glow(earth, 9 + 26 * (s - hit), 0.9 * (1 - (s - hit) / 1.2));
     pic.beside(3.45, 0.2, o.words.belt);
-    // (a dark one of the outer belt: such as the meteorite in the magnifier, with its many white inclusions, is a piece of)
-    const ph = 0.15 + spin(3.1) * t; pic.spot = pic.round(3.1, ph); pic.body(pic.spot, 5.4, 'dark', 1, 0.4);
+    // (followed from its parent to the Earth, and there from then on; at the end back to the next one's parent)
+    pic.spot = u <= 0 ? parent(turn, s) : u < 1 ? way(u) : along(earth, parent(turn + 1, s - loop), ss(loop - 1.3, loop, s));
   },
-  // another star's planets beside our own, to one scale: the six of Kepler-11 within the orbit of Venus
+  // another star's planets beside our own, about one star and to one scale: the Earth, Venus and Mercury, whose orbits were there at the stages
+  // before, and the six of Kepler-11, all within the orbit of Venus. How far from the star each is, is what this stage is about: it stands on two
+  // measures from the star out, ours to the left and theirs to the right, which stay across the picture however it is turned
   worlds(pic, t, o) {
     pic.marks = [];   // (the six in the magnifier; the graph has five of them, the mass of g is not known: form.js KEPLER11)
-    pic.beside(F.KEPLER11.at(-1)[0], pic.az + 2.5, o.words.kepler, 'rock');
-    for (const id of ['mercury', 'venus', 'earth']) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.5, 1, [4, 6]); pic.beside(a, -0.95, o.words.orbitOf(o.names[id])); }
-    F.KEPLER11.forEach(([a, r, name], i) => {
-      const ph = 0.8 + 2.39996 * i + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph); pic.marks.push(P);
-      pic.ring(a, 'rock', 0.6, 1.1); pic.wake(a, ph, 0.8, 'rock', 0.8, 1.6); pic.body(P, 2.6 * r, ['venus', 'uranus', 'neptune', 'uranus', 'venus', 'neptune'][i]);
-      if (pic.scale * a > 60) pic.word(P, name, 14);
+    const K = F.KEPLER11, out = K.at(-1)[0], own = ['mercury', 'venus', 'earth'], there = (i) => ss(0, 0.8, t - WORLDS.from - WORLDS.each * i), all = there(K.length - 0.5), px = (r) => Math.max(3.6, 2.1 * r);
+    own.forEach((id, i) => {
+      const a = F.SOLAR[id][0], ph = pic.from0(id, 2.2 + 2.1 * (2 - i)) + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph);
+      pic.ring(a, 'gas', 0.85, 1.2); pic.wake(a, ph, 0.35, 'gas', 0.7, 1.5); pic.body(P, px(F.SOLAR_R[id]), id); if (id === 'earth') pic.hand('earth', P);
     });
+    pic.measure(pic.az - TAU / 4, own.map((id, i) => [F.SOLAR[id][0], o.words.at(o.names[id], F.SOLAR[id][0]), i === 1 ? -1 : 1]), 'gas', 0.9);
+    // (the zone that they fill)
+    pic.pool([0, 0, 0], 1.06 * out, '255,150,72', 0.2 * all, [[0, 0], [0.13, 0], [0.19, 1], [0.9, 1], [0.96, 0.5], [1, 0]]);
+    K.forEach(([a, r, name], i) => {
+      const on = there(i), ph = 0.8 + 2.39996 * i + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph); if (!(on > 0)) return;
+      if (on > 0.5) pic.marks.push(P);
+      pic.ring(a, 'rock', 0.75 * on, 1.1); pic.wake(a, ph, 0.8 * on, 'rock', 0.8 * on, 1.6); pic.body(P, px(r), ['venus', 'uranus', 'neptune', 'uranus', 'venus', 'neptune'][i], on);
+      if (pic.scale * a > 44) pic.word(P, name, 12, 'rock');
+    });
+    if (all > 0) pic.measure(pic.az + TAU / 4, [...K.slice(0, -1).map(([a]) => [a, '', 1]), [out, o.words.kepler(K[0][0], out), 1]], 'rock', 0.95 * all);
   }
 };
+
+// The stages in which the model's own light for a planet from afar (engine.js planetsNow) lies about the body drawn there; in the others the bodies
+// are the stage's own and go round faster, and that light would stay behind, in the picture kept from before, as a second planet
+export const LIGHTS = new Set(['gas', 'trap', 'migrate']);
+// The piece of an asteroid that falls to the Earth, s of its stage: when it leaves its parent and when it is there; and when the magnifier has it
+// lie on the ground, cut open, and near enough for what is in it (closeups.js ages)
+export const PIECE = { off: 0.7, hit: 5.6, lies: 7.1, cut: 8.3, near: 9.4 };
+// When the first of the planets of the other star comes in, and how long after each other they do (s)
+export const WORLDS = { from: 1.4, each: 0.7 };
 
 const NB = 6;   // (levels of opacity)
 // how a glow falls off from its middle: evenly, with no edge to it
@@ -555,6 +592,8 @@ Object.assign(LIT, { rock: [1, 0.6, 0.28], ice: [0.62, 0.82, 1], dust: [1, 0.85,
 const GLINT = { rock: [1, 0.8, 0.58], mercury: [1, 0.96, 0.9], ice: [0.7, 0.87, 1] };
 // what the dust layer shows under a stage: its motes (from lo to hi au, their turn once in P seconds at R0) and how much it dims the disk
 // (sig: how much dust there is at R against the smooth disk, the model's own: gone in a planet's gap, heaped at its pressure peak)
+// (over: how far the eye is over the disk's plane or under it, 0 seen from the side to 1 from above: tilt, rad)
+const overOf = (tilt) => ss(0.08, 0.32, Math.abs(tilt));
 const NONE = [0, 0, 0, 1], gapped = (o) => ({ tint: [1.4 * o.snow, 1.9 * o.snow], sig: (R) => Math.min(2.5, pebbleAll(R)), key: o.planet ? `${o.planet.a.toFixed(2)},${o.planet.m.toFixed(3)}` : '' });
 // (veil: outside a radius, from-to au, the disk's own colours give way to the slate of icy dust: all of it in the star's orange, rock and
 // ice were told apart nowhere. Where the disk's own shape tells, a gap and its walls, it is not covered but takes that colour: iceOf)
@@ -564,17 +603,18 @@ const SLATE = [0.056, 0.082, 0.126], icy = (s, a = 0.9) => ({ tint: [0.9 * s, 1.
 export const iceOf = (stage) => ({ trap: 0.9, gas: 0.9, migrate: 0.9 })[stage] || 0;
 const BED = {
   birth: { n: 0, shade: [0, 0.1, 0.5, 0.5] },
-  matter: { lo: 0.6, hi: 60, R0: 10, P: 26, flux: 0.5, shade: [0, 0.25, 0.7, 0.4] },
+  matter: { lo: 0.6, hi: 60, R0: 10, P: 26, flux: 0.13, shade: [0, 0.1, 0.5, 0.5] },   // (a smooth disk of gas, its dust fine in it: as bright as in the later stages the motes looked like the stars of a galaxy)
   life: { n: 0, shade: [0, 0.15, 0.5, 0.5] },
   settle: { n: 0, shade: [0.2, 0.42, 0.6, 0.5] },
   snow: (o, t) => ({ lo: 0.15, hi: 9, R0: 1.6, P: 9, flux: 0.5, shade: [0.1, 0.34, 0.88, 0.4], ...icy(F.snowAt(clockOf('snow', t).years)) }),
   drift: { lo: 0.6, hi: 50, R0: 8, P: 9, flux: 0.58, shade: [0.1, 0.32, 0.84, 0.4] },
   trap: (o) => ({ lo: 0.8, hi: 50, R0: 9, P: 11, flux: 0.5, shade: [0, 0.3, 0.8, 0.4], ...gapped(o) }),
   clump: (o) => ({ lo: 0.15, hi: 9, R0: 1.6 * o.snow, P: 14, flux: 0.42, shade: [0.1, 0.34, 0.88, 0.4], ...icy(o.snow) }),
-  oligarch: (o) => ({ lo: 0.3, hi: 30, R0: 4, P: 9, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
-  pebble: (o) => ({ lo: 0.4, hi: 30, R0: 5.2, P: 8, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
+  oligarch: (o) => ({ lo: 0.3, hi: 30, R0: 4, P: 16, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
+  pebble: (o) => ({ lo: 0.4, hi: 30, R0: 5.2, P: 13, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
   gas: (o) => ({ lo: 0.6 * (o.planet?.a || 5), hi: 1.6 * (o.planet?.a || 5), R0: 5, P: 60, flux: 0.3, shade: [0.35, 0.4, 0.8, 0.4], ...gapped(o) }),
-  unstable: { lo: 5, hi: 40, R0: 14, P: 15, flux: 0.2, shade: [0, 0.2, 0.75, 0.4] },
+  // (the settled dust of so thick a disk is not seen from the side)
+  unstable: (o) => ({ lo: 5, hi: 40, R0: 14, P: 15, flux: 0.2 * o.over, shade: [0, 0.2, 0.75, 0.4] }),
   migrate: (o) => ({ lo: 0.6, hi: 40, R0: 8, P: 12, flux: 0.45, shade: [0.1, 0.42, 0.86, 0.4], ...gapped(o) }),
   impact: { lo: 0.2, hi: 3.2, R0: 1, P: 5.5, flux: 0.16, shade: NONE, tint: [1.2, 3.5] },
   moon: { lo: 0.2, hi: 3, R0: 1, P: 9, flux: 0.1, shade: NONE, tint: [1.2, 3.5] },
@@ -584,9 +624,14 @@ const BED = {
 };
 const inkOf = (ink) => RGB[ink] || ink;
 const TURNED = new Set(['snow', 'clump', 'impact', 'moon', 'worlds']), TURN = 65.61 * Math.PI / 180;
+// (and most are laid out for the side that the eye comes to them from (data.az, degrees), FACE as they were drawn first: the view is the
+// visitor's, and goes with them from stage to stage; CAME, how high the eye stands as the story begins, places.js FROM. Not those whose bodies are the model's own, or its gas)
+const FACE = 0.61, CAME = 36 * Math.PI / 180, FACING = new Set(['snow', 'drift', 'clump', 'oligarch', 'pebble', 'scatter', 'impact', 'moon', 'ages', 'worlds']);
 class Picture {
-  constructor(g, cam, W, H, amp, memo, dpr = 1, motes = null, stage = '') {
-    Object.assign(this, { g, W, H, amp, kept: memo, dpr, motes, dark: SPACE.has(stage) });
+  // (amp: how much of it there is; ball, said: of its bodies, of its words. came: where the bodies that it has in common with the stage before
+  // stood there, rad about the star; left: where they stand now, for the next)
+  constructor(g, cam, W, H, amp, memo, dpr = 1, motes = null, stage = '', data = {}) {
+    Object.assign(this, { g, W, H, amp, ball: amp, said: amp, kept: memo, dpr, motes, dark: SPACE.has(stage), came: data.came || {}, stand: data.stand || {}, left: {} });
     const e = cam.pos, f = cam.fwd, r = cam.right, u = cam.up;
     this.at = (P) => {
       const x = P[0] - e[0], y = P[1] - e[1], z = P[2] - e[2], d = x * f[0] + y * f[1] + z * f[2];
@@ -597,8 +642,8 @@ class Picture {
     this.scale = H / (2 * cam.tanY * cam.d);   // (pixels to an au at the point looked at)
     // (where the eye is: round the star, and how high over the disk's plane: from these, how the star lights a thing for it, motes.js lightAt)
     // (turn: the angles of a stage's own drawing are from there: some were composed for an eye at another side)
-    this.turn = TURNED.has(stage) ? TURN : 0; this.az = Math.atan2(e[1], e[0]) - this.turn; this.tilt = Math.atan2(e[2], Math.hypot(e[0], e[1]));
-    this.eye = cam; this.balls = []; this.shades = []; this.dots = new Map(); this.traces = new Map(); this.lines = []; this.glows = []; this.pools = []; this.belts = []; this.words = []; this.bodies = []; this.spot = this.mark = this.tell = null;   // (spot: what the magnifier shows; mark: what is followed where that is not a place; tell: what the graph is to know of it)
+    this.turn = (data.on || 0) + (TURNED.has(stage) ? TURN : 0) + (FACING.has(stage) && data.az != null ? (data.az - FACE) * Math.PI / 180 : 0); this.az = Math.atan2(e[1], e[0]) - this.turn; this.tilt = Math.atan2(e[2], Math.hypot(e[0], e[1]));
+    this.eye = cam; this.balls = []; this.shades = []; this.hollow = []; this.dots = new Map(); this.traces = new Map(); this.lines = []; this.glows = []; this.pools = []; this.belts = []; this.words = []; this.bodies = []; this.spot = this.mark = this.tell = this.aim = null;   // (spot: what the magnifier shows; mark: what is followed where that is not a place; tell: what the graph is to know of it)
     this.sun = this.at([0, 0, 0]);
   }
   // light in the dust layer (dust.js): a mote of r px, and the way that something came, brightest where it is now
@@ -607,6 +652,11 @@ class Picture {
     const d = this.dd, n = pts.length - 1, s = Math.max(0.45, w) * d;
     for (let i = 0; i < n; i++) { const p = pts[i], q = pts[i + 1]; if (!p || !q) return; this.dust.add(p[0] * d, p[1] * d, q[0] * d, q[1] * d, rgb, a, s * (1 - 0.5 * i / n), Math.pow(1 - i / n, 1.7), Math.pow(1 - (i + 1) / n, 1.7)); }
   }
+  // a body's angle as this stage begins: where the one before had it, or `ph`; and it is handed on from its place P
+  from0(id, ph) { return this.memo('from ' + id, () => (this.came[id] == null ? ph : this.came[id] - this.turn)); }
+  // (one of several that go round each at its own rate: as this stage goes, each is where the next one has it, `ph` where it has none)
+  stands(id, ph) { return this.stand[id] == null ? ph : this.stand[id] - this.turn; }
+  hand(id, P) { this.left[id] = Math.atan2(P[1], P[0]); }
   memo(k, make) { let v = this.kept.get(k); if (v === undefined) this.kept.set(k, v = make()); return v; }
   round(R, a, z = 0) { return [R * Math.cos(a + this.turn), R * Math.sin(a + this.turn), z]; }
   seen(q) { return q && q[0] > -9 && q[0] < this.W + 9 && q[1] > -9 && q[1] < this.H + 9; }
@@ -653,7 +703,10 @@ class Picture {
   band(Ps, w, rgb, a) {
     if (!this.dust || !(a > 0.02)) return;
     const n = Ps.length - 1, at = Ps.map((P) => this.at(P));
-    for (let i = 1; i < n; i++) if (at[i] && at[i - 1]) this.shine(at[i], w / 0.46, rgb, a * Math.sin(Math.PI * i / n) ** 2, Math.min(1, Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) / (2.5 * w)));
+    for (let i = 1; i <= n; i++) if (at[i] && at[i - 1]) {
+      const [p, q] = [at[i - 1], at[i]], far = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.min(40, Math.max(1, Math.ceil(far / w)));   // (seen from the side they stand far apart: then more of them between)
+      for (let j = 1; j <= m; j++) this.shine([p[0] + (q[0] - p[0]) * j / m, p[1] + (q[1] - p[1]) * j / m], w / 0.46, rgb, a * Math.sin(Math.PI * (i - 1 + j / m) / n) ** 2, Math.min(1, far / m / (2.5 * w)));
+    }
   }
   // (in so many straight pieces that none leaves the circle by more than a sixth of a pixel; and fainter where the ring is so small that
   // several of them would run together about the star)
@@ -685,9 +738,9 @@ class Picture {
   lit(q, r, name, a, halo, P) {
     const d = this.dd, R = Math.hypot(P[0], P[1]), k = 1 + 7 * r / this.scale / (R || 1), end = R && this.at([P[0] * k, P[1] * k, P[2]]), f = this.eye, away = (P[0] - f.pos[0]) * f.fwd[0] + (P[1] - f.pos[1]) * f.fwd[1] + (P[2] - f.pos[2]) * f.fwd[2];
     if (halo > 0.03) this.shine(q, 2.6 * r, [1, 0.62, 0.34], a, 0.16 * halo);
-    if (end) shadow(this.shades, q[0] * d, q[1] * d, r * d, (end[0] - q[0]) * d, (end[1] - q[1]) * d, 0.6 * a);
+    if (end) shadow(this.shades, q[0] * d, q[1] * d, r * d, (end[0] - q[0]) * d, (end[1] - q[1]) * d, 0.6 * a * this.ball);
     // (its light weakens outwards, less than it does, as the dust's: an exposure that shows all of them)
-    const one = []; ball(one, name, q[0] * d, q[1] * d, r * d, lightAt(this.from(P), this.tilt, -1), 1.15 * Math.min(1.35, Math.max(0.75, Math.pow(0.25 * this.H / this.scale / (R || 1), 0.35))), a);
+    const one = []; ball(one, name, q[0] * d, q[1] * d, r * d, lightAt(this.from(P), this.tilt, -1), 1.15 * Math.min(1.35, Math.max(0.75, Math.pow(0.25 * this.H / this.scale / (R || 1), 0.35))), a * this.ball);
     this.balls.push([away, one]);
   }
   // the way it has come along its orbit, `long` rad of it, fading
@@ -714,6 +767,14 @@ class Picture {
   haze(R, w, rgb, a) { const far = R + w, lo = Math.max(0, (R - w) / far), k = R / far; this.pool([0, 0, 0], far, rgb, a, [[lo, 0], [(3 * lo + k) / 4, 0.12], [(lo + k) / 2, 0.5], [k, 1], [(1 + k) / 2, 0.5], [(3 + k) / 4, 0.12], [1, 0]]); }
   glow(P, r, a, ink = 'glow') { const q = a > 0.03 && this.at(P); if (q && this.dust) { this.shine(q, r, LIT[ink], a, 0.35); return; } if (q) this.glows.push([q[0], q[1], r, a, RGB[ink]]); }
   word(P, text, off, ink = null) { const q = text && this.at(P); if (q) this.words.push([q[0] + off, q[1] - off, text, ink, null, q[0] - off]); }
+  // a measure from the star out at the angle w: a line to the last of `at`, [radius (au), words, over the line (1) or under it (-1)], a tick at each
+  measure(w, at, ink, a) {
+    const o = this.sun, end = this.at(this.round(at.at(-1)[0], w));
+    if (!o || !end || !(a > 0.02)) return;
+    const l = Math.hypot(end[0] - o[0], end[1] - o[1]) || 1, u = [(end[0] - o[0]) / l, (end[1] - o[1]) / l], n = Math.abs(u[0]) < 0.2 ? [1, 0] : [0, 1], from = Math.min(0.5 * l, 12), line = (p, q, w) => this.lines.push({ pts: [p, q], ink, a, w });
+    line([o[0] + from * u[0], o[1] + from * u[1]], end, 1.5);
+    for (const [R, text, up] of at) { const q = this.at(this.round(R, w)); if (!q) continue; line([q[0] - 5 * n[0], q[1] - 5 * n[1]], [q[0] + 5 * n[0], q[1] + 5 * n[1]], 1.5); if (text) this.words.push([q[0], q[1] - 17 * up, text, ink, [0, 0]]); }
+  }
   // words over a place, their middle on it
   middle(P, text, ink = null) { const q = text && this.at(P); if (q) this.words.push([q[0], q[1] - 6, text, ink, [0, 0]]); }
   // words outside the ring of the radius R at the angle w, clear of its line (their middle, and the way out from it)
@@ -827,10 +888,11 @@ class Picture {
     g.lineCap = 'round'; g.lineJoin = 'round'; g.imageSmoothingQuality = 'high';
     // (dark above and below the disk seen from its side: how far from its midplane (au), how dark)
     if (this.dusk && this.sun) {
-      const y = this.sun[1], far = this.dusk.at(-1)[0], h = far * this.scale, f = g.createLinearGradient(0, y - h, 0, y + h);
+      const y = this.sun[1], far = this.dusk.at(-1)[0], h = far * this.scale * Math.cos(this.tilt), f = g.createLinearGradient(0, y - h, 0, y + h);
       for (const [z, a] of this.dusk) for (const s of [-1, 1]) f.addColorStop(0.5 + 0.5 * s * z / far, `rgba(5,7,14,${a})`);
       g.globalAlpha = amp; g.fillStyle = f; g.fillRect(0, 0, this.W, this.H);
     }
+    for (const { q, a } of this.hollow) { g.globalAlpha = amp * a; g.fillStyle = 'rgb(5,7,14)'; g.beginPath(); q.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); }
     for (const { m, stops, rgb, a } of this.pools) {
       const f = g.createRadialGradient(0, 0, 0, 0, 0, 1);
       for (const [t, k] of stops) f.addColorStop(t, `rgba(${rgb},${(k * a).toFixed(3)})`);
@@ -856,8 +918,9 @@ class Picture {
     if (this.words.length) this.write();
   }
   write() {
-    const { g, amp, dpr } = this;
-    g.globalAlpha = amp; g.font = "500 12px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif"; g.textBaseline = 'middle';
+    const { g, said, dpr } = this;
+    if (!(said > 0.01)) return;
+    g.globalAlpha = said; g.font = "500 12px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif"; g.textBaseline = 'middle';
     // (those in colour say what the stage is about; a name that would run into one written before it waits till it has gone by)
     const put = [];
     for (let [x, y, text, ink, out, left] of this.words.sort((a, b) => !!b[3] - !!a[3])) {
@@ -879,62 +942,130 @@ class Picture {
   }
 }
 
+// One stage gives way to the next while the eye is on its way: both are drawn for it, each going on by its own time, in `come` ms (story.js: as
+// long as the way takes; FIRST where there was none before). The light passes evenly from the one to the other; a ball is always whole in one of
+// them; the words of the one that goes are away first, and those of the next come last. (Each as it was drawn on one page and blended with the
+// next, a frozen picture over a moving one, they were two places; so it is one.)
+const COME = 1400, FIRST = 500;
+const goes = (u) => ({ amp: 1 - ss(0, 1, u), ball: 1 - ss(0.5, 0.95, u), said: 1 - ss(0, 0.3, u) }), comes = (u) => ({ amp: ss(0, 1, u), ball: ss(0.05, 0.5, u), said: ss(0.6, 1, u) });
+// (what it was composed for is `d` au off: seen from farther its light would run together into a white heap, so it is the fainter)
+const nearer = (d, cam) => Math.min(1, (d || cam.d) / cam.d);
+const mean = (list, at) => { const s = list.reduce((a, x) => a + x.k, 0); return s > 0 ? list.reduce((a, x) => a + x.k * at(x), 0) / s : 0; };
+// (from the place P of one stage to the place Q of the next, by the share f: round the star, not across it)
+const along = (P, Q, f) => {
+  const [r, s] = [P, Q].map((v) => Math.max(1e-3, Math.hypot(v[0], v[1]))), a = Math.atan2(P[1], P[0]), b = a + wrap(Math.atan2(Q[1], Q[0]) - a) * f, R = r * Math.pow(s / r, f);
+  return [R * Math.cos(b), R * Math.sin(b), mix(P[2] || 0, Q[2] || 0, f)];
+};
+
 export class Solids {
   // told: where the words stand at the picture's foot (CSS px, or null); art: the small balls' pictures (lensview.js art); lens: the magnifier over the picture, { x, y, r } in CSS px, or null
-  constructor() { this.art = null; this.lens = null; this.told = null; this.rule = null; this.sunward = null; this.place = {}; this.stage = null; this.data = {}; this.t = 0; this.amp = 0; this.kept = new Map(); this.key = ''; this.motes = new Motes(); }
-  // a stage from its beginning (null: none)
-  set(stage, data = {}) { this.stage = DRAW[stage] ? stage : null; this.data = data; this.t = 0; this.amp = 0; this.kept.clear(); }
+  constructor() { this.art = null; this.lens = null; this.told = null; this.rule = null; this.sunward = null; this.place = {}; this.stage = null; this.data = {}; this.t = 0; this.amp = 0; this.kept = new Map(); this.key = ''; this.motes = new Motes(); this.prev = null; this.left = {}; }
+  // a stage from its beginning (null: none), and the one before it on its way out. data: names, words; d, az: where the eye comes to (au,
+  // degrees); come: in how many ms
+  set(stage, data = {}) {
+    const on = DRAW[stage] ? stage : null, was = on && this.o && this.stage && this.amp > 0.05;
+    this.prev = was ? { stage: this.stage, data: this.data, t: this.t, kept: this.kept, o: this.o, k: comes(this.amp), till: this.till(), left: this.left } : null;
+    this.stage = on; this.data = { ...data, came: was ? this.left : {} }; this.t = 0; this.amp = 0; this.kept = new Map(); this.o = null; if (!on) this.left = {};
+  }
+  // (a stage that is on its way out does not begin again)
+  till() { const { wait = 0, run, hold } = TIMES[this.stage] || {}; if (!run || !hold) return Infinity; const loop = run + hold, end = wait + (Math.floor(Math.max(0, this.t - wait) / loop) + 1) * loop - 0.72; return Math.max(end, this.t); }
+  // `dt` ms on. run: whether its time goes on too; still: one picture of each stage
+  step(dt, { run = true, still = false } = {}) {
+    this.amp = still ? 1 : Math.min(1, this.amp + dt / (this.prev ? this.data.come || COME : FIRST));
+    if (still) this.t = TIMES[this.stage].still; else if (run) { this.t += dt / 1000; const p = this.prev; if (p) p.t = Math.min(p.t + dt / 1000, p.till); }
+    if (this.amp >= 1) this.prev = null;
+  }
+  get coming() { return !!this.stage && this.amp < 1; }
   // o: model, a word that changes with the model; across, along the face of a cut; snow, the snow line; planet, the first that is on
   draw(g, cam, W, H, dpr, o) {
     if (this.key !== o.model) { this.key = o.model; this.kept.clear(); }
-    const B = this.dust?.ok ? BED[this.stage] : null, bed = typeof B === 'function' ? B({ ...this.data, ...o }, this.t) : B, pic = new Picture(g, cam, W, H, this.amp, this.kept, dpr, this.motes, this.stage);
-    pic.t = this.t; pic.dust = bed ? this.dust : null; pic.dd = bed ? this.dust.px(W, H, dpr) : dpr;   // (its pixels to a CSS pixel)
-    if (!bed) this.dust?.clear?.();
+    if (this.amp >= 1) this.prev = null;
+    // (its planets as they stand now, for when it is the one that goes: the model's are another stage's by then)
+    this.o = { ...o, planet: o.planet && { ...o.planet }, planets: o.planets?.map((p) => ({ ...p })) };
+    const was = this.prev, k = was ? comes(this.amp) : { amp: this.amp, ball: this.amp, said: this.amp }, out = was && goes(this.amp), dust = this.dust?.ok ? this.dust : null, dd = dust ? dust.px(W, H, dpr) : dpr;   // (dd: its pixels to a CSS pixel)
+    if (!dust) this.dust?.clear?.();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    DRAW[this.stage](pic, this.t, { ...this.data, words: this.data.words || {}, left: !!this.lens && this.lens.x < W / 2, ...o });
-    this.lead(g, pic); this.tell = pic.tell;
-    // (the star, the brightest thing there is: the disk's own picture has it dimmed by what lies over it)
-    // (at every stage alike: a white core, a warm glow, and its light, faint, far out)
-    if (bed && bed.n !== 0 && pic.sun) { pic.shine(pic.sun, 5, LIT.star, 1, 5); pic.shine(pic.sun, 17, [1, 0.8, 0.55], 1, 0.4); pic.shine(pic.sun, 170, [1, 0.72, 0.45], 1, 0.055); }
+    const lay = (L, k) => {
+      const B = dust ? BED[L.stage] : null, bed = typeof B === 'function' ? B({ ...L.data, ...L.o, over: overOf(Math.atan2(cam.pos[2], Math.hypot(cam.pos[0], cam.pos[1]))) }, L.t) : B, pic = new Picture(g, cam, W, H, k.amp, L.kept, dpr, this.motes, L.stage, L.data), near = nearer(L.data.d, cam);
+      Object.assign(pic, k, { t: L.t, dd, bed, stage: L.stage, dust: bed ? dust : null, k: k.amp });
+      if (bed) dust.k = k.amp * Math.pow(near, 1.2);
+      DRAW[L.stage](pic, L.t, { ...L.data, words: L.data.words || {}, left: !!this.lens && this.lens.x < W / 2, ...L.o });
+      // (the star, the brightest thing there is: the disk's own picture has it dimmed by what lies over it)
+      // (at every stage alike: a white core, a warm glow, and its light, faint, far out)
+      if (bed) dust.k = k.amp;
+      if (bed && bed.n !== 0 && pic.sun) { pic.shine(pic.sun, 5, LIT.star, 1, 5); pic.shine(pic.sun, 17, [1, 0.8, 0.55], 1, 0.4); pic.shine(pic.sun, 170, [1, 0.72, 0.45], 1, 0.055); }
+      if (bed) { dust.k = 1; pic.motes1 = bed.n === 0 || !(k.amp > 0.004) ? null : { ...bed, t: L.t, flux: bed.flux * k.amp * near * near, key: L.stage + (bed.key || '') }; }
+      return pic;
+    };
+    const pic = lay({ stage: this.stage, data: this.data, t: this.t, kept: this.kept, o }, k);
+    // (a body that both have is at one place: the stage that goes is turned about the star as a whole to where the next one has it, for the
+    // two go round at their own rates. on: how far, rad; a planet of the model's goes there by its clock. own: where it would be
+    // by itself, and how fast it goes, for where it will be now)
+    let id = null;
+    if (was) {
+      id = ['jupiter', 'earth'].find((id) => pic.left[id] != null && was.left?.[id] != null);
+      const p = was.o.planet, own = was.own;
+      if (id && p && id === 'jupiter') { was.o.clock += wrap(pic.left[id] - was.left[id]) / Omega(p.a); id = null; }
+      if (id) was.data = { ...was.data, on: pic.left[id] - (own ? own.a + own.w * (was.t - own.t) : was.left[id] - (was.data.on || 0)) };
+    }
+    if (was) was.data = { ...was.data, stand: pic.left };
+    const old = was && lay(was, { amp: out.amp * was.k.amp, ball: out.ball * was.k.ball, said: out.said * was.k.said }), pics = old ? [old, pic] : [pic], { bed } = pic;
+    if (was) was.left = { ...old.left };
+    if (id) { const a = old.left[id] - was.data.on, o1 = was.own, dt = o1 ? was.t - o1.t : 0; was.own = { a, t: was.t, w: dt > 0 ? wrap(a - o1.a) / dt : o1?.w || 0 }; }
+    const spot = this.lead(g, pic, old); this.tell = pic.tell; this.left = { ...pic.left };
     // (which way the star is on the screen from what the magnifier shows: its light comes from there in the magnifier too, lensview.js)
-    const at = pic.spot && pic.sun && pic.at(pic.spot), sx = at ? pic.sun[0] - at[0] : 0, sy = at ? at[1] - pic.sun[1] : 0, far = Math.hypot(sx, sy);
+    const at = spot && pic.sun && pic.at(spot), sx = at ? pic.sun[0] - at[0] : 0, sy = at ? at[1] - pic.sun[1] : 0, far = Math.hypot(sx, sy);
     this.sunward = far > 20 ? [sx / far, sy / far] : null;
     // (and for a close-up that is laid as its place lies here: how far round the star that is from the eye's side, how high the eye is; and how
     // much the picture shows, au to either side and up and down)
-    this.place = { ...(at ? { w: pic.from(pic.spot), tilt: pic.tilt, R: Math.hypot(pic.spot[0], pic.spot[1]) } : {}), view: [W / 2 / pic.scale, H / 2 / pic.scale] };
-    // (the shadows first, then the bodies, the nearer over the farther)
-    if (bed) this.dust.balls.push(...pic.shades, ...pic.balls.sort((a, b) => b[0] - a[0]).flatMap((b) => b[1]));
-    if (bed) this.dust.draw(cam, W, H, pic.dd, { tilt: pic.tilt, round: pic.dark ? [0.004, 0.004, 0.005] : [0.1, 0.09, 0.084], quiet: o.quiet, t: this.t, amp: this.amp, sun: pic.sun, motes: bed.n === 0 ? null : { ...bed, key: this.stage + (bed.key || '') }, shade: bed.shade, gain: bed.gain, veil: bed.veil });
-    pic.over = this.lens; pic.told = this.told;
-    pic.paint(this.art);
-    this.measure(g, pic);
+    // (on: the directions there, out from the star, on along the orbit and up from the disk, in the eye's frame, right, up and back to it; aim: the way
+    // to what it goes to, as it is seen. rel, world: how that frame lies now to the one it came to the stage with, and to the disk's own, y, z and x:
+    // what is in the magnifier is turned as the disk is, lens.js Shot)
+    const now = [cam.right, cam.up, cam.fwd.map((v) => -v)], A = (this.data.az ?? FACE) * Math.PI / 180, [ca, sa, ce, se] = [Math.cos(A), Math.sin(A), Math.cos(CAME), Math.sin(CAME)], came = [[-sa, ca, 0], [-se * ca, -se * sa, ce], [ce * ca, ce * sa, se]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    const B = at ? Math.atan2(spot[1], spot[0]) : pic.az + pic.turn + Math.PI / 2, to = pic.aim && now.map((u) => dot(u, pic.aim)), L = to && Math.hypot(to[0], to[1]);
+    this.place = { on: [[Math.cos(B), Math.sin(B), 0], [-Math.sin(B), Math.cos(B), 0], [0, 0, 1]].map((v) => now.map((u) => dot(u, v))), aim: L ? [to[0] / L, to[1] / L] : null, ...(at ? { w: pic.from(spot), tilt: pic.tilt, R: Math.hypot(spot[0], spot[1]) } : {}), az: pic.az + pic.turn, high: pic.tilt, view: [W / 2 / pic.scale, H / 2 / pic.scale], rel: now.map((u) => came.map((v) => dot(u, v))), world: now.flatMap((u) => [u[1], u[2], u[0]]) };
+    if (bed) {
+      // (the shadows first, then the bodies, the nearer over the farther)
+      for (const p of pics) dust.balls.push(...p.shades);
+      dust.balls.push(...pics.flatMap((p) => p.balls).sort((a, b) => b[0] - a[0]).flatMap((b) => b[1]));
+      // (how the two dim and tint the disk under them, each by its share; and with none before, from no shade at all)
+      const veils = pics.filter((p) => p.bed.veil).map((p) => ({ k: p.k * p.bed.veil.a, own: p.k, v: p.bed.veil })), A = veils.reduce((a, x) => a + x.k, 0);
+      const veil = A > 0.004 ? { rgb: [0, 1, 2].map((i) => veils.reduce((a, x) => a + x.own * x.v.rgb[i], 0)), a: A, from: Math.exp(mean(veils, (x) => Math.log(x.v.from))), to: Math.exp(mean(veils, (x) => Math.log(x.v.to))) } : null;
+      dust.draw(cam, W, H, dd, { tilt: pic.tilt, round: [0, 1, 2].map((i) => mean(pics, (p) => (p.dark ? [0.004, 0.004, 0.005] : [0.1, 0.09, 0.084])[i])), quiet: o.quiet && !old, amp: 1, sun: pic.sun, motes: pics.map((p) => p.motes1).filter(Boolean), shade: [...[0, 1, 2].map((i) => pics.reduce((a, p) => a + p.k * p.bed.shade[i], 0)), mean(pics, (p) => p.bed.shade[3]) || 1], veil });
+    }
+    for (const p of pics) { p.over = this.lens; p.told = this.told; p.ringed = this.ringed; p.paint(this.art); }
+    this.measure(g, pic, old ? 1 : this.amp);
     g.globalAlpha = 1;
     return pic;
   }
   // how long some au are, at the point looked at and across the picture (rule: where, CSS px from the top left, lensview.js; none: null)
-  measure(g, pic) {
+  measure(g, pic, amp = this.amp) {
     if (!this.rule) return;
     const k = pic.scale * (this.stage === 'unstable' ? SHRUNK : 1), most = 130 / k, ten = Math.pow(10, Math.floor(Math.log10(most))), au = ten * [5, 2, 1].find((v) => v * ten <= most), w = au * k, { x, y } = this.rule;
-    g.globalAlpha = this.amp; g.strokeStyle = 'rgba(222,234,255,.6)'; g.lineWidth = 1.2; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 4); g.stroke();
+    g.globalAlpha = amp; g.strokeStyle = 'rgba(222,234,255,.6)'; g.lineWidth = 1.2; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x, y - 4); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 4); g.stroke();
     g.font = "500 11px Inter,system-ui,sans-serif"; g.textBaseline = 'middle'; g.fillStyle = 'rgba(232,240,255,.82)'; g.shadowColor = 'rgba(6,9,17,.95)'; g.shadowBlur = 5 * pic.dpr; g.fillText(`${+au.toPrecision(1)} au`, x + w + 7, y - 2); g.shadowBlur = 0; g.shadowColor = 'rgba(0,0,0,0)';
   }
-  // from the place that the magnifier shows to its rim: about the body there, clear of it
-  lead(g, pic) {
-    const L = this.lens, q = (pic.spot || pic.mark) && pic.at(pic.spot || pic.mark);
+  // from the place that the magnifier shows to its rim: about the body there, clear of it. From stage to stage it is one ring, which goes on from
+  // what was followed to what is (old: the stage before, while there is one). It gives back the place that the magnifier shows
+  lead(g, pic, old = null) {
+    const { lens: L } = this, u = this.amp, size = (p, q) => p.bodies.filter((b) => Math.hypot(b[0] - q[0], b[1] - q[1]) < 1.5).reduce((r, b) => Math.max(r, b[2]), 0);
+    const end = (p) => { const P = p && (p.spot || p.mark), q = P && p.at(P); return q ? { P, r: Math.max(10, 1.35 * size(p, q) + 7), beam: p.spot ? 1 : 0 } : null; };
+    const a = end(old), b = end(pic), f = ss(0.04, 0.92, u), one = a && b ? { P: along(a.P, b.P, f), r: mix(a.r, b.r, f), beam: mix(a.beam, b.beam, f), a: 1 } : b ? { ...b, a: old ? ss(0.4, 1, u) : u } : a ? { ...a, a: 1 - ss(0, 0.5, u) } : null, q = one && pic.at(one.P), spot = one?.beam ? one.P : null;
+    this.ringed = null;
     // (thin, and well clear of the body: a heavy one close about it made a button of it)
-    const ring = (q, r, a = 1) => { g.globalAlpha = this.amp * a; for (const [w, ink] of [[2.6, 'rgba(6,9,17,.3)'], [1.1, FOLLOWED]]) { g.strokeStyle = ink; g.lineWidth = w; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); } };
-    const size = (q) => pic.bodies.filter((b) => Math.hypot(b[0] - q[0], b[1] - q[1]) < 1.5).reduce((r, b) => Math.max(r, b[2]), 0);
-    for (const P of pic.marks || []) { const q = pic.at(P); if (q) ring(q, size(q) + 6, 0.4); }
-    if (!q) return;
-    const r = Math.max(10, 1.35 * size(q) + 7), dx = L ? L.x - q[0] : 0, dy = L ? L.y - q[1] : 0, d = Math.hypot(dx, dy);
-    if (L && d < L.r + r + 6) return;
-    ring(q, r); pic.ringed = [...q, r];
-    if (!L || !pic.spot || d < L.r + r + 16) return;
-    const a = Math.atan2(dy, dx), b = Math.acos((r - L.r) / d);   // (the two lines that touch both circles)
-    const p = [1, -1].map((s) => { const w = a + s * b; return [[q[0] + r * Math.cos(w), q[1] + r * Math.sin(w)], [L.x + L.r * Math.cos(w), L.y + L.r * Math.sin(w)]]; });
+    const ring = (q, r, a = 1) => { g.globalAlpha = a; for (const [w, ink] of [[2.6, 'rgba(6,9,17,.3)'], [1.1, FOLLOWED]]) { g.strokeStyle = ink; g.lineWidth = w; g.beginPath(); g.arc(q[0], q[1], r, 0, TAU); g.stroke(); } };
+    for (const p of [old, pic]) for (const P of p?.marks || []) { const q = p.at(P); if (q) ring(q, size(p, q) + 6, 0.4 * p.k); }
+    if (!q) return spot;
+    const { r } = one, dx = L ? L.x - q[0] : 0, dy = L ? L.y - q[1] : 0, d = Math.hypot(dx, dy);
+    if (L && d < L.r + r + 6) return spot;
+    ring(q, r, one.a); this.ringed = [...q, r];
+    if (!L || !spot || d < L.r + r + 16) return spot;
+    const w0 = Math.atan2(dy, dx), w1 = Math.acos((r - L.r) / d);   // (the two lines that touch both circles)
+    const p = [1, -1].map((s) => { const w = w0 + s * w1; return [[q[0] + r * Math.cos(w), q[1] + r * Math.sin(w)], [L.x + L.r * Math.cos(w), L.y + L.r * Math.sin(w)]]; });
     // (a soft beam, with no lines at its sides: they were scratches on the disk)
-    const f = g.createLinearGradient(q[0], q[1], L.x, L.y); f.addColorStop(0, 'rgba(205,222,255,.13)'); f.addColorStop(0.7, 'rgba(205,222,255,.045)'); f.addColorStop(1, 'rgba(205,222,255,.03)');
-    g.fillStyle = f; g.beginPath(); g.moveTo(...p[0][0]); g.lineTo(...p[0][1]); g.lineTo(...p[1][1]); g.lineTo(...p[1][0]); g.arc(q[0], q[1], r, a - b, a + b); g.fill();   // (from the ring on, not within it)
+    const fall = g.createLinearGradient(q[0], q[1], L.x, L.y); fall.addColorStop(0, 'rgba(205,222,255,.13)'); fall.addColorStop(0.7, 'rgba(205,222,255,.045)'); fall.addColorStop(1, 'rgba(205,222,255,.03)');
+    g.globalAlpha = one.a * one.beam; g.fillStyle = fall; g.beginPath(); g.moveTo(...p[0][0]); g.lineTo(...p[0][1]); g.lineTo(...p[1][1]); g.lineTo(...p[1][0]); g.arc(q[0], q[1], r, w0 - w1, w0 + w1); g.fill();   // (from the ring on, not within it)
     g.globalAlpha = 1;
+    return spot;
   }
 }

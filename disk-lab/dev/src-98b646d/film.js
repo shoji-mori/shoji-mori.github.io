@@ -1,7 +1,7 @@
 // "How planets form" played through, as a film (the owner, 2026-12-28: "press one play button, and the scenes go on into one another like
 // a natural video"): each stage runs once and gives way to the next by itself. The page's controls and the card are away; the title and the
-// one sentence stand at the foot, as a film's words do, the magnifier beside them. From stage to stage the last picture dissolves while the
-// eye is already on its way, and within a stage the eye never quite stands still: it goes slowly round and nearer (engine.js glide).
+// one sentence stand at the foot, as a film's words do, the magnifier beside them. From stage to stage the one gives way to the next while the
+// eye is on its way from it, in one space (solids.js draw, engine.js keepShown), and within a stage the eye never quite stands still: it goes slowly round and nearer (engine.js glide).
 //
 // It is the story itself that is played (story.js), live: the visitor may turn the disk meanwhile, stop at any moment, go to any stage by
 // the bar at the foot, or open the card of the stage to read on, where the graph and the papers are.
@@ -10,7 +10,7 @@ import { STAGES } from './places.js';
 import { TIMES } from './engine/solids.js';
 
 const $ = (s) => document.querySelector(s);
-const DISSOLVE = 1500, IDLE = 2600;   // (ms: the last picture's, and after which the bar goes while the pointer is still)
+const IDLE = 2600;   // (ms: after which the bar goes while the pointer is still)
 const GLIDE = { turn: 3, push: 0.0028 };   // (times the slow turn there is; the share of the distance that is left out in a second)
 const LONG = { birth: 12, matter: 12, trap: 12, worlds: 14 };   // (s: the stages that go on without an end)
 // how long a stage is played (s): its run, and long enough after it to see how it ended, before it would begin again
@@ -37,7 +37,6 @@ export class Film {
   play(i = this.app.story.on ? this.app.story.i : 0) {
     const { app } = this, { ui, story } = app;
     app.talk.present(false); ui.toggle(null); ui.stopPicking(); ui.dismissIntro();
-    this.dissolve();
     if (!story.on) story.start(STAGES[i].id, { fly: false });
     this.on = true; this.paused = false;
     app.engine.glide = app.reduce ? null : GLIDE;
@@ -47,16 +46,14 @@ export class Film {
     this.show();
     ui.makeRoom();
     if (!app.engine.clock.run) app.setClock({ run: true });
-    this.to(i, false);
+    this.to(i);
     $('#film .pp').focus({ preventScroll: true });
     this.wake();
   }
-  // to a stage, the picture before it dissolving over its beginning
-  to(i, dissolve = true) {
-    if (dissolve) this.dissolve();
+  // to a stage, at a film's pace
+  to(i) {
     this.t = 0;
     this.app.story.go(i, { fly: { pace: 0.72 } });
-    this.app.engine.solids.amp = 1;   // (it comes in by the dissolve)
     const told = $('#told');
     if (!this.app.reduce) told.animate?.([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 900, delay: 650, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.3,1)' });
     this.mark();
@@ -121,25 +118,6 @@ export class Film {
     const { i } = this.app.story, f = Math.min(1, this.t / playTime(STAGES[i].id));
     $('#film').querySelectorAll('.run i').forEach((el, k) => { el.style.transform = `scaleX(${k < i ? 1 : k > i ? 0 : f.toFixed(3)})`; });
     $('#film .n').textContent = this.app.words.tour.of(i + 1, STAGES.length);
-  }
-  // The picture as it is now, laid over the next and gone in DISSOLVE ms: the disk, the dust and the lines, at one pixel to a CSS pixel
-  // (it is seen fading only)
-  dissolve() {
-    const { engine: e, reduce } = this.app, c = $('#veil'), { w, h } = e.size.css;
-    if (!c || e.lost || document.hidden) return;
-    try {
-      e.r.present(e.camera());
-      c.width = Math.round(w); c.height = Math.round(h);
-      const g = c.getContext('2d');
-      g.drawImage($('#stage'), 0, 0, c.width, c.height);
-      if (e.solids.dust?.on) g.drawImage(e.solids.dust.canvas, 0, 0, c.width, c.height);
-      if (e.lines?.drawn) g.drawImage(e.lines.canvas, 0, 0, c.width, c.height);
-    } catch { return; }
-    c.hidden = false;
-    this.veil?.cancel?.();
-    const a = this.veil = c.animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: reduce ? 'none' : 'scale(1.045)' }], { duration: reduce ? 500 : DISSOLVE, easing: 'cubic-bezier(.4,.1,.5,1)' });
-    if (!a) { c.hidden = true; return; }
-    a.onfinish = () => { c.hidden = true; };
   }
   // the keys, before the page's own (main.js); true when taken
   key(ev) {

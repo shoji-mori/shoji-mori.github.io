@@ -760,6 +760,7 @@ export class Renderer {
     gl.uniform1f(p.u.uA, this.over);
     gl.uniform1f(p.u.uMoved, same(cam.pos, was.pos) && same([...cam.basis], [...was.basis]) && same([cam.tanX, cam.tanY, ...cam.at], [was.tanX, was.tanY, ...was.at]) ? 0 : 1);
     gl.uniform1f(p.u.uFocus, was.d);
+    gl.uniform1f(p.u.uFlat, Math.min(-cam.fwd[2] * Math.sign(cam.pos[2]), -was.fwd[2] * Math.sign(cam.pos[2])) > 0.24 && cam.pos[2] * was.pos[2] > 0 ? 1 : 0);
     this.eyes(p, cam, was);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

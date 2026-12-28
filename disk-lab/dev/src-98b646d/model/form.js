@@ -40,6 +40,7 @@ const { PROBE, ss } = M;
 const AU = PROBE.au, YR = 3.156e7, MSUN = 1.989e33, ME = 5.972e27, G = 6.674e-8, S_H2 = 2e-15;   // (cgs; the hydrogen molecule's cross-section)
 export const M_EARTH = ME / MSUN, T_DISK = 2.5e6, CORE = 10;   // (a solar mass; yr; Earth masses: the core that takes gas on, 5 to 20)
 // the Solar System: [its orbit (au), its mass (Earth masses), its eccentricity]
+export const SOLAR_R = { mercury: 0.383, venus: 0.949, earth: 1 };   // (their radii, in the Earth's)
 export const SOLAR = { mercury: [0.387, 0.055, 0.206], venus: [0.723, 0.815, 0.007], earth: [1, 1, 0.017], mars: [1.524, 0.107, 0.093], jupiter: [5.203, 317.8, 0.048], saturn: [9.537, 95.2, 0.054], uranus: [19.19, 14.5, 0.047], neptune: [30.07, 17.1, 0.009] };
 
 // Disks around young stars, as fits to their pictures at 0.87 mm have them (Andrews et al. 2010, their Table 4: the twelve without a
