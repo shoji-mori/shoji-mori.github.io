@@ -123,12 +123,12 @@ void main(){
     float g=smoothstep(1.,.55,R)*smoothstep(vS.z,vS.z+.12,R)*(.62+.38*sin(vK.y*7.+R*(17.+5.*sin(vK.y*3.))))*(.3+.7*(1.-R))*(.82+.36*soft(vec3(R*9.,2.*cos(t-time*.5/(R+.15)),2.*sin(t-time*.5/(R+.15))+vK.y),2));
     vec3 e=mix(c,vec3(1.,.86,.62),exp(-5.*R));o=vec4(e*g*a*1.5,g*a*.75);return;
   }
-  if(k==${KIND.core}){   // (a cloud's core: S.x how it is turned, S.y how flat, 1 round, S.z how far it has fallen together)
+  if(k==${KIND.core}){   // (a cloud's core: S.x how it is turned, S.y how flat, 1 round, S.z how far it has fallen together. Not wound up: a core turns far less than once as it falls)
     if(rr>1.)discard;
     vec2 q=mat2(cos(vS.x),-sin(vS.x),sin(vS.x),cos(vS.x))*p;q.y/=max(vS.y,.1);
     float n=soft(vec3(p*1.5+vK.y,time*.03),4)-.47,m=0.;
-    // (its finer parts move in and round, the quicker the farther it has fallen: two patterns that run inward in turn, each unseen as it starts anew)
-    for(int i=0;i<2;i++){float u=fract(time*.16+.5*float(i)),g=vS.z*.9*u/(.35+rr),x=cos(g),y=sin(g);m+=(1.-abs(2.*u-1.))*(soft(vec3(mat2(x,-y,y,x)*p*(3.4+(1.+2.2*vS.z)*u)+n*1.5+vK.y+3.+7.*float(i),1.),4)-.47);}
+    // (its finer parts move in: two patterns that run inward in turn, each unseen as it starts anew)
+    for(int i=0;i<2;i++){float u=fract(time*.16+.5*float(i));m+=(1.-abs(2.*u-1.))*(soft(vec3(p*(3.4+(1.+2.2*vS.z)*u)+n*1.5+vK.y+3.+7.*float(i),1.),4)-.47);}
     float R=length(q)*(1.+.55*n)+.16*m,rc=mix(.45,.10,vS.z),N=pow(1.+R*R/(rc*rc),-.75),g=1.-exp(-smoothstep(1.02,.35,R)*(mix(1.5,4.,vS.z)*N+.45)*max(0.,1.+2.2*m));
     vec3 e=mix(c*1.15,vec3(.055,.042,.045),smoothstep(.12,.75,N))*(.75+1.5*max(m+.2,0.));   // (its outside in the light of other stars, its inside dark)
     e+=vec3(1.,.44,.2)*vS.z*vS.z*(1.1*exp(-9.*length(q))+.34*exp(-3.2*length(q)))*(1.+1.2*m);o=vec4(e*g,g)*a;return;

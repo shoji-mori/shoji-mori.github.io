@@ -42,6 +42,7 @@ const h = (tag, attrs = {}, ...kids) => {
 
 const ICONS = {
   places: '<path d="M12 21s-6.5-5.6-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  learn: '<path d="M12 6.8C10.1 5.3 7.2 4.6 3.5 4.6v12.9c3.7 0 6.6.7 8.5 2.2 1.9-1.5 4.8-2.2 8.5-2.2V4.6c-3.7 0-6.6.7-8.5 2.2z"/><path d="M12 6.8v12.9"/>',
   look: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   show: '<path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16 9 4.5 9-4.5"/>',
   model: '<circle cx="12" cy="12" r="4"/><path d="M4.6 15.6C2.4 17.4 1.7 19 2.4 19.7c1.2 1.2 6.6-1.4 11.6-6.4s7.6-10.4 6.4-11.6c-.7-.7-2.3 0-4.1 2.2"/>',
@@ -121,7 +122,7 @@ export class UI {
   build() {
     // the dock
     const dock = $('#dock');
-    for (const id of ['places', 'look', 'show', 'model', 'cut', 'time', 'talk', 'share']) {
+    for (const id of ['places', 'learn', 'look', 'show', 'model', 'cut', 'time', 'talk', 'share']) {
       const b = h('button', { type: 'button', 'data-id': id, 'aria-expanded': 'false', 'aria-controls': 'panel', on: { click: ev => {
         this.toggle(id);
         if (ev.detail === 0 && this.open === id) $('#panel .body :is(button,input,select):enabled')?.focus();
@@ -317,14 +318,17 @@ export class UI {
       });
       body.append(grid);
       body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
-        // (how planets form, told on the disk: story.js; with the bodies its ladder goes through)
-        h('button', { type: 'button', class: 'chip tale', 'data-choice': 'story', on: { click: (ev) => { this.toggle(null); this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); } } }, h('i', { 'aria-hidden': 'true' }), w.story.start),
-        h('button', { type: 'button', class: 'chip film', on: { click: () => this.app.film.play(0) } }, w.story.film.watch(Math.round(WHOLE / 60))),
         // (the opening again, from the Earth: opening.js)
         h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
-      const tale = $('#panel .tale i'), put = () => tale.replaceChildren(...(this.rungs = this.rungs?.length ? this.rungs : this.app.lens?.rungs() || []).map((src) => h('img', { src, alt: '' })));
-      // (once the panel is there: the first time, the magnifier's programs are made for it)
-      if (this.rungs?.length) put(); else setTimeout(() => { if (tale.isConnected) put(); }, 350);
+    } else if (id === 'learn') {
+      // How planets form, told on the disk (story.js): played through as a film, from its beginning in words, or any of its stages
+      const { story } = this.app, go = (i, ev) => { this.toggle(null); this.dismissIntro(); if (story.on) story.go(i); else story.start(STAGES[i].id); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); };
+      const list = h('div', { class: 'toc' }, ...this.stageList(go));
+      body.append(h('h4', {}, w.story.start), h('p', { class: 'note lead' }, w.story.about(STAGES.length)), list);
+      body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary film', on: { click: () => this.app.film.play(0) } }, w.story.film.watch(w.story.film.min(Math.round(WHOLE / 30) / 2))),
+        h('button', { type: 'button', class: 'chip', 'data-choice': 'story', on: { click: (ev) => go(0, ev) } }, w.story.read)));
+      // (its pictures once the panel is there: the first time, the magnifier's programs are made for them)
+      setTimeout(() => { if (list.isConnected) this.stagePics(list); }, 60);
     } else if (id === 'look') {
       const seg = h('div', { class: 'seg looks', role: 'group', 'aria-label': w.dock.look });
       for (const k of ['model', 'ion', 'optical', 'mir', 'mm', 'co']) {
@@ -1202,7 +1206,7 @@ export class UI {
     this.captionFor = null;
     this.showContents(false);
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
-    $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(Math.round(WHOLE / 60));
+    $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(w.film.min(Math.round(WHOLE / 30) / 2));
     if (this.app.film?.on) this.app.film.text();
     $('h2', cap).textContent = said.title;
     $('.lead', cap).textContent = this.leadOf(said); $('.lead', cap).hidden = false;
@@ -1245,7 +1249,21 @@ export class UI {
   showTold() {
     this.seatKey();
     const s = this.app.story?.stage, said = s && this.w.story.stages[s.id];
+    $('#dock [data-id=learn]')?.classList.toggle('on', !!s);
     $('#told b').textContent = said ? said.title : ''; $('#told span').textContent = said ? this.leadOf(said) : '';
+  }
+  // The stages by chapters, each a button with its close-up: in the words' place (showContents) and under Learn (fill)
+  stageList(go) {
+    const { story } = this.app, w = this.w.story;
+    return w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
+      h('li', {}, h('button', { type: 'button', ...(story.on && i === story.i ? { 'aria-current': 'step' } : {}), on: { click: (ev) => go(i, ev) } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))])))));
+  }
+  // (a copy of each: both lists may be there at one time, one under the other)
+  stagePics(list) {
+    this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => {
+      const at = $(`[data-pic=${id}]`, list); if (!at) return false;
+      const c = h('canvas', { width: pic.width, height: pic.height }); c.getContext('2d').drawImage(pic, 0, 0); at.replaceChildren(c);
+    });
   }
   // The list of the stages, by chapters, in the words' place: any of them may be told first (a lecture's own order)
   showContents(on) {
@@ -1255,9 +1273,8 @@ export class UI {
     this.listed = this.app.state.lang;
     $('.ladder', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     toc.setAttribute('aria-label', w.contents);
-    toc.replaceChildren(...w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
-      h('li', {}, h('button', { type: 'button', ...(i === story.i ? { 'aria-current': 'step' } : {}), on: { click: () => { story.go(i); $('.next', cap).focus({ preventScroll: true }); } } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))]))))));
-    this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => { const at = $(`[data-pic=${id}]`, toc); if (!at) return false; at.append(pic); });
+    toc.replaceChildren(...this.stageList((i) => { story.go(i); $('.next', cap).focus({ preventScroll: true }); }));
+    this.stagePics(toc);
     const at = $('[aria-current]', toc); if (at) toc.scrollTop += at.getBoundingClientRect().top - toc.getBoundingClientRect().top - (toc.clientHeight - at.offsetHeight) / 2;   // (the one that is told in the middle)
   }
   // (kept for the model's values: the words are made again with each planet's model too)
@@ -1303,7 +1320,7 @@ export class UI {
     if (!row) return;
     const had = row.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     let own = null, back = null, on = null;
-    if (id === 'wind') own = h('button', { type: 'button', class: 'chip small', 'data-k': 'asym', 'aria-pressed': String(!!st.asym), on: { click: () => this.app.setAsym(!st.asym) } }, w.asym);
+    if (id === 'wind' || id === 'deadzone') own = h('button', { type: 'button', class: 'chip small', 'data-k': 'asym', 'aria-pressed': String(!!st.asym), on: { click: () => this.app.setAsym(!st.asym) } }, w.asym);
     if (id === 'planet') own = h('button', { type: 'button', class: 'chip small', 'data-k': 'waves', 'aria-pressed': String(!!st.waves), on: { click: () => this.app.setWaves(!st.waves) } }, w.waves);
     if (id === 'mm') own = h('button', { type: 'button', class: 'chip small', 'data-k': 'noplanet', 'aria-pressed': String(!st.planets.some((p) => p[1])), on: { click: () => this.app.planetsOff() } }, w.noplanet);
     const { other } = id ? this.captionWords(id) : {};

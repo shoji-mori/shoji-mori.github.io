@@ -428,7 +428,14 @@ vec3 plHue(float T) { return uLook == 2 ? mirColor(T) : uLook == 3 ? MM_COL : tc
 vec4 cpdClouds(vec3 q, vec3 rd) {
   float R = gCpd[1].x, k = uLook == 3 ? gCpd[2].x : 1.0;
   float t1 = k * CPD_TAU.x * cloud(q, rd, 0.1 * R, gCpd[0].x * 0.1 * R), t2 = k * CPD_TAU.y * cloud(q, rd, 0.3 * R, gCpd[0].y * 0.3 * R);
-  float t3 = k * CPD_TAU.z * cloud(q, rd, 0.55 * R, gCpd[0].z * 0.55 * R), tt = t1 + t2 + t3;
+  float t3 = k * CPD_TAU.z * cloud(q, rd, 0.55 * R, gCpd[0].z * 0.55 * R);
+  // (in the millimetre, where it is so thick that a cloud's faint skirts shine too, it ends where the planet's disk does: at R in the
+  // plane, and as flat as its outer cloud)
+  if (uLook == 3) {
+    vec3 f = vec3(1.0, 1.0, 1.0 / gCpd[0].z), n = normalize(rd * f);
+    float e = 1.0 - smoothstep(0.8, 1.1, length(cross(q * f, n)) / R); t1 *= e; t2 *= e; t3 *= e;
+  }
+  float tt = t1 + t2 + t3;
   vec3 em = (t1 * cpdSrc(gCpd[1].y) + t2 * cpdSrc(gCpd[1].z) + t3 * cpdSrc(gCpd[1].w)) * (uLook == 3 ? 1.0 : gCpd[2].z) * (tt > 1e-3 ? (1.0 - exp(-tt)) / tt : 1.0 - 0.5 * tt);
   vec3 pv = vec3(dot(-q, uBasis[0]), dot(-q, uBasis[1]), dot(-q, uBasis[2]));
   gPlPt = vec3(0.0);

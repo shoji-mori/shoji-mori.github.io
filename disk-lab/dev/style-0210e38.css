@@ -152,7 +152,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 #dock.pill::after{opacity:1;scale:1}
 #dock.pill-jump::after{transition:none}
 #dock.pill.press-sel::after{scale:1.05;transition-duration:.15s}   /* (the pill swells with its button pressed: glass.js press) */
-#dock button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(62px,calc((100vw - 2 * var(--pad) - 24px) / 8));padding:6px 8px 5px;border-radius:25px;
+#dock button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:min(62px,calc((100vw - 2 * var(--pad) - 26px) / 9));padding:6px 8px 5px;border-radius:25px;
   color:rgba(233,237,243,.9);transition:background .2s var(--ease),color .2s var(--ease) .1s,scale .5s var(--spring)}
 #dock button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #dock button span{font-size:11px;letter-spacing:.02em}
@@ -211,7 +211,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 .places button:hover{background:var(--wash-2)}
 .places button[aria-current=true]{border-color:rgba(255,197,145,.65);background:rgba(229,163,111,.13)}
 .places button[aria-current=true] .n{color:#ffd5a0}
-#panel[data-panel=places] .body{padding-bottom:4px}
+#panel:is([data-panel=places],[data-panel=learn]) .body{padding-bottom:4px}
 #panel > .routes{flex:none;margin:8px var(--gutter) 16px}
 #panel .routes .chip{flex:auto;padding-inline:10px}
 .panelRow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -443,22 +443,22 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .spine .here{background:#fff;box-shadow:0 0 6px rgba(245,248,254,.7)}
 #caption .chap{display:block;margin:0 26px 2px 0;font-size:10.5px;letter-spacing:.04em;color:var(--text-3)}
 #caption :is(.chap,p)[hidden],#toc[hidden]{display:none}
-#toc{margin:4px -12px 0 -8px;padding-right:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;min-height:0}
-#toc h3{margin:9px 8px 3px;font-size:11px;font-weight:600;color:var(--text-3)}
-#toc section:first-child h3{margin-top:2px}
-#toc ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px}
-#toc button{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:4px 6px;border-radius:12px;font-size:12px;line-height:1.4;text-align:left;color:var(--text-2)}
-#toc button:hover{color:var(--text);background:var(--wash)}
-#toc button i{flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#0a0f1b;box-shadow:0 0 0 1px rgba(222,234,255,.35);transition:box-shadow .2s,scale .2s var(--ease)}
-#toc button:hover i{scale:1.06;box-shadow:0 0 0 1.5px rgba(222,234,255,.8)}
-#toc canvas{display:block;width:100%;height:100%;animation:fade .3s both}
-#toc small{display:block;font-size:10px;line-height:1.2;color:var(--text-3);font-variant-numeric:tabular-nums}
-#toc [aria-current] i{box-shadow:0 0 0 2px var(--on)}
-.chip.tale{gap:8px}
-.tale i{display:inline-flex;align-items:center}
-.tale i:empty{display:none}
-.tale img{display:block;width:17px;height:17px;margin-right:-3px;animation:fade .3s both}
-#toc [aria-current]{color:var(--text);background:var(--wash);font-weight:500}
+:is(#toc,.toc){margin:4px -12px 0 -8px;padding-right:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;min-height:0}
+:is(#toc,.toc) h3{margin:9px 8px 3px;font-size:11px;font-weight:600;color:var(--text-3)}
+:is(#toc,.toc) section:first-child h3{margin-top:2px}
+:is(#toc,.toc) ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px}
+:is(#toc,.toc) button{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:4px 6px;border-radius:12px;font-size:12px;line-height:1.4;text-align:left;color:var(--text-2)}
+:is(#toc,.toc) button:hover{color:var(--text);background:var(--wash)}
+:is(#toc,.toc) button i{flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#0a0f1b;box-shadow:0 0 0 1px rgba(222,234,255,.35);transition:box-shadow .2s,scale .2s var(--ease)}
+:is(#toc,.toc) button:hover i{scale:1.06;box-shadow:0 0 0 1.5px rgba(222,234,255,.8)}
+:is(#toc,.toc) canvas{display:block;width:100%;height:100%;animation:fade .3s both}
+:is(#toc,.toc) small{display:block;font-size:10px;line-height:1.2;color:var(--text-3);font-variant-numeric:tabular-nums}
+:is(#toc,.toc) [aria-current] i{box-shadow:0 0 0 2px var(--on)}
+/* (under Learn the panel scrolls, not the list in it: ui.js fill) */
+#panel .toc{margin:2px -6px 0;padding:0;overflow:visible}
+#panel .toc h3{margin:8px 6px 2px;padding:0;font-size:11px;font-weight:600;line-height:18px;letter-spacing:.04em;text-transform:none;color:var(--text-3)}
+:is(#toc,.toc) button:lang(ja){word-break:auto-phrase}
+:is(#toc,.toc) [aria-current]{color:var(--text);background:var(--wash);font-weight:500}
 .tourNav .end{margin-left:auto}
 
 /* the scale rail */
@@ -957,7 +957,7 @@ dialog#news p.old a{color:var(--accent)}
 /* narrow stages: the dock fills the width, the panel is a sheet, the rail keeps its marker and its dots */
 @media (max-width:640px){
   #dock{left:var(--sheet-x);right:var(--sheet-x);transform:none;justify-content:space-between;overflow-x:auto;scrollbar-width:none;bottom:calc(var(--safe-b) + 8px)}
-  /* (the eight buttons share the width: all of them in sight on a phone) */
+  /* (the nine buttons share the width: all of them in sight on a phone) */
   #dock button{min-width:0;flex:1 1 0;padding:6px 1px 5px}
   #dock button span{font-size:10.5px;letter-spacing:0}
   /* Keep the labels 19 px from the screen's edges, with room for the dock below. */
@@ -1004,7 +1004,7 @@ dialog#news p.old a{color:var(--accent)}
    star. On a very short screen leave at least one usable sheet between
    the header and the dock, even if the centre is temporarily covered. */
 @media (max-width:640px), (max-width:999px) and (min-height:601px){
-  #panel[data-panel=places]{max-height:max(194px,calc(50% - var(--safe-b) - 94px))}
+  #panel:is([data-panel=places],[data-panel=learn]){max-height:max(194px,calc(50% - var(--safe-b) - 94px))}
 }
 @media (max-width:640px) and (max-height:560px){
   #panel,#panel[data-panel=places]{max-height:min(194px,calc(100% - var(--safe-t) - var(--safe-b) - 136px))}
@@ -1018,6 +1018,7 @@ dialog#news p.old a{color:var(--accent)}
   /* Share the title row with the close button. The panel keeps its accessible name. */
   #panel[data-panel=places] .body{padding-block:4px 8px}
   #panel[data-panel=places] h3{display:none}
+  #panel[data-panel=learn] :is(h4,.note.lead){display:none}   /* (the list at once) */
   #panel[data-panel=places] .routes{order:-1;margin:7px 42px 2px var(--gutter);gap:6px}
   #panel[data-panel=places] .routes .chip{height:30px;font-size:12px;padding-inline:4px}
 }

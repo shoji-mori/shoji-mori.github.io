@@ -1,6 +1,6 @@
 Disk Lab stills: the nine places as the page shows them at first, with their names and keys, in Japanese and English, wide (2400 x 1200)
 and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-24: snow, heat and deadzone by v2.5
-(commit f759b7a), the others by v2.4 (commit 4ca7f33; v2.5 draws them alike). src/stills.js shows them.
+(commit f759b7a), mm by v2.6 on 2026-12-28 (commit f42d3d8), the others by v2.4 (commit 4ca7f33; v2.5 and v2.6 draw them alike). src/stills.js shows them.
 
 To make them again (from the repository's root, in a browser with WebGL 2 on a screen with 2 device pixels a CSS pixel):
   python3 ver2/tools/disk-lab-v2/serve.py --root . --port 8686 --save-dir DIR
@@ -22,10 +22,10 @@ a50f59db403ffac6b733aec7167bede38226a08ab3c9472fcb4a2b9ea2e52f9f  ./deadzone-ja-
 32e6bee56780f59120c44591f44024c179fd10488e69de92d082361538385172  ./heat-en-wide.webp
 dded518ced5eb32b18d1341d825fb8a123187efcd53ce3faa617c0441de6591c  ./heat-ja-tall.webp
 52e9f5afd107322302bb19a7ec155847e2d7cea53d3fe300cb21c42ea0a9efd7  ./heat-ja-wide.webp
-95c0916ead849fb3ef65363f6d81a96fbeb7bdadb4ad2c47fd1fcde07de58e7b  ./mm-en-tall.webp
-989ee27d5d24d5a858156227d3592ccf7aa7711d478989d3cd0f0521663fc3ba  ./mm-en-wide.webp
-16271cb35f4742a19c5727d59a0c6e4e28c6e2843350914d68eac154a21441f5  ./mm-ja-tall.webp
-b8fb8412fdd0c180205106de49ac945bb475862adfb3c3362c15146766142cdf  ./mm-ja-wide.webp
+3c16b8ec0462713e7fe5e46410665b18cf063edc71f4bf4de580b934a4c71d62  ./mm-en-tall.webp
+d244e9a9c02417f7f53f0aab92902a46e256898efc9463e0c82e7214d9c4b8e9  ./mm-en-wide.webp
+b1dae3914e4399cf4b25832af4d1bdbe644c6626791d02383b6e5ac6e6cdd2f5  ./mm-ja-tall.webp
+d6db45c6c221de9443fe6f76e7c164735aeb2e1f7631cc4baa26e4ba7cd87ea7  ./mm-ja-wide.webp
 823e36410ce44d7df6737aace1491c4f52a80918309407521973f2aa09f2e602  ./planet-en-tall.webp
 ea6a728e39576a1905daf4aeef101867f34bd0256310bc07832deb2055fbd06a  ./planet-en-wide.webp
 81195382379d5024fbfb15964c52e34be1c7ee8d4b20c2238958777781114116  ./planet-ja-tall.webp

@@ -15,12 +15,14 @@ export const LOOKS = {
   ice: ['ice', { c: [0.42, 0.62, 0.8], rough: 0.5, lump: 0.28, seed: 2 }],
   body: ['molten', { c: [0.66, 0.5, 0.39], heat: 0.12, rough: 0.4, seed: 3 }],
   hot: ['molten', { c: [0.4, 0.3, 0.25], heat: 0.5, rough: 0.8, seed: 2 }],
+  dark: ['rock', { c: [0.27, 0.25, 0.24], rough: 0.8, lump: 0.3, seed: 9 }],   // (a carbonaceous asteroid)
   mercury: ['rock', { c: [0.54, 0.48, 0.42], rough: 0.45, seed: 5 }],
   venus: ['giant', VENUS],
   earth: ['earth', { seed: 1, tilt: 0.41, spin: 1.2 }],
   mars: ['rock', { c: [0.78, 0.36, 0.18], rough: 0.45, seed: 3 }],
   jupiter: ['giant', { ...JUPITER, seed: 1, tilt: 0.1, spin: 0.3 }],
   young: ['giant', { ...JUPITER, seed: 1, tilt: 0.1, spin: 0.3, heat: 0.14 }],   // (Jupiter while gas falls onto it)
+  warm: ['giant', { c: [0.95, 0.66, 0.46], lump: 0.05, heat: 0.5, seed: 6 }],   // (a clump of gas that has just fallen together: glowing, no bands yet)
   saturn: ['giant', { c: [0.93, 0.8, 0.56], lump: 0.35, seed: 4, tilt: 0.3 }, RING],
   uranus: ['giant', URANUS],
   neptune: ['giant', { ...NEPTUNE, seed: 2 }]
