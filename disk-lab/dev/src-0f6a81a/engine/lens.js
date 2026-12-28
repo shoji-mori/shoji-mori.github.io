@@ -6,7 +6,7 @@
 // The frame: x to the right, y up, z toward the eye; the lens's rim is at the distance 1 from its middle. The light comes from the star.
 
 const EYE = 5, FLOATS = 16, MAX = 1500;   // (the eye's distance, for the perspective; numbers to a body)
-export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, sun: 8, molten: 9, bubble: 10, disk: 11, rings: 12, stone: 13, chon: 14, cai: 15, core: 16 };
+export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, molten: 8, disk: 9, stone: 10, chon: 11, cai: 12, core: 13 };
 
 const NOISE = `
 uint uh(ivec3 p){uvec3 q=uvec3(p)*uvec3(1597334673u,3812015801u,2798796415u);uint n=(q.x^q.y^q.z)*1597334673u;return n^(n>>15);}
@@ -69,7 +69,7 @@ void main(){
     p=vec2(q.x*(l*.5+h)+l*.5,q.y*h)/max(r,1e-4);
     gl_Position=vec4(b+t*(q.x*(l*.5+h)+l*.5)+n*q.y*h,0.,1.);return;
   }
-  float pad=(k==${KIND.rock}||k==${KIND.ice}?1.+.6*S.z:k==${KIND.sun}||k==${KIND.giant}||k==${KIND.earth}||k==${KIND.molten}?1.35:1.)+1.5*px/max(r,1e-4);
+  float pad=(k==${KIND.rock}||k==${KIND.ice}?1.+.6*S.z:k==${KIND.giant}||k==${KIND.earth}||k==${KIND.molten}?1.35:1.)+1.5*px/max(r,1e-4);
   w=px/max(r,1e-4);p=q*pad;gl_Position=vec4(P.xy*f+q*r*pad,0.,1.);
 }`;
 
@@ -133,16 +133,6 @@ void main(){
     vec3 e=mix(c*1.15,vec3(.055,.042,.045),smoothstep(.12,.75,N))*(.75+1.5*max(m+.2,0.));   // (its outside in the light of other stars, its inside dark)
     e+=vec3(1.,.44,.2)*vS.z*vS.z*(1.1*exp(-9.*length(q))+.34*exp(-3.2*length(q)))*(1.+1.2*m);o=vec4(e*g,g)*a;return;
   }
-  if(k==${KIND.rings}){   // (a disk as a radio telescope sees it: bright and dark rings, softened by its beam; S.x turned, S.y from above, S.z ring)
-    vec2 q=mat2(cos(vS.x),-sin(vS.x),sin(vS.x),cos(vS.x))*p;float I=0.;
-    for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){vec2 b=vec2(i,j)*.022,s=q+b;s.y/=vS.y;float R=length(s),g=exp(-dot(b,b)/.0016);
-      float d=(.95*exp(-R*7.)+.42*exp(-R*2.6)*(1.-.9*exp(-pow((R-vS.z*.72)/(.17*vS.z+.02),2.))))*step(R,1.2);
-      d+=.62*exp(-pow((R-vS.z)/.052,2.))+.10*exp(-pow((R-vS.z*1.42)/.07,2.));I+=g*d*smoothstep(1.,.8,R);}
-    I/=11.6;I+=(fbm(vec3(p*9.,time*.0),2).x-.4)*.035;I=clamp(I*1.25,0.,1.);
-    vec3 e=clamp(vec3(1.9*I-.02,1.75*I*I+.12*I*(1.-I)*0.,.9*I*(1.-I)*(1.-I)*2.2+1.3*pow(I,5.)),0.,1.);
-    vec2 bm=(p-vec2(-.6,-.62))*vec2(1.,1.35);e=mix(e,vec3(.86),smoothstep(.046+w,.046-w,length(bm)));   // (its beam, at the corner as such images give it)
-    o=vec4(pow(e,vec3(.86)),1.)*a*smoothstep(1.,1.-2.*w,r);return;
-  }
   // a stony meteorite, cut and polished: its dark matrix with flecks of metal over the whole lens (stone), and on it, each a flat piece of
   // its own, the round chondrules and the ragged white inclusions (closeups.js slab). S.x: how far it stands out (1) or steps back (-1)
   if(k==${KIND.stone}||k==${KIND.chon}||k==${KIND.cai}){
@@ -173,19 +163,6 @@ void main(){
     }
     float lit=1.02+.16*dot(p,L.xy)*(k==${KIND.stone}?1.:0.),sp=pow(max(dot(N,normalize(L+vec3(-.5*p,1.05))),0.),40.);
     o=vec4(film(al*up*lit*1.12+gl*vec3(1.,.95,.86)*sp*.30),1.)*a*e;return;
-  }
-  if(k==${KIND.bubble}){   // (a ball of gas: clear, its rim bright)
-    float z=sqrt(max(0.,1.-rr)),e=smoothstep(1.,1.-2.*w,r);vec3 n=vec3(p,z),H=normalize(L+vec3(0.,0.,1.));
-    float fr=pow(1.-z,2.2),d=max(dot(n,L),0.),s=pow(max(dot(n,H),0.),60.);
-    float g=(.24+.62*fr+.18*d)*a*e;o=vec4((c*(.55+.7*d+.8*fr))*g+vec3(1.)*s*.42*a*e,g);return;
-  }
-  if(k==${KIND.sun}){
-    // (fine grains, broad patches, some dark spots)
-    float z=sqrt(max(0.,1.-rr)),e=smoothstep(1.+w,1.-w,r);vec3 n=vec3(p,z);
-    float q=w/max(z,.25),g=fbm(n*26.+vec3(time*.2,0.,time*.09),3,26.*q).x,h=fbm(n*3.1+vec3(time*.05,0.,2.),3,3.1*q).x;
-    // (its limb darker, the more so the shorter the light: as the Sun's)
-    vec3 m=1.-vec3(.52,.68,.84)*(1.-z),b=pow(c,vec3(1.35))*m*(1.62+.75*(g-.42)+.6*(h-.42));b*=1.-.6*smoothstep(.66,.74,fbm(n*3.6+9.,3,3.6*q).x);float q1=max(r-1.,0.),cor=(.62*exp(-26.*q1)+.26*exp(-6.*q1))*smoothstep(1.35,1.05,r);
-    o=vec4(film(b*1.12)*e+(1.-e)*cor*mix(vec3(1.,.62,.30),c,.4),e+(1.-e)*cor*.4)*a;return;
   }
   mat3 M=turn(vS.x,vS.y);float lump=k==${KIND.rock}||k==${KIND.ice}?vS.z:0.,R=1.,z=sqrt(max(0.,1.-rr));vec3 n=vec3(p,z),m;vec4 lo=vec4(0.);float e=smoothstep(R+w,R-w,r);
   // (a lumpy one: its surface looked for along the line of sight, from the front inward; e, at its outline, by how near the line passed)
@@ -272,7 +249,9 @@ const compile = (gl, vs, fs) => {
 // What is in the lens at a time: closeups.js fills it. The bodies are painted from the farthest to the nearest
 export class Shot {
   constructor() { this.raw = new Float32Array(FLOATS * MAX); this.buf = new Float32Array(FLOATS * MAX); this.kept = new Map(); this.clear(); }
-  clear() { this.n = 0; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; }
+  // (says: words in it, [x, y, the word's key in words.js story.inside, what it is told, how much of it is seen]; frame: the page's own picture in a
+  // view from farther off, [x, y, half its width, half its height]: lensview.js puts both over it)
+  clear() { this.n = 0; this.says = []; this.frame = null; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; }
   memo(k, make) { let v = this.kept.get(k); if (v === undefined) this.kept.set(k, v = make()); return v; }
   // kind, its place and radius; c colour (linear light), a how much of it is seen, seed its own shape, heat, rough its bumps and craters,
   // tilt and spin its axis, lump how far from round, hue (closeups.js: each kind's use of them stands in the shader)
@@ -284,6 +263,13 @@ export class Shot {
   streak(A, B, w, c, a, { fade = 1, thin = 0.2 } = {}) {
     if (this.n >= MAX || !(a > 0.004)) return;
     this.raw.set([A[0], A[1], A[2], w, KIND.streak, 0, a, fade, c[0], c[1], c[2], thin, B[0], B[1], B[2], 0], FLOATS * this.n++);
+  }
+  say(x, y, key, v = null, a = 1) { if (a > 0.03) this.says.push([x, y, key, v, a]); }
+  // an arrow from A to B, `h` its head
+  arrow(A, B, w, c, a, h = 0.085) {
+    const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, x = (A[0] - B[0]) / l, y = (A[1] - B[1]) / l, even = { fade: 0, thin: 1 };
+    this.streak(B, A, w, c, a, even);
+    for (const s of [0.5, -0.5]) this.streak(B, [B[0] + h * (x * Math.cos(s) - y * Math.sin(s)), B[1] + h * (x * Math.sin(s) + y * Math.cos(s)), B[2]], w, c, a, even);
   }
   // a longer line through the points `at`, of one strength; and one from a head, at[0], that fades and thins to its end
   way(at, w, c, a) { for (let i = 1; i < at.length; i++) this.piece(at[i], at[i - 1], w, c, a, 1, 1); }

@@ -1061,7 +1061,7 @@ export class Engine {
   solidsOf() {
     if (!this.solids?.stage || this.lookId !== 'model') return null;
     const cut = this.r.cut, [a] = this.r.cutPlanes(cut);
-    return { model: String(Model.M.parGen), quiet: !!this.alone, across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, clock: this.r.opt.clock || 0 };
+    return { model: String(Model.M.parGen), quiet: !!this.alone, across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, planets: Model.planets.filter((p) => p.on && p.amp > 0), clock: this.r.opt.clock || 0 };
   }
   marksTick() {
     const run = this.marksRun();

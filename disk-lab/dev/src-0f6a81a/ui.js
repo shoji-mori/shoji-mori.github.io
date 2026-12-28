@@ -1190,7 +1190,7 @@ export class UI {
   showStage(enter = true) {
     const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1, on = !cap.hidden && !$('.spine', cap).hidden;
     this.seatKey();
-    // (how far the story has come: a mark to a stage, in its four chapters)
+    // (how far the story has come: a mark to a stage, in its chapters)
     $('.spine', cap).replaceChildren(...w.chapters.map((_, c) => h('span', { style: `flex:${STAGES.filter((x) => x.chapter === c).length}` }, ...STAGES.flatMap((x, i) => (x.chapter !== c ? [] : [h('i', { class: i < story.i ? 'done' : i === story.i ? 'here' : '' })])))));
     $('.spine', cap).hidden = false;
     this.dismissIntro();
@@ -1203,7 +1203,7 @@ export class UI {
     $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
-    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
+    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung && !s.apart ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
     ladder.classList.toggle('walled', !!s.wall);
     // (each rung a small body, drawn once: lensview.js; plain dots without it)
     this.rungs ||= this.app.lens?.rungs() || [];

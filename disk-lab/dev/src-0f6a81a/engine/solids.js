@@ -27,7 +27,7 @@ export const FOLLOWED = 'rgba(245,248,254,.94)';
 // the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
 export const TIMES = {
   birth: { still: 8 }, matter: { still: 0 }, drift: { still: 9 }, trap: { still: 9 }, unstable: { wait: 0.6, run: 13, still: 9 }, worlds: { still: 4 },
-  life: { run: 13, hold: 3, years: [3e5, 1.2e7], still: 8 },
+  life: { run: 13, hold: 3, years: [F.T_DISK, 1.2e7], still: 4 },   // (from where the stage of the protoplanets stops: the story's clock never goes back while the gas is there)
   snow: { run: 17, hold: 4, years: [1e5, 1e7], still: 9 },
   pebble: { run: 13, hold: 5, years: [3e4, 2e6], still: 9 },
   moon: { run: 16.2, hold: 0.8, still: 9 },
@@ -35,9 +35,9 @@ export const TIMES = {
   ages: { run: 17, hold: 4, years: [4e4, 3e8], still: 7 },
   settle: { run: 11, hold: 4, years: [30, 1e4], still: 7 },
   clump: { run: 11, hold: 6, still: 12 },
-  oligarch: { run: 13, hold: 5, years: [1e4, 1e8], still: 10 },
+  oligarch: { run: 13, hold: 5, years: [3e4, F.T_DISK], still: 13 },   // (as long as the gas is there: the outer ones are not done by then)
   gas: { wait: 2.5, run: 7, still: 99 }, migrate: { wait: 2, run: 9, still: 99 },
-  impact: { wait: 3, run: 18, hold: 6, years: [1e6, 2e8], still: 24 }
+  impact: { wait: 1.5, run: 18, hold: 6, years: [1e6, 2e8], still: 22.5 }
 };
 // where a stage is at t: u, the share of its run done; years, the model's time; fade, how much of it is seen as it ends and begins again
 export function clockOf(id, t) {
@@ -97,6 +97,9 @@ export const heirs = (all) => { const out = [all.filter((b) => b.into < 0).reduc
 let hits = null;
 export const hitsSeen = () => (hits ||= heirs(F.impacts()).map((b) => b.t0 * TIMES.impact.run).filter((x) => x > 0).reduce((l, x) => (l.length && l[0] - x < 4 ? l : [x, ...l]), []));
 
+// When the protoplanet that eats pebbles is heavy enough to hold them off, s of its stage's run: in the disk and in the magnifier
+export function pebblesStop(a = 5.2) { const full = F.hold(a), { run } = TIMES.pebble; let lo = 0, hi = run; for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (F.onPebbles(clockOf('pebble', x).years, a) < 0.999 * full) lo = x; else hi = x; } return lo; }
+
 // how fast a body at R goes round (rad s^-1): once in P seconds at R0, as Kepler has it, but not much faster close to the star, where
 // the eye could not follow
 const turnRate = (R, R0, P) => TAU / P / (Math.pow(R / R0, 1.5) + 0.12);
@@ -137,6 +140,8 @@ const DRAW = {
       pic.wake(a, ph, 0.5, 'body', 0.8, 1.6); pic.body(P, 6 + 1.6 * Math.log10(F.SOLAR[id][1]), id);
       if (pic.scale * a > 34) pic.word(P, o.names[id], 11);
     });
+    // (a place in it, for the magnifier and the graph: any would do; on the magnifier's side of the star, between two of the orbits)
+    pic.spot = pic.round(14, pic.az + (o.left ? -1.9 : 1.25)); pic.tell = { r: 14 };
   },
   // on the cut's face: grains that grow and sink to the midplane, from the inside out
   settle(pic, t, o) {
@@ -296,7 +301,7 @@ const DRAW = {
     const p = o.planet;
     if (!p) return;
     const [x, y] = planetPosOf(p, o.clock), turned = Math.atan2(y, x);
-    pic.mark = [x, y, 0];   // (the magnifier shows where such a journey may end, not a place in this picture)
+    pic.spot = [x, y, 0];
     pic.ring(o.from, 'orbit', 0.75, 1.2, [6, 6]); pic.beside(o.from, 0.35, o.words.first); if (p.a > 2.6 * o.snow) pic.beside(o.snow, 0.5, o.words.line, 'plain');
     pic.ring(p.a, 'body', 0.4, 1.1);
     // (the way it came: round and round, and in, fading: its last turns from where it was, far fewer than they are)
@@ -355,6 +360,11 @@ const DRAW = {
   // they begin, ever less as they widen (it keeps the spin it has). Whole ways, faint, and gas that runs along them; less as less is left
   life(pic, t, o) {
     const { years, fade } = clockOf('life', t), left = (1 - ss(Math.log(2e6), Math.log(8e6), Math.log(years))) * fade;
+    // (the giants, which stay as the gas goes: where they stand when the next stage begins)
+    Object.keys(F.GIANTS).forEach((id, i) => {
+      const p = o.planets?.[i], a = F.giantAt(id, 1e5), P = p ? [...planetPosOf(p, o.clock).slice(0, 2), 0] : pic.round(a, [0.4, 2.6, 4.3, 5.75][i] + turnRate(a, 12, 7) * t);
+      pic.body(P, [6, 5.4, 4.2, 4.2][i], id, 1, 0.3); if (id === 'jupiter' || id === 'neptune') pic.word(P, o.names[id], 9);
+    });
     if (!(left > 0.02)) return;
     // (x: how far along, 0 to 1. The angle it goes round by: the spin it left with times the time spent, both falling as 1 / R^2 and with
     // its speed; so nearly all of it close to the disk)
@@ -373,9 +383,9 @@ const DRAW = {
   },
   // pebbles come in to the planet's outer gap edge, where the pressure is the highest, and stay; those inside have gone on to the star
   trap(pic, t, o) {
-    const p = o.planet, a = p ? p.a : 7, Rt = p && p.trap && p.trap.R > a ? p.trap.R : 1.36 * a, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
+    const p = o.planet, a = p ? p.a : 5.2, Rt = p && p.trap && p.trap.R > a ? p.trap.R : 1.36 * a, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
     // (the way in ends where this planet's pressure peak is: worked out again when the planet is another or has moved)
-    if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(26, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
+    if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(3.7 * a, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
     const { way } = kept;
     if (p) pic.body([...planetPosOf(p, o.clock).slice(0, 2), 0], 6.5, 'jupiter', 1, 0.3);
     for (let i = 0; i < 640; i++) {
@@ -383,14 +393,15 @@ const DRAW = {
       const w = TAU * rnd(i, turn, 27) + ph + spin(Rt) * stay;
       pic.grain(pic.round(R + off, w), pic.round(R + off, w - 0.16 * spin(R)), 0.65 + 1.45 * rnd(i, 4, 26) ** 2, F.icy(R) > 0.5 ? 'ice' : 'rock', (0.55 + 0.45 * rnd(i, 5, 26)) * end);
     }
-    pic.beside(1.04 * Rt, -2.95, o.words.peak); pic.mark = pic.round(Rt, -2.95); pic.beside(o.snow, 0.5, o.words.line, 'plain');
+    // (where the ring of them is on the magnifier's side of the star)
+    const side = pic.az + (o.left ? -TAU / 4 : TAU / 4); pic.beside(1.04 * Rt, side, o.words.peak); pic.spot = pic.round(Rt, side); pic.beside(o.snow, 0.5, o.words.line, 'plain');
   },
   // a protoplanet that eats the pebbles going by; once heavy enough it holds them off, and none come to the inner disk
   pebble(pic, t, o) {
-    const { years, s, fade } = clockOf('pebble', t), a = 5.2, spin = (R) => turnRate(R, 5.2, 8), T = 15, way = pic.memo('way', () => wayIn(17, 0.5, T, (R) => Math.pow(R, 0.35), spin)), ph0 = 0.9 + spin(a) * t, m = F.onPebbles(years, a), full = F.hold(a);
+    const { years, s, fade } = clockOf('pebble', t), a = 5.2, spin = (R) => turnRate(R, 5.2, 8), T = 15, way = pic.memo('way', () => wayIn(17, 0.5, T, (R) => Math.pow(R, 0.35), spin)), ph0 = 0.9 + spin(a) * t, m = F.onPebbles(years, a);
     const at = pic.memo('at', () => { let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const x = (lo + hi) / 2; if (way(x)[0] > a) lo = x; else hi = x; } return lo; });
     // (when it holds them off, s of the stage's time)
-    const stop = pic.memo('stop', () => { let lo = 0, hi = 13; for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (F.onPebbles(clockOf('pebble', x).years, a) < 0.999 * full) lo = x; else hi = x; } return lo; }), since = s - stop, edge = 1.2 * a;
+    const stop = pic.memo('stop', () => pebblesStop(a)), since = s - stop, edge = 1.2 * a;
     const gate = pic.memo('edge', () => { let lo = 0, hi = 1; for (let j = 0; j < 24; j++) { const x = (lo + hi) / 2; if (way(x)[0] > edge) lo = x; else hi = x; } return lo; });
     const P = pic.round(a, ph0);
     for (let i = 0; i < 640; i++) {
@@ -508,13 +519,13 @@ const DRAW = {
   },
   // another star's planets beside our own, to one scale: the six of Kepler-11 within the orbit of Venus
   worlds(pic, t, o) {
-    pic.marks = [];   // (those that are in the graph: the sixth's mass is not known, form.js KEPLER11)
+    pic.marks = [];   // (the six in the magnifier; the graph has five of them, the mass of g is not known: form.js KEPLER11)
     pic.beside(F.KEPLER11.at(-1)[0], pic.az + 2.5, o.words.kepler, 'rock');
     for (const id of ['mercury', 'venus', 'earth']) { const a = F.SOLAR[id][0]; pic.ring(a, 'orbit', 0.5, 1, [4, 6]); pic.beside(a, -0.95, o.words.orbitOf(o.names[id])); }
-    F.KEPLER11.forEach(([a, r, name, m], i) => {
-      const ph = 0.8 + 2.39996 * i + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph); if (m) pic.marks.push(P);
+    F.KEPLER11.forEach(([a, r, name], i) => {
+      const ph = 0.8 + 2.39996 * i + turnRate(a, 0.2, 7) * t, P = pic.round(a, ph); pic.marks.push(P);
       pic.ring(a, 'rock', 0.6, 1.1); pic.wake(a, ph, 0.8, 'rock', 0.8, 1.6); pic.body(P, 2.6 * r, ['venus', 'uranus', 'neptune', 'uranus', 'venus', 'neptune'][i]);
-      if (pic.scale * a > 60) pic.word(P, name, m ? 14 : 10);
+      if (pic.scale * a > 60) pic.word(P, name, 14);
     });
   }
 };
@@ -834,7 +845,7 @@ class Picture {
 
 export class Solids {
   // art: the small balls' pictures (lensview.js art); lens: the magnifier over the picture, { x, y, r } in CSS px, or null
-  constructor() { this.art = null; this.lens = null; this.rule = null; this.sunward = null; this.stage = null; this.data = {}; this.t = 0; this.amp = 0; this.kept = new Map(); this.key = ''; this.motes = new Motes(); }
+  constructor() { this.art = null; this.lens = null; this.rule = null; this.sunward = null; this.place = {}; this.stage = null; this.data = {}; this.t = 0; this.amp = 0; this.kept = new Map(); this.key = ''; this.motes = new Motes(); }
   // a stage from its beginning (null: none)
   set(stage, data = {}) { this.stage = DRAW[stage] ? stage : null; this.data = data; this.t = 0; this.amp = 0; this.kept.clear(); }
   // o: model, a word that changes with the model; across, along the face of a cut; snow, the snow line; planet, the first that is on
@@ -852,6 +863,9 @@ export class Solids {
     // (which way the star is on the screen from what the magnifier shows: its light comes from there in the magnifier too, lensview.js)
     const at = pic.spot && pic.sun && pic.at(pic.spot), sx = at ? pic.sun[0] - at[0] : 0, sy = at ? at[1] - pic.sun[1] : 0, far = Math.hypot(sx, sy);
     this.sunward = far > 20 ? [sx / far, sy / far] : null;
+    // (and for a close-up that is laid as its place lies here: how far round the star that is from the eye's side, how high the eye is; and how
+    // much the picture shows, au to either side and up and down)
+    this.place = { ...(at ? { w: pic.from(pic.spot), tilt: pic.tilt } : {}), view: [W / 2 / pic.scale, H / 2 / pic.scale] };
     if (bed) this.dust.draw(cam, W, H, pic.dd, { quiet: o.quiet, t: this.t, amp: this.amp, sun: pic.sun, motes: bed.n === 0 ? null : { ...bed, key: this.stage + (bed.key || '') }, shade: bed.shade, gain: bed.gain, veil: bed.veil });
     pic.over = this.lens;
     pic.paint(this.art);
