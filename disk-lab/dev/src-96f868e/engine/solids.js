@@ -429,9 +429,10 @@ const DRAW = {
   },
   // a heavy disk's own gravity: arms gather in the gas itself (stirOf, diskmap.js), and in them clumps, some of which hold together. Over
   // the picture: some of the gas on its way through the arms, slower where they are, and what the clumps become
-  // (at the height of the surface that the starlight shows, where the arms are seen, LIFT scale heights up)
+  // (at the height of the surface that the starlight shows, where the arms are seen, LIFT scale heights up; seen from the side, where that
+  // height shows for what it is, in the disk's middle plane: there they had hung in the air over the disk)
   unstable(pic, t) {
-    const LIFT = 3.2;
+    const LIFT = 3.2 * Math.sign(pic.tilt) * overOf(pic.tilt);
     const c = TIMES.unstable, s = Math.max(0, t - c.wait), at = clumpsAt(s), from = pic.memo('from', () => spread(6, 33)), on = ss(1, 4, s);
     for (let i = 0; i < 420; i++) {
       const R0 = from(rnd(i, 1, 33)), w0 = TAU * rnd(i, 2, 33) + ARMS.rate(R0) * s, z = (LIFT + rnd(i, 3, 33) - 0.5) * Hof(R0);
@@ -555,6 +556,8 @@ Object.assign(LIT, { rock: [1, 0.6, 0.28], ice: [0.62, 0.82, 1], dust: [1, 0.85,
 const GLINT = { rock: [1, 0.8, 0.58], mercury: [1, 0.96, 0.9], ice: [0.7, 0.87, 1] };
 // what the dust layer shows under a stage: its motes (from lo to hi au, their turn once in P seconds at R0) and how much it dims the disk
 // (sig: how much dust there is at R against the smooth disk, the model's own: gone in a planet's gap, heaped at its pressure peak)
+// (over: how far the eye is over the disk's plane or under it, 0 seen from the side to 1 from above: tilt, rad)
+const overOf = (tilt) => ss(0.08, 0.32, Math.abs(tilt));
 const NONE = [0, 0, 0, 1], gapped = (o) => ({ tint: [1.4 * o.snow, 1.9 * o.snow], sig: (R) => Math.min(2.5, pebbleAll(R)), key: o.planet ? `${o.planet.a.toFixed(2)},${o.planet.m.toFixed(3)}` : '' });
 // (veil: outside a radius, from-to au, the disk's own colours give way to the slate of icy dust: all of it in the star's orange, rock and
 // ice were told apart nowhere. Where the disk's own shape tells, a gap and its walls, it is not covered but takes that colour: iceOf)
@@ -574,7 +577,8 @@ const BED = {
   oligarch: (o) => ({ lo: 0.3, hi: 30, R0: 4, P: 9, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
   pebble: (o) => ({ lo: 0.4, hi: 30, R0: 5.2, P: 8, flux: 0.5, shade: [0.1, 0.42, 0.86, 0.4], ...icy(1.6 * o.snow, 0.78) }),
   gas: (o) => ({ lo: 0.6 * (o.planet?.a || 5), hi: 1.6 * (o.planet?.a || 5), R0: 5, P: 60, flux: 0.3, shade: [0.35, 0.4, 0.8, 0.4], ...gapped(o) }),
-  unstable: { lo: 5, hi: 40, R0: 14, P: 15, flux: 0.2, shade: [0, 0.2, 0.75, 0.4] },
+  // (the settled dust of so thick a disk is not seen from the side)
+  unstable: (o) => ({ lo: 5, hi: 40, R0: 14, P: 15, flux: 0.2 * o.over, shade: [0, 0.2, 0.75, 0.4] }),
   migrate: (o) => ({ lo: 0.6, hi: 40, R0: 8, P: 12, flux: 0.45, shade: [0.1, 0.42, 0.86, 0.4], ...gapped(o) }),
   impact: { lo: 0.2, hi: 3.2, R0: 1, P: 5.5, flux: 0.16, shade: NONE, tint: [1.2, 3.5] },
   moon: { lo: 0.2, hi: 3, R0: 1, P: 9, flux: 0.1, shade: NONE, tint: [1.2, 3.5] },
@@ -653,7 +657,10 @@ class Picture {
   band(Ps, w, rgb, a) {
     if (!this.dust || !(a > 0.02)) return;
     const n = Ps.length - 1, at = Ps.map((P) => this.at(P));
-    for (let i = 1; i < n; i++) if (at[i] && at[i - 1]) this.shine(at[i], w / 0.46, rgb, a * Math.sin(Math.PI * i / n) ** 2, Math.min(1, Math.hypot(at[i][0] - at[i - 1][0], at[i][1] - at[i - 1][1]) / (2.5 * w)));
+    for (let i = 1; i <= n; i++) if (at[i] && at[i - 1]) {
+      const [p, q] = [at[i - 1], at[i]], far = Math.hypot(q[0] - p[0], q[1] - p[1]), m = Math.min(40, Math.max(1, Math.ceil(far / w)));   // (seen from the side they stand far apart: then more of them between)
+      for (let j = 1; j <= m; j++) this.shine([p[0] + (q[0] - p[0]) * j / m, p[1] + (q[1] - p[1]) * j / m], w / 0.46, rgb, a * Math.sin(Math.PI * (i - 1 + j / m) / n) ** 2, Math.min(1, far / m / (2.5 * w)));
+    }
   }
   // (in so many straight pieces that none leaves the circle by more than a sixth of a pixel; and fainter where the ring is so small that
   // several of them would run together about the star)
@@ -887,7 +894,7 @@ export class Solids {
   // o: model, a word that changes with the model; across, along the face of a cut; snow, the snow line; planet, the first that is on
   draw(g, cam, W, H, dpr, o) {
     if (this.key !== o.model) { this.key = o.model; this.kept.clear(); }
-    const B = this.dust?.ok ? BED[this.stage] : null, bed = typeof B === 'function' ? B({ ...this.data, ...o }, this.t) : B, pic = new Picture(g, cam, W, H, this.amp, this.kept, dpr, this.motes, this.stage);
+    const B = this.dust?.ok ? BED[this.stage] : null, bed = typeof B === 'function' ? B({ ...this.data, ...o, over: overOf(Math.atan2(cam.pos[2], Math.hypot(cam.pos[0], cam.pos[1]))) }, this.t) : B, pic = new Picture(g, cam, W, H, this.amp, this.kept, dpr, this.motes, this.stage);
     pic.t = this.t; pic.dust = bed ? this.dust : null; pic.dd = bed ? this.dust.px(W, H, dpr) : dpr;   // (its pixels to a CSS pixel)
     if (!bed) this.dust?.clear?.();
     g.setTransform(dpr, 0, 0, dpr, 0, 0);

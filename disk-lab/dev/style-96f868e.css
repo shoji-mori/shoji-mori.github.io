@@ -809,6 +809,7 @@ dialog#news p.old a{color:var(--accent)}
 #video .chip{background:var(--wash-2)}   /* (Cancel, flat on the dark cover, not on the picture: a fill that still reads as a button) */
 #video .chip:hover{background:rgba(255,255,255,.18)}
 #panel .cite{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--wash);font-size:12px;line-height:1.5;color:var(--text);user-select:all;overflow-wrap:anywhere}
+#panel .cite span{color:var(--text-3)}   /* (what the page is, in brackets: the citation holds without it) */
 
 /* the presenter: the picture alone (with its names, the key and the scale), the cursor hidden when still; a black screen on B */
 #app[data-present] #top .tools,#app[data-present] .brand .place,#app[data-present] #dock,#app[data-present] #panel,#app[data-present] #caption,

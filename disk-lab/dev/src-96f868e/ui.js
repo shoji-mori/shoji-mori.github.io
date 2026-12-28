@@ -18,7 +18,7 @@ import { storyNumbers, yearsAt } from './story.js';
 import { WHOLE } from './film.js';
 import { plotOf } from './plot.js';
 import { EX_SIZE, EX_FPS, EX_HOLD, videoOpt, setVideoOpt, planVideo, videoConfig, videoAsked, makeVideo, cancelVideo, videoOffered } from './video.js';
-import { citeLine, markShown, setMarkShown, qrFor } from './share.js';
+import { citeLine, citeParts, markShown, setMarkShown, qrFor } from './share.js';
 import { OP_KEYS, OP_LOOKS, COL_OF, colValue, opPos, opOf, wbPos, wbOf, stPos, stOf, factorText } from './palette.js';
 import { replayOpening } from './opening.js';
 import { versionText, openNews } from './changelog.js';
@@ -427,7 +427,7 @@ export class UI {
       body.append(h('div', { class: 'toggles opt', style: 'margin-top:8px' }, h('label', {}, lg, w.share.large)));
       body.append(h('p', { class: 'note' }, this.join(w.share.note, w.share.letters)));
       body.append(h('h4', { style: 'margin-top:16px' }, w.cite.title), h('p', { class: 'note', style: 'margin-top:2px' }, w.cite.lead),
-        h('p', { class: 'cite' }, citeLine()),
+        h('p', { class: 'cite' }, ...citeParts().map((s, i) => (i === 1 ? h('span', {}, s) : s))),
         h('div', { class: 'panelRow', style: 'margin-top:8px' },
           h('button', { type: 'button', class: 'chip', on: { click: ev => this.copy(citeLine(), w.cite.copied, ev.currentTarget) } }, w.cite.copy)));
     }

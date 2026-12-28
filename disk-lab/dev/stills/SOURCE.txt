@@ -1,6 +1,6 @@
 Disk Lab stills: the nine places as the page shows them at first, with their names and keys, in Japanese and English, wide (2400 x 1200)
-and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-24: snow, heat and deadzone by v2.5
-(commit f759b7a), mm by v2.6 on 2026-12-28 (commit f42d3d8), the others by v2.4 (commit 4ca7f33; v2.5 and v2.6 draw them alike). src/stills.js shows them.
+and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-24: snow and heat by v2.5
+(commit f759b7a), mm and deadzone by v2.6 on 2026-12-28 (commits f42d3d8 and cbf32a6), the others by v2.4 (commit 4ca7f33; v2.5 and v2.6 draw them alike). src/stills.js shows them.
 
 To make them again (from the repository's root, in a browser with WebGL 2 on a screen with 2 device pixels a CSS pixel):
   python3 ver2/tools/disk-lab-v2/serve.py --root . --port 8686 --save-dir DIR
@@ -14,10 +14,10 @@ Then write the sums below anew (shasum -a 256 ./*.webp); to check them: grep web
 0174880ca4ebc720463dbb8eff3960fad5af495edcfc765bed73dc3636ef3904  ./afar-en-wide.webp
 d73bebe7cd99972bdef08568eaeb5f76e031ec35760f3066000a3f1358084520  ./afar-ja-tall.webp
 ace9109515ef6f154d77d5d4e135ee74344ca6b2273738da98f3b3aa2686b0ac  ./afar-ja-wide.webp
-73ea4dd29305c5e8eb178b3e46141ce279ef8857c3c98800ec1e21834142431d  ./deadzone-en-tall.webp
-77f205e02181f74921f2ad2debc357dd8973597065a9925f6c7dc6d4e3aec256  ./deadzone-en-wide.webp
-377f443eb922fc08711c7160a5054492ec13c000c32f4808fd4e79f9b6859302  ./deadzone-ja-tall.webp
-a50f59db403ffac6b733aec7167bede38226a08ab3c9472fcb4a2b9ea2e52f9f  ./deadzone-ja-wide.webp
+c31d1b49e783156fd61cbe62e3f3bbad4a9ccca0fa922b0556bc8387b1e3cf0e  ./deadzone-en-tall.webp
+b41993c3ae7a331c16e18a7fe851e011bc820c597c15345cbfc467207196b8e5  ./deadzone-en-wide.webp
+19e4fe1320bcf3627d07ad62e30224445afaef22f94f6fb9606c08757373cd94  ./deadzone-ja-tall.webp
+cc21b8dc83123bda6e880e784f1598f7cb9652b63d07e3c369762cf45bc3af1d  ./deadzone-ja-wide.webp
 88f2f5473f87def809b71deaa148ab9b86f6683a90f64d5926845f056f2687ce  ./heat-en-tall.webp
 32e6bee56780f59120c44591f44024c179fd10488e69de92d082361538385172  ./heat-en-wide.webp
 dded518ced5eb32b18d1341d825fb8a123187efcd53ce3faa617c0441de6591c  ./heat-ja-tall.webp

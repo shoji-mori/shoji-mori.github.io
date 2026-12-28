@@ -10,7 +10,9 @@ import { VERSION } from './changelog.js';
 // localhost), whose own address the audience could not open. (Published at /disk-lab-next/ beside the first Disk Lab on
 // 2026-12-08; at /disk-lab/ since 2026-12-10, the first one at /disk-lab-old/: the owner's choices. The version is the record of updates' latest: changelog.js.)
 export const SITE = { url: 'https://shoji-mori.github.io/disk-lab/', year: 2026, version: VERSION };
-export const citeLine = () => `Mori, S. ${SITE.year}, Disk Lab: an interactive model of a protoplanetary disk (v${SITE.version}), ${SITE.url}`;
+// (in three parts, for the panel: the middle one, in its brackets, set fainter there, so that it is seen that the line stands without it)
+export const citeParts = () => [`Mori, S. ${SITE.year}, Disk Lab`, ' (an interactive model of a protoplanetary disk)', ` [v${SITE.version}], ${SITE.url}`];
+export const citeLine = () => citeParts().join('');
 
 // ---- the mark ----
 const KEEP_MARK = 'dl-dev-mark';

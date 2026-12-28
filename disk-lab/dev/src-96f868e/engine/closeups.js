@@ -290,25 +290,29 @@ export const CLOSEUPS = {
     // speed, 0.45 of what it takes to leave the big one: so it catches from 2.4 times its own radius. Their orbits lean and are not round, so
     // they come from any direction, more or less that way)
     b.light = [-0.8, 0.12, 0.6];
-    const R = 0.21, gm = 0.067, v = 0.45 * Math.sqrt(2 * gm / R), lay = ([x, y, z], side) => (side > 0 ? [y, -x, z] : [-y, x, z]), way = (y, z) => pass(y, z, v, gm, 0.97 * R), turned = (at, w) => at.map(([x, y, z]) => [x * Math.cos(w) - y * Math.sin(w), x * Math.sin(w) + y * Math.cos(w), z]);
-    const ways = b.memo('ways', () => Array.from({ length: 40 }, (_, i) => { const side = i % 2 ? 1 : -1, w = way(0.05 + 0.95 * rnd(i, 1, 91), 0.16 * (rnd(i, 2, 91) - 0.3)); return { hit: w.hit, at: turned(w.at.map((p) => lay(p, side)), 2.4 * (rnd(i, 7, 91) - 0.5)) }; }));
+    const R = 0.21, gm = 0.067, v = 0.45 * Math.sqrt(2 * gm / R), lay = ([x, y, z], side) => (side > 0 ? [y, -x, z] : [-y, x, z]), turned = (at, w) => at.map(([x, y, z]) => [x * Math.cos(w) - y * Math.sin(w), x * Math.sin(w) + y * Math.cos(w), z]);
     b.back = { ...COLD, haze: 0.45, stars: 0.5, flow: [0, -0.05] };
-    // (its orbit, a line on which it moves on: the marks fall behind it; the way it has come, and the way it goes)
+    // (its orbit, a line on which it moves on: the marks fall behind it; and the way it goes)
     const D = 0.17, orbit = (y) => [-0.07 * y * y, y, -0.05];
     for (let y = 1.2 - ((0.16 * t) % D); y > -1.2; y -= D) if (Math.abs(y) > R + 0.02) b.way([orbit(y), orbit(y - 0.45 * D)], 0.0055, [0.92, 0.95, 1], 0.42);
-    b.trail(Array.from({ length: 9 }, (_, i) => orbit(-0.9 * R - 0.1 * i)), 0.018, [1, 0.8, 0.55], 0.26, { point: false });
     b.arrow(orbit(R + 0.07), orbit(R + 0.42), 0.013, [1, 0.8, 0.5], 0.95); b.say(0.3, R + 0.38, 'ahead'); b.say(-0.76, 0, 'star');
     b.add('rock', 0, 0, 0, R, { c: [0.5, 0.38, 0.3], rough: 0.9, lump: 0.05, seed: 3, tilt: 0.3, spin: 0.12 * t });
-    // (whole ways past it, from as many directions: those that meet it, those that go by)
-    const lines = b.memo('lines', () => [1, -1].flatMap((side) => [0.1, 0.24, 0.38, 0.56, 0.75, 0.95].map((y, j) => { const w = way(y, 0); return { hit: w.hit, pts: bend(turned(w.at.map((p) => lay(p, side)), 0.4 * ([2, 5, 0, 4, 1, 3][j] - 2.5) + 0.1 * side)) }; })));
-    for (const { pts, hit } of lines) b.way(pts, 0.004, hit ? WARM : [0.5, 0.62, 0.85], hit ? 0.4 : 0.17);
+    // (whole ways past it, from as many directions: those that meet it, those that go by. The bodies go along these and no others, so that
+    // each is seen to be turned by the pull: on ways of their own, not drawn, they looked as if they went anywhere)
+    const ways = b.memo('ways', () => [1, -1].flatMap((side) => [0.12, 0.3, 0.46, 0.62, 0.9].map((y, j) => {
+      const { at, hit } = pass(y, 0, v, gm, 0.97 * R), way = turned(at.map((p) => lay(p, side)), 0.5 * ([3, 0, 4, 1, 2][j] - 2) + 0.12 * side); return { hit, at: way, pts: bend(way) };
+    })));
+    for (const { pts, hit } of ways) b.way(pts, 0.0042, hit ? WARM : [0.5, 0.62, 0.85], hit ? 0.5 : 0.3);
     ways.forEach(({ at, hit }, i) => {
-      const T = at.length * 0.012, wait = hit ? 0.8 : 0.4, s = (t * 0.9 + rnd(i, 4, 91) * 9) % (T + wait);
-      if (s < T) {
-        const j = s / T, p = along(at, j), on = ss(0, 0.06, j) * (hit ? 1 : 1 - ss(0.94, 1, j)), c = hit ? WARM : [0.6, 0.72, 0.95];
-        b.trail([0, 1, 2, 3, 4].map((n) => along(at, j - 0.014 * n)), 0.0062, c, 0.7 * on, { point: false });
-        b.add('rock', ...p, 0.016 + 0.014 * rnd(i, 5, 91), { c: DARK.map((v) => v * 1.7), rough: 0.7, lump: 0.45, seed: i, spin: t, a: on });
-      } else if (hit) { const e = (s - T) / 0.5, p = at.at(-1).map((v) => v * 1.0); b.add('glow', p[0], p[1], p[2] + 0.12, 0.045 + 0.05 * e, { c: [1, 0.72, 0.42], a: 0.8 * (1 - ss(0, 1, e)) }); }
+      const T = at.length * 0.012, wait = hit ? 0.8 : 0.4, n = Math.max(2, Math.round(T / 1.5)), turn = T + wait;
+      for (let k = 0; k < n; k++) {
+        const s = (t * 0.9 + (k + 0.6 * rnd(i, k, 91)) * turn / n + 3 * i) % turn, seed = 10 * i + k;
+        if (s < T) {
+          const j = s / T, p = along(at, j), on = ss(0, 0.06, j) * (hit ? 1 : 1 - ss(0.94, 1, j)), c = hit ? WARM : [0.6, 0.72, 0.95];
+          b.trail([0, 1, 2, 3, 4].map((m) => along(at, Math.max(0, j - 0.014 * m))), 0.0062, c, 0.7 * on, { point: false });
+          b.add('rock', ...p, 0.018 + 0.014 * rnd(seed, 5, 91), { c: DARK.map((x) => x * 1.7), rough: 0.7, lump: 0.45, seed, spin: t, a: on });
+        } else if (hit) { const e = (s - T) / 0.5, p = at.at(-1); b.add('glow', p[0], p[1], p[2] + 0.12, 0.045 + 0.05 * e, { c: [1, 0.72, 0.42], a: 0.8 * (1 - ss(0, 1, e)) }); }
+      }
     });
   },
   // pebbles past a protoplanet: the gas slows those that come near, and they fall in, winding round it. (Seen from the side that the disk is seen from, the
