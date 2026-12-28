@@ -22,6 +22,7 @@ import { takeOldLink } from './oldscenes.js';
 import { openingWanted, startOpening } from './opening.js';
 import { LensView } from './lensview.js';
 import { Story } from './story.js';
+import { Film } from './film.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
 // display options still starts on the whole disk, with the picture unobstructed.
@@ -527,7 +528,7 @@ async function start() {
     onFlight: (on) => { if (!on) app.writeHash(); }
   });
   app.talk = new Talk(app);
-  app.story = new Story(app); app.lens = new LensView(app);
+  app.story = new Story(app); app.lens = new LensView(app); app.film = new Film(app);
   app.ui = new UI(app);
   // the first view: the link's, or its place's, or the whole disk (the place's field lines unless the link hides them)
   app.applyShow();
@@ -575,7 +576,7 @@ async function start() {
   let lastInput = performance.now(), restT = 0, lastX = -1, lastY = -1;
   // (while how planets form is told, whose stages move as they are read: longer; it is no reason to keep the picture from resting)
   const restWait = () => (app.story.on && !document.hidden ? (document.hasFocus() ? 300000 : 120000) : document.hidden || !document.hasFocus() ? 15000 : (e.coarse || window.innerWidth <= 640 ? 30000 : 60000));
-  const restExempt = () => !!(app.talk.playing || app.talk.presenting || (app.ui.tour && !app.ui.tour.story) || videoBusy() || app.opening);
+  const restExempt = () => !!(app.film.playing || app.talk.playing || app.talk.presenting || (app.ui.tour && !app.ui.tour.story) || videoBusy() || app.opening);
   const armRest = app.armRest = () => {
     clearTimeout(restT);
     restT = 0;
@@ -597,6 +598,7 @@ async function start() {
       lastX = ev.clientX; lastY = ev.clientY;
     }
     lastInput = performance.now();
+    if (app.film.paused) return;   // (stopped by the visitor: it stays so while the picture is turned)
     if (e.resting) e.rest(false);
     if (app.restClock) {
       const space = ev.type === 'keydown' && ev.key === ' ' && !(ev.target && ev.target.closest && ev.target.closest('input, textarea, select, dialog, button, a, summary'));
@@ -621,7 +623,7 @@ async function start() {
   e.setHidden(document.hidden);
   // (the presenter's keys first, before the page's own: its arrows step the scenes, not the view)
   // (while a video is made the page's keys do nothing: its cover's Cancel alone is at hand, video.js)
-  window.addEventListener('keydown', (ev) => { if (videoBusy() || app.talk.key(ev)) ev.stopImmediatePropagation(); }, { capture: true });
+  window.addEventListener('keydown', (ev) => { if (videoBusy() || app.talk.key(ev) || app.film.key(ev)) ev.stopImmediatePropagation(); }, { capture: true });
   window.addEventListener('beforeunload', (ev) => { if (videoBusy()) { ev.preventDefault(); ev.returnValue = ''; } });
   // (and the pointer hidden while it is still)
   window.addEventListener('pointermove', () => {

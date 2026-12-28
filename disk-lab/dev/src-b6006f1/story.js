@@ -77,7 +77,7 @@ export class Story {
     if (i >= STAGES.length) { this.app.ui.endTour(); return; }
     if (i >= 0) this.go(i);
   }
-  // (fly: false where the eye is moved by what calls it, a scene)
+  // (fly: false where the eye is moved by what calls it, a scene; or how it flies, view.js flightPath: film.js)
   go(i, { view = null, quiet = !this.app.ui.tour, fly = true } = {}) {
     const { app } = this, { engine: e, ui } = app, s = STAGES[i];
     this.busy = true;
@@ -95,7 +95,7 @@ export class Story {
     app.lens?.show(s.id);
     if (quiet) { ui.hideCaption(); ui.showTold(); } else ui.showStage();
     ui.updateKey(app.faceMaps);
-    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : {}); }
+    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : fly === true ? {} : fly); }
     this.busy = false;
     this.tick();
     app.writeHash();
@@ -120,6 +120,7 @@ export class Story {
     this.gasWas = gas;
     app.lens?.place();
     app.ui.stageNow(t);
+    if (!this.busy) app.film?.tick();
   }
   // the share seen of each part of the picture (palette.js OP_KEYS: the gas, the pebbles) while it is told
   see(op) { const s = this.stage; return s ? op.map((v, k) => (k > 1 ? v : v * s.see[k] * (k ? 1 : this.gas))) : op; }
@@ -131,6 +132,7 @@ export class Story {
   // its end. restore: what the visitor had before is set again (not where another place, a scene or a link sets its own)
   end({ restore = true } = {}) {
     if (!this.on) return;
+    this.app.film?.stop();
     const { app } = this, st = app.state, s = this.stage, own = samePlanets(this.set, st.planets);
     clearInterval(this.timer);
     this.on = false; this.busy = true; this.gas = 1;

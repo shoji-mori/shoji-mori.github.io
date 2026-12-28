@@ -2,14 +2,17 @@
 // thousand motes of dust go round with the gas (placed by the GPU alone, from a seed each and the time), and what a stage's own solids
 // give (solids.js: a place on the screen, where it was a moment ago, a colour, a flux). All of it is light: each mote is smeared along
 // its way as in an exposure, its flux kept, summed in half floats, with the glow that bright points have in a lens, and then through one
-// curve onto the page. The canvas is premultiplied, so a pixel of alpha 0 adds its light to the disk; what alpha there is dims the disk
-// beneath (its middle tones are deepened towards the picture's edges, so that the star and the dust are what is bright).
+// curve onto the page. The canvas is premultiplied, so a pixel of little alpha adds its light to the disk; what alpha there is dims the
+// disk beneath (its middle tones are deepened towards the picture's edges, so that the star and the dust are what is bright). Never of none:
+// some browsers leave out a pixel of alpha 0 whatever its light, and a black patch stood over the star (OUT_FS).
 
+import { BALL, BALL_FS, BALL_VS } from './balls.js';
 import { bindTex, FULLSCREEN_VS, freeTarget, program, target } from './gl.js';
 
 const HALF = (gl) => [{ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR }];
 // (where a machine cannot keep up, step by step: the share of the motes, the pixels to one of the canvas's)
 const STEPS = [[1, 1], [0.55, 1], [0.4, 0.7], [0.2, 0.5]], SHARE = 130000, MOST = 9;   // (SHARE: as many motes as the stages' fluxes are set for: fewer are each the brighter)
+const FRONT = 0.2;   // (the share of the motes that passes before the bodies)
 const STRIDE = 11;   // (a streak: x0 y0 x1 y1 in device px from the top left, its colour, its light, its width, how strong at its head and end; an end < 0: a mote)
 
 const QUAD = `
@@ -87,7 +90,7 @@ uniform sampler2D uSrc, uNear, uFar; uniform vec2 uRes, uSun; uniform vec4 uShad
 uniform vec3 uEye, uRight, uUp, uFwd; uniform vec4 uTan, uVeil; uniform vec2 uVeilR;   // (the eye; a veil over the disk's plane: its colour, how much it covers, from-to au)
 void main() {
   vec2 p = gl_FragCoord.xy / uRes;
-  vec3 c = texture(uSrc, p).rgb + 0.7 * texture(uNear, p).rgb + 0.6 * texture(uFar, p).rgb;
+  vec4 src = texture(uSrc, p); vec3 c = src.rgb + 0.7 * texture(uNear, p).rgb + 0.6 * texture(uFar, p).rgb;
   // (one curve on the brightness, its hue kept, paler only where it is very bright)
   c *= uGain; float Y = max(max(c.r, c.g), c.b) + 1e-5, T = 1.0 - exp(-Y); c = mix(c / Y, vec3(1.0, 0.97, 0.93), 0.75 * smoothstep(0.9, 5.0, Y)) * T;
   float d = length((gl_FragCoord.xy - uSun) / uRes.y), e = length((p - 0.5) * vec2(1.15, 1.0));
@@ -96,15 +99,16 @@ void main() {
     vec2 q = 2.0 * p - 1.0 - uTan.zw; vec3 w = uFwd + uRight * q.x * uTan.x + uUp * q.y * uTan.y; float t = -uEye.z / w.z, R = t > 0.0 ? length(uEye.xy + t * w.xy) : 1e6;
     float k = smoothstep(uVeilR.x, uVeilR.y, R); a = mix(a, max(a, uVeil.a), k); c += uVeil.rgb * k * pow(uVeilR.y / max(R, uVeilR.y), 0.6) * (1.0 - 0.75 * smoothstep(0.3, 0.75, e));
   }
+  a = 1.0 - (1.0 - a) * (1.0 - clamp(src.a, 0.0, 1.0));   // (a body hides the disk behind it, and its shadow dims it)
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-  o = vec4(max(c + n / 255.0, 0.0), 0.0) * uAmp; o.a = clamp(a + n / 255.0, 0.0, 1.0);
+  o = vec4(max(c + n / 255.0, 0.0), 0.0) * uAmp; o.a = clamp(a + n / 255.0, 1.2 / 255.0, 1.0);
 }`;
 
 export class Dust {
   // (made when a stage first asks for it, not with the page; kept for a picture saved of it: preserveDrawingBuffer. Without it, or once it
   // fails, ok is false and the solids are drawn on the lines' canvas alone, as marks)
   constructor(canvas, n = 80000) {
-    this.canvas = canvas; this.n = n; this.on = false; this.list = []; this.state = canvas ? 'new' : 'none'; this.step = 0; this.late = 0; this.took = []; this.asked = null;
+    this.canvas = canvas; this.n = n; this.on = false; this.list = []; this.near = []; this.balls = []; this.state = canvas ? 'new' : 'none'; this.step = 0; this.late = 0; this.took = []; this.asked = null;
     canvas?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.state = 'lost'; });
     canvas?.addEventListener('webglcontextrestored', () => { this.full = this.a = this.b = this.c = this.d = this.sig = this.asked = null; this.state = 'new'; });
   }
@@ -112,28 +116,32 @@ export class Dust {
     if (this.state === 'new') { try { this.make(); this.state = 'ok'; } catch (e) { console.warn('dust layer:', e); this.fail(); } }
     return this.state === 'ok';
   }
-  fail() { this.state = 'none'; this.canvas.style.opacity = 0; this.on = false; this.list.length = 0; }
+  fail() { this.state = 'none'; this.canvas.style.opacity = 0; this.on = false; this.drop(); }
+  drop() { this.list.length = this.near.length = this.balls.length = 0; }
   make() {
     const gl = this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true }), { n } = this;
     if (!gl || !gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('no half-float targets');
-    this.mote = program(gl, MOTE_VS, FS, 'motes'); this.streak = program(gl, STREAK_VS, FS, 'streaks');
+    this.mote = program(gl, MOTE_VS, FS, 'motes'); this.streak = program(gl, STREAK_VS, FS, 'streaks'); this.orb = program(gl, BALL_VS, BALL_FS, 'balls');
     this.down = program(gl, FULLSCREEN_VS, DOWN_FS, 'dust down'); this.blur = program(gl, FULLSCREEN_VS, BLUR_FS, 'dust blur'); this.out = program(gl, FULLSCREEN_VS, OUT_FS, 'dust out');
-    for (const p of [this.mote, this.streak, this.down, this.blur, this.out]) p.u;   // (an error in one is found here)
+    for (const p of [this.mote, this.streak, this.orb, this.down, this.blur, this.out]) p.u;   // (an error in one is found here)
     this.empty = gl.createVertexArray();
     // (seeds: by chance, the same each time; an even sequence shows as a lattice once the orbits have pulled it apart)
     const s = new Float32Array(4 * n); let a = 20261227;
     for (let i = 0; i < 4 * n; i++) { a = (a + 0x6d2b79f5) | 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; s[i] = ((x ^ (x >>> 14)) >>> 0) / 4294967296; }
-    this.vm = gl.createVertexArray(); gl.bindVertexArray(this.vm);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, s, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1);
+    // (in two lots: those drawn behind the bodies, and those before them)
+    const seeds = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, seeds); gl.bufferData(gl.ARRAY_BUFFER, s, gl.STATIC_DRAW);
+    [this.vm, this.vn] = [0, Math.round((1 - FRONT) * n)].map((from) => { const v = gl.createVertexArray(); gl.bindVertexArray(v); gl.bindBuffer(gl.ARRAY_BUFFER, seeds); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 16 * from); gl.vertexAttribDivisor(0, 1); return v; });
     this.vs = gl.createVertexArray(); gl.bindVertexArray(this.vs); this.buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     [[4, 0], [4, 4], [3, 8]].forEach(([size, at], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 4 * STRIDE, 4 * at); gl.vertexAttribDivisor(i, 1); });
+    this.vb = gl.createVertexArray(); gl.bindVertexArray(this.vb); this.bbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.bbuf);
+    for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 4 * BALL, 16 * i); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
     this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.sig = gl.createTexture(); this.sigKey = null;
   }
-  add(x0, y0, x1, y1, rgb, light, w, head = 1, end = -1) { this.list.push(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], light, w, head, end); }
-  clear() { if (!this.on) return; this.on = false; this.list.length = 0; this.canvas.style.opacity = 0; }
+  // (near: before the bodies, not behind them)
+  add(x0, y0, x1, y1, rgb, light, w, head = 1, end = -1, near = false) { (near ? this.near : this.list).push(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], light, w, head, end); }
+  clear() { if (!this.on) return; this.on = false; this.drop(); this.canvas.style.opacity = 0; }
   size(w, h) {
     const gl = this.gl;
     if (this.full?.w === w && this.full.h === h) return;
@@ -170,7 +178,14 @@ export class Dust {
     const n = Math.round(this.n * STEPS[this.step][0]), w = Math.round(W * dpr), h = Math.round(H * dpr);
     this.size(w, h); if (!this.on) { this.on = true; this.canvas.style.opacity = 1; }
     gl.disable(gl.DEPTH_TEST); gl.bindFramebuffer(gl.FRAMEBUFFER, this.full.fbo); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    // (light adds up; the layer's alpha is how much the bodies hide)
+    const adds = () => gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE), lines = (list) => {
+      if (!list.length) return;
+      const { prog, u } = this.streak; gl.useProgram(prog); gl.uniform2f(u.uRes, w, h);
+      gl.bindVertexArray(this.vs); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / STRIDE);
+    };
+    gl.enable(gl.BLEND); adds();
     const m = o.motes;
     if (m) {
       if (this.sigKey !== m.key) {
@@ -184,13 +199,17 @@ export class Dust {
       gl.uniform4f(u.uTan, cam.tanX, cam.tanY, cam.at[0], cam.at[1]); gl.uniform2f(u.uRes, w, h);
       gl.uniform1f(u.uT, o.t); gl.uniform1f(u.uSmear, m.smear ?? 0.07); gl.uniform1f(u.uPx, dpr); gl.uniform1f(u.uFlux, m.flux * dpr * dpr * SHARE / n); gl.uniform2fv(u.uTint, m.tint || [0.25 * m.R0, 1.9 * m.R0]);
       gl.uniform4f(u.uDisk, m.lo, m.hi, m.R0, 2 * Math.PI / m.P);
-      gl.bindVertexArray(this.vm); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.bindVertexArray(this.vm); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round((1 - FRONT) * n));
     }
-    if (this.list.length) {
-      const { prog, u } = this.streak; gl.useProgram(prog); gl.uniform2f(u.uRes, w, h);
-      gl.bindVertexArray(this.vs); gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.list), gl.STREAM_DRAW);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.list.length / STRIDE); this.list.length = 0;
+    lines(this.list);
+    if (this.balls.length) {
+      const { prog, u } = this.orb; gl.useProgram(prog); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uTilt, o.tilt ?? 0.6); gl.uniform3fv(u.uRound, o.round || [0.02, 0.02, 0.024]);
+      gl.bindVertexArray(this.vb); gl.bindBuffer(gl.ARRAY_BUFFER, this.bbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.balls), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.balls.length / BALL); adds();
     }
+    if (m) { gl.useProgram(this.mote.prog); gl.bindVertexArray(this.vn); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(FRONT * n)); }
+    lines(this.near); this.drop();
     gl.disable(gl.BLEND); gl.bindVertexArray(this.empty);
     const pass = (p, src, dst, set) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.viewport(0, 0, dst.w, dst.h); gl.useProgram(p.prog); bindTex(gl, 0, src.tex[0].tex, p.u.uSrc); set?.(p.u); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     const blur = (a, b, k) => { pass(this.blur, a, b, (u) => gl.uniform2f(u.uDir, k, 0)); pass(this.blur, b, a, (u) => gl.uniform2f(u.uDir, 0, k)); };

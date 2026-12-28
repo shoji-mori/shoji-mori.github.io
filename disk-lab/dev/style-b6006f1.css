@@ -828,6 +828,42 @@ dialog#news p.old a{color:var(--accent)}
   font-size:calc(15px * var(--talk-k,1));line-height:1.6;color:var(--text);text-shadow:0 0 3px #060911,0 0 9px #060911,0 1px 16px #060911;text-wrap:pretty}
 #told b{display:block;margin-bottom:.15em;font-size:1.3em;font-weight:600;line-height:1.35}
 #app[data-present][data-black] #told{display:none}
+/* "how planets form" played through (film.js): the controls and the card away; the title and the sentence at the foot, in the middle, as a
+   film's words; the magnifier with its few words; a bar that goes while the pointer is still */
+#app[data-film] :is(#top,#dock,#panel,#caption,#hint,#home,#toast,#rail,#mark),#app[data-film] > #key{display:none!important}
+#veil{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#veil[hidden],#film[hidden]{display:none}
+#app[data-film] #told:has(b:not(:empty)){display:block;position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--safe-b) + 74px);width:min(640px,calc(100% - 2 * (300px + var(--pad))));pointer-events:none;
+  text-align:center;font-size:16px;line-height:1.6;color:var(--text);text-shadow:0 0 3px #060911,0 0 9px #060911,0 1px 16px #060911;text-wrap:balance}
+#app[data-film] #lens{--size:min(248px,36vh);right:calc(var(--pad) + 22px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 66px)}
+#app[data-film] #lens span{display:none}
+#app[data-film] #lens small{display:block;margin:10px -14px 0;font-size:12px;line-height:1.45;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
+#app[data-film=idle],#app[data-film=idle] #stage{cursor:none}
+#film{position:absolute;left:50%;bottom:calc(var(--safe-b) + 18px);translate:-50% 0;z-index:4;display:flex;align-items:center;gap:12px;width:min(720px,calc(100% - 2 * var(--pad)));height:44px;padding:0 8px;border-radius:22px;transition:opacity .4s var(--ease)}
+#app[data-film=idle] #film{opacity:0;pointer-events:none}
+#film :is(.pp,.x){flex:none;width:34px;height:34px;padding:0;border-radius:17px;color:var(--text);font-size:18px;line-height:1}
+#film :is(.pp,.x):hover{background:var(--wash)}
+#film .pp::before{content:'';display:block;width:12px;height:13px;margin:auto;background:currentColor;clip-path:polygon(0 0,33% 0,33% 100%,67% 100%,67% 0,100% 0,100% 100%,0 100%)}
+#film .pp[data-is=paused]::before{clip-path:polygon(8% 0,100% 50%,8% 100%)}
+#film .run{flex:1;display:flex;align-items:center;gap:2px;min-width:0;height:34px}
+#film .run button{flex:1 1 0;min-width:2px;height:34px;padding:0;background:none;border-radius:0;display:flex;align-items:center}
+#film .run button::before{content:none}
+#film .run .chapter{margin-left:5px}
+#film .run button{position:relative}
+#film .run button::after{content:'';position:absolute;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:rgba(255,255,255,.2);transition:height .15s var(--ease),margin .15s var(--ease)}
+#film .run i{position:absolute;z-index:1;left:0;right:0;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:#f5f8fe;transform-origin:left;transform:scaleX(0)}
+#film .run button:hover :is(i),#film .run button:hover::after{height:7px;margin-top:-3.5px}
+#film .n{flex:none;font-size:12px;color:var(--text-2);font-variant-numeric:tabular-nums}
+#caption .chapRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;margin:0 26px 0 0}
+#caption .chapRow .chap{margin:0}
+#caption .chap[hidden] + .play{display:none}
+#caption .chapRow .play{flex:none;margin:-4px 0 2px;padding:3px 11px 3px 9px;font-size:12px}
+#panel .film::before,#caption .play::before{content:'';display:inline-block;width:8px;height:9px;margin-right:1px;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+@media (max-width:760px){
+  #app[data-film] #told:has(b:not(:empty)){width:calc(100% - 2 * var(--pad) - 8px);font-size:15px;bottom:calc(var(--safe-b) + 72px)}
+  #app[data-film] #lens{--size:150px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 14px);bottom:auto}
+  #film .n{display:none}
+}
 #app[data-black]::after{content:'';position:absolute;inset:0;background:#000;z-index:60}
 #hud{position:absolute;left:50%;bottom:calc(var(--safe-b) + 26px);transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;max-width:80vw;padding:9px 18px;
   border-radius:22px;color:var(--text);font-size:clamp(14px,1.9vmin,24px);opacity:0;pointer-events:none;transition:opacity .5s var(--ease);z-index:50}

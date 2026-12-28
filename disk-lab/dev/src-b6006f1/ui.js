@@ -15,6 +15,7 @@ import { aOf, sliderOfA, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './planets.js
 import { PAR_GROUPS, parDef, parOf, parPos, parText, parValue, sci } from './params.js';
 import { MOVES, PACES } from './talk.js';
 import { storyNumbers, yearsAt } from './story.js';
+import { WHOLE } from './film.js';
 import { plotOf } from './plot.js';
 import { EX_SIZE, EX_FPS, EX_HOLD, videoOpt, setVideoOpt, planVideo, videoConfig, videoAsked, makeVideo, cancelVideo, videoOffered } from './video.js';
 import { citeLine, markShown, setMarkShown, qrFor } from './share.js';
@@ -143,6 +144,7 @@ export class UI {
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
     $('#caption .count').addEventListener('click', () => ($('#toc').hidden ? this.showContents(true) : this.showStage(false)));
     $('#caption .again').addEventListener('click', () => this.app.story.again());
+    $('#caption .play').addEventListener('click', () => this.app.film.play());
     $('#caption .tell').addEventListener('click', () => { this.saysAll = !this.saysAll; this.foldWords(); });
     $('#caption .end').addEventListener('click', () => this.endTour());
     $('#hint .tale').addEventListener('click', (ev) => { this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); });
@@ -282,6 +284,8 @@ export class UI {
     const stage = { w: $('#app').clientWidth, h: $('#app').clientHeight };
     const sheet = this.open === 'share' || this.app.pictureClock ? null : this.open ? box('#panel') : this.captionCovered ? null : box('#caption');
     const key = $('#key').parentNode === $('#caption') ? null : box('#key'), rail = this.app.story?.stage ? null : box('#rail'), told = !this.open && this.app.story?.stage, foot = told && this.sidePanel() ? box('#dock') : null, over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
+    // (played through, only its words are over it, at its foot: film.js; on a phone the magnifier is over it as well)
+    if (this.app.film?.on) { this.e.standAt([0, stage.w > 760 ? 120 / stage.h : 0], instant || this.app.reduce); return; }
     this.e.standAt(roomAt(stage, sheet, {
       top: Math.max(box('#top')?.bottom || 0, over ? key.bottom : 0),
       right: rail ? rail.right - RAIL_W : stage.w,
@@ -315,6 +319,7 @@ export class UI {
       body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
         // (how planets form, told on the disk: story.js; with the bodies its ladder goes through)
         h('button', { type: 'button', class: 'chip tale', 'data-choice': 'story', on: { click: (ev) => { this.toggle(null); this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); } } }, h('i', { 'aria-hidden': 'true' }), w.story.start),
+        h('button', { type: 'button', class: 'chip film', on: { click: () => this.app.film.play(0) } }, w.story.film.watch(Math.round(WHOLE / 60))),
         // (the opening again, from the Earth: opening.js)
         h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
       const tale = $('#panel .tale i'), put = () => tale.replaceChildren(...(this.rungs = this.rungs?.length ? this.rungs : this.app.lens?.rungs() || []).map((src) => h('img', { src, alt: '' })));
@@ -1197,6 +1202,8 @@ export class UI {
     this.captionFor = null;
     this.showContents(false);
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
+    $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(Math.round(WHOLE / 60));
+    if (this.app.film?.on) this.app.film.text();
     $('h2', cap).textContent = said.title;
     $('.lead', cap).textContent = this.leadOf(said); $('.lead', cap).hidden = false;
     this.showTold();
@@ -1223,7 +1230,7 @@ export class UI {
     if (!enter) return;
     $('p', cap).scrollTop = 0;
     // (from stage to stage the card stays, and what it says comes in together with the picture and the close-up: lensview.js)
-    if (on) { if (!this.app.reduce) for (const el of cap.querySelectorAll(':scope > :is(.chap,h2,.lead,#key,p)')) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' }); return; }
+    if (on) { if (!this.app.reduce) for (const el of cap.querySelectorAll(':scope > :is(.chapRow,h2,.lead,#key,p)')) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' }); return; }
     cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = '';
   }
   leadOf(said) { return tied(typeof said.lead === 'function' ? said.lead(this.storyNumbers(), this.w.story.yr) : said.lead); }

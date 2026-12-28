@@ -10,8 +10,9 @@ export const WAYS = 16;
 // The way to the star from a thing in the disk's plane, for the eye (x to the right, y up, z toward the eye): rho, how far round the star it
 // is from the side the eye is on; tilt, the eye's height over the plane (rad). (Never much from behind, LOW: what is some
 // pixels across would be a black dot there and not a crescent)
-export function lightAt(rho, tilt) {
-  const x = -Math.sin(rho), y = Math.sin(tilt) * Math.cos(rho), z = Math.max(LOW, -Math.cos(tilt) * Math.cos(rho)), l = Math.hypot(x, y), k = Math.sqrt(1 - z * z) / (l || 1);
+// (low: how far behind it the star may be; where a thing is painted large enough to be a crescent, all the way)
+export function lightAt(rho, tilt, low = LOW) {
+  const x = -Math.sin(rho), y = Math.sin(tilt) * Math.cos(rho), z = Math.max(low, -Math.cos(tilt) * Math.cos(rho)), l = Math.hypot(x, y), k = Math.sqrt(1 - z * z) / (l || 1);
   return l > 1e-6 ? [x * k, y * k, z] : [0, Math.sqrt(1 - z * z), z];
 }
 
