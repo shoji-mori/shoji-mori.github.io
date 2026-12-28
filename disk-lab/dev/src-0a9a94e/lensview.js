@@ -50,10 +50,12 @@ export class LensView {
   // at its foot, over it where it fills the width (a phone), over the presenter's sentence
   place() {
     const s = this.app.engine.solids;
-    if (!this.id) { s.lens = s.rule = null; return; }
+    if (!this.id) { s.lens = s.rule = s.told = null; return; }
     const a = this.face.getBoundingClientRect(), b = document.getElementById('stage').getBoundingClientRect();
     const [card, told] = ['caption', 'told'].map((id) => document.getElementById(id)?.getBoundingClientRect()), near = card?.width ? card : told?.width ? told : null, rule = s.rule;
-    s.rule = !near ? { x: 24, y: b.height - 104 } : near === card && card.right < 0.6 * b.width ? { x: card.right - b.left + 22, y: card.bottom - b.top - 8 } : { x: near.left - b.left + (near === card ? 6 : 1), y: near.top - b.top - 14 };
+    // (the names in the picture keep clear of the words at its foot: its title's line and its sentence)
+    const line = document.querySelector('#told span')?.getBoundingClientRect(); s.told = told?.width && line?.width ? { left: line.left - b.left, right: line.right - b.left, top: line.top - b.top - 30, bottom: line.bottom - b.top } : null;
+    s.rule = this.app.film?.on ? { x: 26, y: b.height - 34 } : !near ? { x: 24, y: b.height - 104 } : near === card && card.right < 0.6 * b.width ? { x: card.right - b.left + 22, y: card.bottom - b.top - 8 } : { x: near.left - b.left + (near === card ? 6 : 1), y: near.top - b.top - 14 };
     if (!rule || Math.abs(rule.x - s.rule.x) + Math.abs(rule.y - s.rule.y) > 0.5) { this.app.engine.linesKey = ''; this.app.engine.request(); }
     const to = a.width > 8 ? { x: a.left + a.width / 2 - b.left, y: a.top + a.height / 2 - b.top, r: a.width / 2 } : null, was = s.lens;
     s.lens = to;
@@ -63,8 +65,9 @@ export class LensView {
   draw() {
     if (!this.id || !this.ok || !(this.face.clientWidth > 8)) return;
     const { solids } = this.app.engine, set = this.app.story.set, px = Math.min(640, Math.round(this.face.clientWidth * Math.min(2, devicePixelRatio || 1)));
-    const sun = solids.sunward;
-    if (!this.lens.draw((b) => { if (sun) b.light = [0.75 * sun[0], 0.75 * sun[1], 0.62]; CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0, ...solids.place }); }, solids.t, px)) return;
+    // (day and night on a body as in the picture; but never less than half of it lit, for it is what is to be seen here)
+    const sun = solids.sunward, { w, tilt } = solids.place, z = w == null ? 0.62 : Math.min(0.62, Math.max(0.16, -Math.cos(tilt) * Math.cos(w)));
+    if (!this.lens.draw((b) => { if (sun) b.light = [0.75 * sun[0], 0.75 * sun[1], z]; CLOSEUPS[this.id](b, solids.t, { m: set?.length ? set[0][2] * 317.83 : 0, ...solids.place }); }, solids.t, px)) return;
     if (this.face.width !== px) this.face.width = this.face.height = px;
     this.g.drawImage(this.lens.canvas, 0, 0);
     this.write(px);

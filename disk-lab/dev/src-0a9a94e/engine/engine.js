@@ -82,6 +82,7 @@ export class Engine {
     this.preserve = preserve;
     this.view = { az: 0.61, el: 38.63, d: 53.8, tx: 0, ty: 0, tz: 0, roll: 0 };
     this.at = [0, 0];           // where the point looked at stands in the picture (camera.js at), and its change under way
+    this.glide = null;          // { turn, push }: turnStep
     this.atGo = null;           // { from, to, t0 } (standAt)
     this.listeners = new Set();
     this.moving = false;
@@ -717,7 +718,9 @@ export class Engine {
   // sky behind is turned back. A planet followed is let go when it is taken away (not while a model is being made again: its planets
   // may be the old ones a moment longer).
   turnStep(t0, t1) {
-    let d = SPIN * (t1 - t0);
+    const g = this.glide;   // (while the story is played through, film.js: quicker round, and slowly nearer)
+    let d = SPIN * (t1 - t0) * (g ? g.turn : 1);
+    if (g) this.view.d *= Math.exp(-g.push * (t1 - t0));
     if (this.follow >= 0) {
       const q = this.model.planets[this.follow];
       if (q && q.on) {

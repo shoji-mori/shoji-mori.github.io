@@ -27,7 +27,8 @@ export function planetsAt(id, t) {
 // have all of it, for they happen while it is there; those after it have none (places.js see)
 export function gasLeft(id, t) {
   if (id !== 'life') return 1;
-  const { years, s, turn } = clockOf(id, t), left = 1 - (1 - TRACE) * ss(Math.log(F.T_DISK), Math.log(3.6 * F.T_DISK), Math.log(years));
+  // (thinner and thinner to a third, till a hole opens in it that grows outward, form.js holeAt: what it has not reached goes last)
+  const { years, s, turn } = clockOf(id, t), y = Math.log(years), [h0, h1] = F.HOLE.map(Math.log), left = Math.max(TRACE, 1 - 0.65 * ss(Math.log(F.T_DISK), h0, y) - 0.35 * ss(0.4 * h0 + 0.6 * h1, h1, y));
   return turn && s < 0.6 ? TRACE + (left - TRACE) * ss(0, 0.6, s) : left;
 }
 // The model's time (yr) that a stage has come to: from the start, or since the stage before
@@ -40,13 +41,7 @@ export function yearsAt(id, t, planets) {
 // The numbers its words quote, from the model
 export function storyNumbers(snow) {
   const way = F.descent(100, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
-  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.migration(10, 5.2), giant: F.migration(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), quick: held(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
-}
-// (when a protoplanet at 5.2 au that eats pebbles holds them off, yr)
-function held() {
-  let lo = 1e4, hi = 1e8;
-  for (let i = 0; i < 40; i++) { const m = Math.sqrt(lo * hi); if (F.onPebbles(m) < 0.999 * F.hold(5.2)) lo = m; else hi = m; }
-  return lo;
+  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.arrival(10, 5.2), giant: F.arrival(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), seed: F.seeded(), quick: F.heldAt() - F.seeded(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
 }
 
 export class Story {
@@ -77,7 +72,7 @@ export class Story {
     if (i >= STAGES.length) { this.app.ui.endTour(); return; }
     if (i >= 0) this.go(i);
   }
-  // (fly: false where the eye is moved by what calls it, a scene)
+  // (fly: false where the eye is moved by what calls it, a scene; or how it flies, view.js flightPath: film.js)
   go(i, { view = null, quiet = !this.app.ui.tour, fly = true } = {}) {
     const { app } = this, { engine: e, ui } = app, s = STAGES[i];
     this.busy = true;
@@ -95,7 +90,7 @@ export class Story {
     app.lens?.show(s.id);
     if (quiet) { ui.hideCaption(); ui.showTold(); } else ui.showStage();
     ui.updateKey(app.faceMaps);
-    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : {}); }
+    if (fly) { if (view) { app.control.stop(); e.setView(view); } else app.control.fly(to, app.reduce ? { duration: 1 } : fly === true ? {} : fly); }
     this.busy = false;
     this.tick();
     app.writeHash();
@@ -120,6 +115,7 @@ export class Story {
     this.gasWas = gas;
     app.lens?.place();
     app.ui.stageNow(t);
+    if (!this.busy) app.film?.tick();
   }
   // the share seen of each part of the picture (palette.js OP_KEYS: the gas, the pebbles) while it is told
   see(op) { const s = this.stage; return s ? op.map((v, k) => (k > 1 ? v : v * s.see[k] * (k ? 1 : this.gas))) : op; }
@@ -131,6 +127,7 @@ export class Story {
   // its end. restore: what the visitor had before is set again (not where another place, a scene or a link sets its own)
   end({ restore = true } = {}) {
     if (!this.on) return;
+    this.app.film?.stop();
     const { app } = this, st = app.state, s = this.stage, own = samePlanets(this.set, st.planets);
     clearInterval(this.timer);
     this.on = false; this.busy = true; this.gas = 1;

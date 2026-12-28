@@ -45,6 +45,14 @@ const ARMS_GLSL = `uniform vec4 uGi;    // the strength; the first set: how many
 uniform vec2 uGiB;   // the second set: its phase, how many
 uniform vec4 uGc[4]; // the clumps: R (au), azimuth, strength, radius (au)
 uniform float uCalm; // the turbulence's pattern: 1 as everywhere, less where a stage's own structure is to be seen
+// the hole that opens round the star as the gas goes (the stage 'life', form.js holeAt), its radius in au, 0 for none: how much of the
+// disk is left at R, and the light on it, more on its edge, which the star now shines on straight
+uniform float uHole;
+vec2 holed(float lnR){
+  if (uHole <= 0.0) return vec2(1.0);
+  float x = (lnR - log(uHole)) / 0.16, k = exp(-9.0 / (1.0 + exp(clamp(4.0 * x, -30.0, 30.0))));
+  return vec2(k, k * (1.0 + 1.2 * exp(-(x - 0.6) * (x - 0.6))));
+}
 float armsOf(float R, float phi){
   float l = log(R), on = uGi.x * smoothstep(6.0, 13.0, R) * (1.0 - smoothstep(30.0, 44.0, R)), s = 0.0;
   if (on > 0.0) {
@@ -88,7 +96,9 @@ void main(){
   vec2 on = vec2(1.0);
   if (LNR_MIN + (gl_FragCoord.x + 2.0) / uMapRes.x * LNR_SPAN > log(uZFrom)) { mapAt(phi + ${G(+GOLDEN.toFixed(6))}); on = fragColor.rg; }
   mapAt(phi);
-  fragAcc = vec4(fragColor.rg, on);
+  vec2 h = holed(LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN);
+  fragColor *= h.xyxx;
+  fragAcc = vec4(fragColor.rg, on * h);
 }`;
   return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
 }
@@ -187,6 +197,7 @@ export class DiskMap {
     gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
     gl.uniform1f(u.uZFrom, this.zFrom);
     gl.uniform1f(u.uCalm, stir?.calm ?? 1);
+    gl.uniform1f(u.uHole, stir?.hole || 0);
     gl.uniform4fv(u.uGi, stir?.arms?.a || [0, 1, 0, 1]);
     gl.uniform2fv(u.uGiB, stir?.arms?.b || [0, 1]);
     gl.uniform4fv(u.uGc, stir?.arms?.clumps || NO_CLUMPS);
