@@ -387,7 +387,7 @@ export class Talk {
       ui.toggle(null);
       const { story } = this.app;
       this.tells = !!story?.on;
-      if (this.tells) { this.at = story.i; ui.tour = null; }   // (the story goes on, without its words)
+      this.app.course?.hide(); if (this.tells) { if (story.closed) story.go(story.i); this.at = story.i; ui.tour = null; }   // (the story goes on, without its words)
       ui.hideCaption();   // (and the tour with it)
       ui.showTold();
       this.wasFull = !!(document.fullscreenElement || document.webkitFullscreenElement);

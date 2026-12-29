@@ -15,7 +15,7 @@ import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
 import { Dust } from './dust.js';
-import { Solids, TIMES, stirOf, stirGoes, iceOf } from './solids.js';
+import { LIGHTS, Solids, stirOf, stirGoes, iceOf } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
 
@@ -39,8 +39,8 @@ const apartFor = (id, see, cols, gas = true) => {
 
 // A change of what the picture shows is made under the picture as it was, which is then let go over so many ms: a new look, or a part
 // (a cut, a switch, a map of the gas line, the model): keepShown; or from one draft of the model to the next, about as long as they
-// take to come (draft). HOLD_MS: how long it waits at most for what the change needs.
-const LET_GO = { look: 500, part: 280, draft: 180 }, HOLD_MS = 700;
+// take to come (draft); or the picture of one stage of "how planets form" to that of the next, while the eye is on its way (stage). HOLD_MS: how long it waits at most for what the change needs.
+const LET_GO = { look: 500, part: 280, draft: 180, stage: 1400 }, HOLD_MS = 700;
 const REST_MS = 150;   // the model left alone so long is made for good (rebuild), the drafts showing it until then
 const SPIN = 0.004;   // the eye's slow turn with the clock, rad a second of it (the old engine's opt.spin: turnStep)
 // The clock's seconds a second of the wall clock at the speed x1 where the view frames the whole disk (clockK 1): 1.2, the owner's
@@ -657,11 +657,12 @@ export class Engine {
   // wholly until what the change needs is here and a first picture of it is drawn, then let go (overStep). Asked for before the change
   // is made. (A second change before the first one's picture has come leaves the kept picture as it is; one after it keeps what is
   // shown then, the two in part.)
-  keepShown(what = 'part') {
+  // (one that comes while another is being let go does not hurry it: a planet's model comes from its worker in the midst of a stage's)
+  keepShown(what = 'part', ms = LET_GO[what]) {
     if (!this.r?.presented || this.lost || this.reduced) return;
-    const on = this.over && this.over.t0 === null ? this.over : null;
-    if (on) on.ms = Math.max(on.ms, LET_GO[what]);
-    else { this.r.keep(this.camera()); this.over = { ms: LET_GO[what], at: this.tnow(), t0: null, cut: { ...this.r.cut } }; }
+    const v = this.over, on = v && v.t0 === null ? v : null;
+    if (on) on.ms = Math.max(on.ms, ms);
+    else { const left = v ? v.ms - (this.tnow() - v.t0) : 0; this.r.keep(this.camera()); this.over = { ms: Math.max(ms, left), at: this.tnow(), t0: null, cut: { ...this.r.cut } }; }
     this.request();
   }
   // how much of it is left; and whether the picture under it is still waited for
@@ -999,7 +1000,7 @@ export class Engine {
   // (The old engine draws the disk of one planet, the nearest by its orbit's size, and only within 1.5 to 5 au of a planet at 3 au: from
   // a little farther a disk still 20 pixels in radius was a point, and of two planets the one framed could be left without its disk.)
   planetsNow(cam) {
-    const D = this.model, t = this.r.opt.clock || 0, eye = cam.pos, H = this.size.css.h / (2 * Math.tan(FOV * Math.PI / 360)), kept = this.keeps();
+    const D = this.model, t = this.r.opt.clock || 0, eye = cam.pos, H = this.size.css.h / (2 * Math.tan(FOV * Math.PI / 360)), kept = this.keeps(), told = this.solids?.stage, light = !told || LIGHTS.has(told) ? 1 : 0;
     // (in an observed look, whose exposure grows with the eye's distance, a point keeps the light it has at 4, within its disk as from
     // afar, and goes out where its orbit is too small in the picture to tell it from the star: its glow would lie over the whole disk; in
     // visible light, where the planet's disk is too cool to be seen, the point stays)
@@ -1012,7 +1013,7 @@ export class Engine {
       plV.set([...P, on * v], 4 * i);
       if (dim) c[3] *= dim;
       cpd.set(c, 12 * i);
-      plG.set([...P, on * D.glowOf(p) * (this.lookId === 'optical' ? 1 : 1 - ss(0.3, 0.8, v)) * (dim ? dim * ss(8, 24, p.a * px) : 1)], 4 * i);
+      plG.set([...P, light * on * D.glowOf(p) * (this.lookId === 'optical' ? 1 : 1 - ss(0.3, 0.8, v)) * (dim ? dim * ss(8, 24, p.a * px) : 1)], 4 * i);
     });
     this.r.planetU = { plV, plG, cpd };
   }
@@ -1056,8 +1057,7 @@ export class Engine {
     if (this.manual) m.t = t / 1000; else if (this.marksRun()) m.t += dt / 1000;
     const s = this.solids;
     if (!s?.stage) return;
-    s.amp = this.reduced ? 1 : Math.min(1, s.amp + dt / 500);
-    if (this.reduced) s.t = TIMES[s.stage].still; else if (this.manual || this.marksRun()) s.t += dt / 1000;
+    s.step(dt, { run: this.manual || this.marksRun(), still: this.reduced });
   }
   // The bodies of a stage of "how planets form" (solids.js), moving over the picture as the marks do; from its beginning, or none (null)
   setSolids(stage, data) { this.solids.set(stage, data); this.marksT = 0; this.linesKey = ''; this.request(); this.marksTick(); }
@@ -1071,7 +1071,7 @@ export class Engine {
     if (run && !this.marksWas) this.emit('marks');   // (they begin to move)
     this.marksWas = run;
     // (on while they fade out too)
-    const going = () => this.marksRun() || (!this.marks.on && this.marks.amp > 0 && !this.hidden && !this.manual && !this.lost);
+    const going = () => this.marksRun() || (((!this.marks.on && this.marks.amp > 0) || (this.solids?.coming && this.solids.prev)) && !this.hidden && !this.manual && !this.lost);
     if (this.marksTimer || !this.r || !going()) return;
     this.marksTimer = setTimeout(() => requestAnimationFrame(() => {
       this.marksTimer = 0;

@@ -34,31 +34,33 @@ export const placeById = (id) => PLACES.find((p) => p.id === id) || null;
 // The stages of "how planets form" (story.js), each seen as a place is (view, fitW). see: the share left of the gas and of the model's own
 // pebbles, over the visitor's. planets: the model's while it is told, none unless given. names: the names in the picture that its words
 // speak of. rung: how far up the ladder of sizes it is, words.js story.rungs; wall: with the metre barrier on it. chapter: the part it belongs to, words.js story.chapters.
-// (all from one side, and those that look down on the disk as steeply: it is one disk, and from one to the next the eye only comes nearer or
-// goes back. But for the cut, seen on edge, the fall and the wind, seen lower, and the giant planet, beside which it stands)
-// keep: what the other stages leave out of the picture and this one shows. time: the words of its clock. once: it runs once, to its end
+// (all from one side and as steeply, FROM: it is one disk, and from one to the next the eye only comes nearer or goes back. That is where the
+// story begins; from then on the side and the height are the visitor's, and each stage takes them over: story.js viewOf. So each has to be
+// understood from any side: 36 degrees up shows the cloud's cavities and the cut's face, and the orbits lie apart)
+// keep: what the other stages leave out of the picture and this one shows. env: how much of the cloud is left about it. time: the words of its clock. once: it runs once, to its end
 // (the order is one account, each stage beginning where the one before it ends: the disk, and the way it seldom goes (apart: a leap over the
 // rungs between); dust to planetesimals; one planet at 5.2 au from its core through its gas and its gap to its move; then the gas goes, and
 // what is left without it: the giants, as they stand while it goes, the rocky planets, the Moon; last, how all this is known)
+const FROM = { el: 36, az: 0.61 };
 export const STAGES = [
-  { id: 'birth', chapter: 0, view: { el: 21, az: 0.61, d: 470 }, fitW: 118, see: [1, 0], names: ['star'], rung: 0, keep: ['env'] },
-  { id: 'matter', chapter: 0, view: { el: 50, az: 0.61, d: 124 }, fitW: 32.5, see: [1, 0.6], names: [], rung: 0 },
-  { id: 'unstable', chapter: 0, view: { el: 50, az: 0.61, d: 104 }, fitW: 27, see: [0.7, 0], names: [], rung: 4, apart: true, once: true },
-  { id: 'settle', chapter: 1, view: { el: 5, az: 0.61, d: 36 }, fitW: 6.5, see: [1, 0], cut: { kind: 'half', q: 'rho' }, names: ['star'], rung: 1, time: 'since' },
-  { id: 'snow', chapter: 1, view: { el: 50, az: 0.61, d: 11.5 }, fitW: 3.1, see: [0.3, 0], names: [], rung: 1, time: 'aged' },
-  { id: 'drift', chapter: 1, view: { el: 50, az: 0.61, d: 72 }, fitW: 19.5, see: [0.35, 0], names: [], rung: 1, wall: true },
-  { id: 'clump', chapter: 1, view: { el: 50, az: 0.61, d: 12 }, fitW: 3, see: [0.28, 0], names: [], rung: 2, wall: true },
-  { id: 'oligarch', chapter: 2, view: { el: 50, az: 0.61, d: 36 }, fitW: 9.5, see: [0.35, 0], names: [], rung: 3, time: 'since' },
-  { id: 'pebble', chapter: 2, view: { el: 50, az: 0.61, d: 34 }, fitW: 9, see: [0.35, 0], names: [], rung: 3, time: 'since' },
-  { id: 'gas', chapter: 2, view: { p: 1, el: 38, az: 112, d: 8.6, tz: 0.1 }, fitW: 2, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap'], rung: 4, time: 'cored', once: true },
-  { id: 'trap', chapter: 2, view: { el: 50, az: 0.61, d: 43 }, fitW: 10.5, see: [0.6, 0.55], planets: [[5.2, 1, 1]], names: ['planet', 'gap'], rung: 4 },
-  { id: 'migrate', chapter: 2, view: { el: 50, az: 0.61, d: 29 }, fitW: 7.6, see: [0.8, 1], planets: [[5.2, 1, 1]], names: ['planet'], rung: 4, time: 'moved', once: true },
-  { id: 'life', chapter: 3, view: { el: 17, az: 0.61, d: 132 }, fitW: 34, see: [1, 0.3], planets: [[5.4, 1, 1], [8.7, 1, 0.3]], names: [], rung: 4, time: 'aged' },
-  { id: 'scatter', chapter: 3, view: { el: 50, az: 0.61, d: 122 }, fitW: 33, see: [0, 0], names: [], rung: 4, time: 'gone' },
-  { id: 'impact', chapter: 3, view: { el: 50, az: 0.61, d: 7.2 }, fitW: 1.75, see: [0, 0], names: [], rung: 4, time: 'gone' },
-  { id: 'moon', chapter: 3, view: { el: 50, az: 0.61, d: 6 }, fitW: 1.62, see: [0, 0], names: [], rung: 4, time: 'after' },
-  { id: 'ages', chapter: 4, view: { el: 50, az: 0.61, d: 24 }, fitW: 5.6, see: [0, 0], names: [], rung: 2, time: 'first' },
-  { id: 'worlds', chapter: 4, view: { el: 50, az: 0.61, d: 3.5 }, fitW: 0.95, see: [0, 0], names: [], rung: 4 }
+  { id: 'birth', chapter: 0, view: { ...FROM, d: 470 }, fitW: 118, see: [1, 0], names: ['star'], rung: 0, keep: ['env'] },
+  { id: 'matter', chapter: 0, view: { ...FROM, d: 124 }, fitW: 32.5, see: [1, 0.6], names: [], rung: 0, keep: ['env'], env: 0.5 },
+  { id: 'unstable', chapter: 0, view: { ...FROM, d: 104 }, fitW: 27, see: [0.7, 0], names: [], rung: 4, apart: true, once: true },
+  { id: 'settle', chapter: 1, view: { ...FROM, d: 36 }, fitW: 6.5, see: [1, 0], cut: { kind: 'half', q: 'rho' }, names: ['star'], rung: 1, time: 'since' },
+  { id: 'snow', chapter: 1, view: { ...FROM, d: 11.5 }, fitW: 3.1, see: [0.3, 0], names: [], rung: 1, time: 'aged' },
+  { id: 'drift', chapter: 1, view: { ...FROM, d: 72 }, fitW: 19.5, see: [0.35, 0], names: [], rung: 1, wall: true },
+  { id: 'clump', chapter: 1, view: { ...FROM, d: 12 }, fitW: 3, see: [0.28, 0], names: [], rung: 2, wall: true },
+  { id: 'oligarch', chapter: 2, view: { ...FROM, d: 36 }, fitW: 9.5, see: [0.35, 0], names: [], rung: 3, time: 'since' },
+  { id: 'pebble', chapter: 2, view: { ...FROM, d: 34 }, fitW: 9, see: [0.35, 0], names: [], rung: 3, time: 'since' },
+  { id: 'gas', chapter: 2, view: { ...FROM, p: 1, az: 112, d: 8.6, tz: 0.1 }, fitW: 2, see: [0.9, 1], planets: [[5.2, 1, 10 / 317.83]], names: ['planet', 'gap'], rung: 4, time: 'cored', once: true },
+  { id: 'trap', chapter: 2, view: { ...FROM, d: 43 }, fitW: 10.5, see: [0.6, 0.55], planets: [[5.2, 1, 1]], names: ['planet', 'gap'], rung: 4 },
+  { id: 'migrate', chapter: 2, view: { ...FROM, d: 29 }, fitW: 7.6, see: [0.8, 1], planets: [[5.2, 1, 1]], names: ['planet'], rung: 4, time: 'moved', once: true },
+  { id: 'life', chapter: 3, view: { ...FROM, d: 132 }, fitW: 34, see: [1, 0.3], planets: [[5.4, 1, 1], [8.7, 1, 0.3]], names: [], rung: 4, time: 'aged' },
+  { id: 'scatter', chapter: 3, view: { ...FROM, d: 122 }, fitW: 33, see: [0, 0], names: [], rung: 4, time: 'gone' },
+  { id: 'impact', chapter: 3, view: { ...FROM, d: 7.2 }, fitW: 1.75, see: [0, 0], names: [], rung: 4, time: 'gone' },
+  { id: 'moon', chapter: 3, view: { ...FROM, d: 6 }, fitW: 1.62, see: [0, 0], names: [], rung: 4, time: 'after' },
+  { id: 'ages', chapter: 4, view: { ...FROM, d: 24 }, fitW: 5.6, see: [0, 0], names: [], rung: 2, time: 'first' },
+  { id: 'worlds', chapter: 4, view: { ...FROM, d: 5.3 }, fitW: 1.32, see: [0, 0], names: [], rung: 4 }
 ];
 export const stageAt = (id) => STAGES.findIndex((s) => s.id === id);
 

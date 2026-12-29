@@ -1743,13 +1743,14 @@ void main() {
 }`;
 
 // The picture as it was shown before a change, laid over the one there now (renderer.js keep, layKept). Where the eye has moved on since,
-// it stands as a flat picture through the point looked at then, facing the eye as it was: whole, with that point in its place.
+// it stands as a flat picture: in the plane of the disk (uFlat), where both eyes are well over it, so that what is on the disk stays in its place
+// on it while the eye comes nearer or goes round (the sky beyond, by its direction); else through the point looked at then, facing the eye as it was.
 export const KEPT_FS = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 o;
 uniform sampler2D uWas;
-uniform float uA, uMoved, uFocus;      // how much of it is left; 1 where the eye has moved; how far the point looked at stood
+uniform float uA, uMoved, uFocus, uFlat;      // how much of it is left; 1 where the eye has moved; how far the point looked at stood
 uniform mat3 uBasis, uBasis0;          // (the eye now, and then: as LIVE_FS's)
 uniform vec2 uTan, uTan0, uAt, uAt0;
 uniform vec3 uCam, uCam0;
@@ -1759,7 +1760,12 @@ void main() {
   if (uMoved > 0.0) {
     vec3 rd = uBasis * vec3((vUv * 2.0 - 1.0 - uAt) * uTan, 1.0), X = uCam - uCam0;
     float t = (uFocus - dot(X, uBasis0[2])) / dot(rd, uBasis0[2]);
-    uv = (((X + rd * t) * uBasis0).xy / uFocus / uTan0 + uAt0) * 0.5 + 0.5;
+    if (uFlat > 0.0) {
+      t = -uCam.z / rd.z;
+      vec3 q = (t > 0.0 ? X + rd * t : rd) * uBasis0;
+      uv = q.z > 0.0 ? (q.xy / q.z / uTan0 + uAt0) * 0.5 + 0.5 : vec2(-1.0);
+      t = 1.0;
+    } else uv = (((X + rd * t) * uBasis0).xy / uFocus / uTan0 + uAt0) * 0.5 + 0.5;
     // (its edge, come into the picture as the eye moves, is the softer the farther it has come)
     vec2 edge = min(uv, 1.0 - uv);
     a *= step(0.0, t) * smoothstep(0.0, 1e-4 + 4.0 * length(uv - vUv), min(edge.x, edge.y));

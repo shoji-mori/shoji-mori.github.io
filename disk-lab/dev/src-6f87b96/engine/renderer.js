@@ -123,7 +123,7 @@ export class Renderer {
       windK: 1,                    // the wind's brightness in the model look (its WIND_GAIN)
       stars: 1,                    // the number of the stars behind, times the default's (its opt.stars)
       faceA: FACE_OPACITY,         // the cut's painted face: its opacity (1 opaque; less, what lies behind it shows through)
-      beam: false                  // an observed look seen through its telescope's beam (beam.js; the look panel's switch)
+      beam: false                  // an observed look seen through a telescope's beam: its id (beam.js; the look panel's choice)
     };
     gl.disable(gl.DEPTH_TEST);
   }
@@ -588,7 +588,7 @@ export class Renderer {
       this.beamL = [];
       return null;
     }
-    const sig = beamAu(id) / FWHM_SIGMA * acc.h / (2 * cam.d * cam.tanY);   // (sigma in the average's texels at the point looked at)
+    const sig = beamAu(id, this.opt.beam) / FWHM_SIGMA * acc.h / (2 * cam.d * cam.tanY);   // (sigma in the average's texels at the point looked at)
     if (!(sig > 1 / 3)) return null;
     // (the level: at most where the picture is still 4 texels across)
     const L = Math.min(sig < 6 ? 0 : Math.floor(Math.log2(sig / 3)), Math.max(0, Math.floor(Math.log2(Math.min(acc.w, acc.h) / 4))));
@@ -760,6 +760,7 @@ export class Renderer {
     gl.uniform1f(p.u.uA, this.over);
     gl.uniform1f(p.u.uMoved, same(cam.pos, was.pos) && same([...cam.basis], [...was.basis]) && same([cam.tanX, cam.tanY, ...cam.at], [was.tanX, was.tanY, ...was.at]) ? 0 : 1);
     gl.uniform1f(p.u.uFocus, was.d);
+    gl.uniform1f(p.u.uFlat, Math.min(-cam.fwd[2] * Math.sign(cam.pos[2]), -was.fwd[2] * Math.sign(cam.pos[2])) > 0.24 && cam.pos[2] * was.pos[2] > 0 ? 1 : 0);
     this.eyes(p, cam, was);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

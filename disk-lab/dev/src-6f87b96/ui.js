@@ -10,7 +10,7 @@ import { LOOKS } from './engine/engine.js';
 import { SOURCES, ION_COLORS } from './model/ionize.js';
 import { turned, beside } from './engine/camera.js';
 import { CO_LOOK, INFERNO, CO_DIV } from './engine/looks/co.js';
-import { BEAMS, beamAu, beamAuText } from './engine/beam.js';
+import { BEAMS, DIST_PC, auText, beamAu, beamAuText, beamOf } from './engine/beam.js';
 import { aOf, sliderOfA, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './planets.js';
 import { PAR_GROUPS, parDef, parOf, parPos, parText, parValue, sci } from './params.js';
 import { MOVES, PACES } from './talk.js';
@@ -124,6 +124,8 @@ export class UI {
     const dock = $('#dock');
     for (const id of ['places', 'learn', 'look', 'show', 'model', 'cut', 'time', 'talk', 'share']) {
       const b = h('button', { type: 'button', 'data-id': id, 'aria-expanded': 'false', 'aria-controls': 'panel', on: { click: ev => {
+        // (Learn: not a panel but a screen of its own, round the disk: course.js)
+        if (id === 'learn') { this.app.course.toggle(); if (!ev.detail) $('#course .primary').focus({ preventScroll: true }); return; }
         this.toggle(id);
         if (ev.detail === 0 && this.open === id) $('#panel .body :is(button,input,select):enabled')?.focus();
       } } });
@@ -143,12 +145,15 @@ export class UI {
     $('#qr').addEventListener('click', (ev) => { if (ev.target === $('#qr') || ev.target.closest('.close')) this.qrClose(); });
     $('#caption .prev').addEventListener('click', () => this.tourStep(-1));
     $('#caption .next').addEventListener('click', () => this.tourStep(1));
-    $('#caption .count').addEventListener('click', () => ($('#toc').hidden ? this.showContents(true) : this.showStage(false)));
+    $('#caption .count').addEventListener('click', () => this.app.course.open());
     $('#caption .again').addEventListener('click', () => this.app.story.again());
     $('#caption .play').addEventListener('click', () => this.app.film.play());
-    $('#caption .tell').addEventListener('click', () => { this.saysAll = !this.saysAll; this.foldWords(); });
+    $('#caption .tell').addEventListener('click', (ev) => {
+      this.saysAll = !this.saysAll; this.foldWords();
+      const cap = $('#caption'); if (this.saysAll && cap.dataset.tight === '3') cap.scrollTop = ev.currentTarget.offsetTop - 8;   // (a card that scrolls: on to its words)
+    });
     $('#caption .end').addEventListener('click', () => this.endTour());
-    $('#hint .tale').addEventListener('click', (ev) => { this.dismissIntro(); this.app.story.start(); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); });
+    $('#hint .tale').addEventListener('click', (ev) => { this.app.course.open(); if (!ev.detail) $('#course .primary').focus({ preventScroll: true }); });
     const tour = $('#hint .tour');
     tour.addEventListener('blur', () => { if (!$('#hint').classList.contains('gone')) this.fadeHint(2000); });
     tour.addEventListener('click', ev => {
@@ -221,6 +226,7 @@ export class UI {
     $('#caption .end').textContent = w.tour.end;
     this.placeTitle();
     if (this.captionFor || this.tour?.story) this.recaption();
+    if (this.app.course?.on) { this.app.course.text(); this.app.course.lay(); }
     this.updateKey(this.app.faceMaps);
     $('#rail').setAttribute('aria-label', w.scale.title);
     const scale = $('#rail .now');
@@ -238,7 +244,7 @@ export class UI {
 
   placeTitle() {
     const p = this.app.state.place, told = this.app.story?.stage;
-    $('#placeTitle').textContent = told ? this.w.story.stages[told.id].title : p ? this.w.places[p].title : '';
+    $('#placeTitle').textContent = this.app.story?.closed ? this.w.story.close.title : told ? this.w.story.stages[told.id].title : this.app.course?.on ? this.w.story.start : p ? this.w.places[p].title : '';
     if (this.open === 'places') for (const b of document.querySelectorAll('#panel .places button')) b.setAttribute('aria-current', String(b.dataset.place === p));
     this.placeActions();   // (the way back when the view has left its place)
   }
@@ -283,10 +289,14 @@ export class UI {
   makeRoom(instant = false) {
     const box = (s) => { const el = $(s); return el.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight } : null; };
     const stage = { w: $('#app').clientWidth, h: $('#app').clientHeight };
-    const sheet = this.open === 'share' || this.app.pictureClock ? null : this.open ? box('#panel') : this.captionCovered ? null : box('#caption');
+    const sheet = this.open === 'share' || this.app.pictureClock ? null : this.open ? box('#panel') : this.captionCovered ? null : box(this.app.story?.closed ? '#finale' : this.app.course?.on ? '#course' : '#caption');
     const key = $('#key').parentNode === $('#caption') ? null : box('#key'), rail = this.app.story?.stage ? null : box('#rail'), told = !this.open && this.app.story?.stage, foot = told && this.sidePanel() ? box('#dock') : null, over = key && key.right > stage.w / 2 && key.left < stage.w / 2;
     // (played through, only its words are over it, at its foot: film.js; on a phone the magnifier is over it as well)
     if (this.app.film?.on) { this.e.standAt([0, stage.w > 760 ? 120 / stage.h : 0], instant || this.app.reduce); return; }
+    // (round the disk: in the middle of the line that the stages stand on)
+    if (this.app.course?.on && this.app.course.ring && !this.open) { this.e.standAt([0, 1 - 2 * this.app.course.ring.cy / stage.h], instant || this.app.reduce); return; }
+    // (beside its list: in the middle of what the list, the header and the dock leave)
+    if (this.app.course?.beside && !this.open) { this.e.standAt([sheet.left / stage.w - 1, 1 - (box('#top').bottom + box('#dock').top) / stage.h], instant || this.app.reduce); return; }
     this.e.standAt(roomAt(stage, sheet, {
       top: Math.max(box('#top')?.bottom || 0, over ? key.bottom : 0),
       right: rail ? rail.right - RAIL_W : stage.w,
@@ -320,15 +330,6 @@ export class UI {
       body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary', on: { click: () => { this.toggle(null); this.dismissIntro(); this.startTour(); } } }, w.tour.start),
         // (the opening again, from the Earth: opening.js)
         h('button', { type: 'button', class: 'chip', on: { click: () => { this.toggle(null); this.dismissIntro(); replayOpening(this.app); } } }, w.opening.replay)));
-    } else if (id === 'learn') {
-      // How planets form, told on the disk (story.js): played through as a film, from its beginning in words, or any of its stages
-      const { story } = this.app, go = (i, ev) => { this.toggle(null); this.dismissIntro(); if (story.on) story.go(i); else story.start(STAGES[i].id); if (!ev.detail) $('#caption .next').focus({ preventScroll: true }); };
-      const list = h('div', { class: 'toc' }, ...this.stageList(go));
-      body.append(h('h4', {}, w.story.start), h('p', { class: 'note lead' }, w.story.about(STAGES.length)), list);
-      body.after(h('div', { class: 'panelRow routes' }, h('button', { type: 'button', class: 'chip primary film', on: { click: () => this.app.film.play(0) } }, w.story.film.watch(w.story.film.min(Math.round(WHOLE / 30) / 2))),
-        h('button', { type: 'button', class: 'chip', 'data-choice': 'story', on: { click: (ev) => go(0, ev) } }, w.story.read)));
-      // (its pictures once the panel is there: the first time, the magnifier's programs are made for them)
-      setTimeout(() => { if (list.isConnected) this.stagePics(list); }, 60);
     } else if (id === 'look') {
       const seg = h('div', { class: 'seg looks', role: 'group', 'aria-label': w.dock.look });
       for (const k of ['model', 'ion', 'optical', 'mir', 'mm', 'co']) {
@@ -347,11 +348,11 @@ export class UI {
         inp.checked = !!st.show.marks;
         body.append(h('div', { class: 'toggles opt' }, h('label', {}, inp, w.show.marks)));
       }
-      // (an observed look's telescope beam: its switch, and the instrument it takes with the beam's size at the distance of Taurus)
+      // (an observed look through a telescope's beam: none, or one of those that image disks in its light, the sharpest first)
       if (BEAMS[st.look]) {
-        const b = BEAMS[st.look], inp = h('input', { type: 'checkbox', on: { change: (ev) => this.app.setBeam(ev.target.checked) } });
-        inp.checked = !!st.beam;
-        body.append(h('div', { class: 'toggles opt beam' }, h('label', {}, inp, w.beam.label)), h('p', { class: 'note' }, w.beam.note(b.tel, b.band, b.arcsec, beamAuText(st.look))),
+        const now = beamOf(st.look, st.beam)?.id || '', row = (id, ...kids) => h('button', { type: 'button', 'data-choice': `beam-${id}`, 'aria-pressed': String(id === now), on: { click: () => { this.app.setBeam(id || false); this.fill('look'); } } }, ...kids);
+        body.append(h('h4', { class: 'beamT' }, w.beam.title), h('div', { class: 'beams', role: 'group', 'aria-label': w.beam.title }, row('', h('span', {}, w.beam.none)),
+          ...BEAMS[st.look].map((b) => row(b.id, h('span', {}, b.tel, h('small', {}, [w.beam.how[b.id], b.band, b.soon && w.beam.soon].filter(Boolean).join(w.beam.sep))), h('b', {}, `${b.arcsec}″`), h('em', {}, `${auText(b.arcsec * DIST_PC)} au`)))), h('p', { class: 'note' }, w.beam.note(DIST_PC)),
           h('div', { class: 'beamWide', hidden: true }, h('p', { class: 'note' }, w.beam.wide), h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip', on: { click: () => this.beamOut() } }, w.beam.out))));
         this.beamShown();
       }
@@ -664,7 +665,7 @@ export class UI {
   seatKey() {
     const key = $('#key'), cap = $('#caption'), told = !!this.app.story?.stage && !!this.tour?.story;
     if (told === (key.parentNode === cap)) return;
-    this.keyHome ||= key.nextSibling;
+    if (!this.keyHome) { this.keyHome = key.nextSibling; key.addEventListener('toggle', () => this.fitCard()); new ResizeObserver(() => this.fitCard()).observe($('#app')); }
     if (told) cap.insertBefore(key, $('.ladder', cap)); else this.keyHome.parentNode.insertBefore(key, this.keyHome);
     key.classList.toggle('lg', !told);   // (no glass on glass)
   }
@@ -1169,7 +1170,6 @@ export class UI {
     const cap = $('#caption'), said = this.captionWords(id);
     $('h2', cap).textContent = said.title;
     $('p', cap).textContent = said.text;
-    this.showContents(false);
     $('.ladder', cap).hidden = $('.again', cap).hidden = $('.spine', cap).hidden = $('.chap', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
     const nav = $('.tourNav', cap);
     nav.hidden = !this.tour;
@@ -1189,8 +1189,8 @@ export class UI {
 
   // (made again as what they speak of changes: a model's numbers, the look, the gas line's map, the cut)
   recaption() {
-    // (not under the open list of the stages: a planet that grows or moves has the words made again time after time, and that shut it)
-    if (this.tour?.story) { if (this.app.story.on && ($('#toc').hidden || this.listed !== this.app.state.lang)) this.showStage(false); }
+    if (this.app.story?.closed) this.showClose(false);
+    else if (this.tour?.story) { if (this.app.story.on) this.showStage(false); }
     else if (this.captionFor && !$('#caption').hidden) this.showCaption(this.captionFor, false);
   }
 
@@ -1204,7 +1204,6 @@ export class UI {
     $('.spine', cap).hidden = false;
     this.dismissIntro();
     this.captionFor = null;
-    this.showContents(false);
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
     $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(w.film.min(Math.round(WHOLE / 30) / 2));
     if (this.app.film?.on) this.app.film.text();
@@ -1222,13 +1221,13 @@ export class UI {
     [...ladder.children].forEach((li, i) => { if (this.rungs[i]) li.style.setProperty('--pic', `url(${this.rungs[i]})`); });
     ladder.hidden = nav.hidden = false;
     this.foldWords();
-    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length); $('.count', nav).disabled = false; $('.count', nav).title = w.contents;
+    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length); $('.count', nav).disabled = false; $('.count', nav).title = w.menu.all; $('.count', nav).setAttribute('aria-label', `${$('.count', nav).textContent}. ${w.menu.all}`);
     $('.prev', nav).disabled = story.i === 0;
-    $('.next', nav).textContent = last ? w.end : this.w.tour.next;
+    $('.next', nav).textContent = last ? w.close.title : this.w.tour.next;
     $('.again', nav).textContent = w.again;
     $('.again', nav).hidden = !s.once;   // (a stage that runs once)
     $('.end', nav).textContent = w.end;
-    $('.end', nav).hidden = last;
+    $('.end', nav).hidden = false;
     this.placeActions();
     cap.hidden = false;
     if (!enter) return;
@@ -1237,6 +1236,20 @@ export class UI {
     if (on) { if (!this.app.reduce) for (const el of cap.querySelectorAll(':scope > :is(.chapRow,h2,.lead,#key,p)')) el.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: 'cubic-bezier(.2,.8,.3,1)' }); return; }
     cap.style.animation = 'none'; void cap.offsetWidth; cap.style.animation = '';
   }
+  // The story's close (story.js close): what it has told in one sentence, and the ways on: once more, to the main screen of Learn, to the disk
+  showClose(enter = true) {
+    const el = $('#finale'), { film, course } = this.app, w = this.w.story;
+    $('#caption').hidden = true;
+    $('h2', el).textContent = w.close.title; $('p', el).textContent = tied(w.close.text); $('small', el).textContent = w.close.note;
+    $('.row', el).replaceChildren(h('button', { type: 'button', class: 'chip primary', on: { click: () => film.play(0) } }, w.close.play), h('button', { type: 'button', class: 'chip', on: { click: () => course.open() } }, w.menu.all), h('button', { type: 'button', class: 'chip', on: { click: () => this.endTour() } }, w.close.back));
+    el.hidden = false; this.showTold(); this.placeTitle(); this.makeRoom();
+    if (!enter) return;
+    // (first the picture alone for a moment; then the words, and what the film had put away)
+    if (!this.app.reduce) for (const [s, delay] of [['#finale', 2600], ['#top', 1800], ['#dock', 1800], ['#mark', 1800]]) $(s).animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 900, delay, fill: 'backwards', easing: 'ease' });
+    $('.primary', el).focus({ preventScroll: true });
+  }
+  hideClose() { $('#finale').hidden = true; }
+
   leadOf(said) { return tied(typeof said.lead === 'function' ? said.lead(this.storyNumbers(), this.w.story.yr) : said.lead); }
   // (its words beyond the one sentence: folded away until they are asked for)
   foldWords() {
@@ -1244,38 +1257,38 @@ export class UI {
     b.hidden = false; b.textContent = on ? this.w.story.less : this.w.story.more; b.setAttribute('aria-expanded', String(on));
     $('p', cap).hidden = !on;
     if (on) this.moreWords();
+    cap.scrollTop = 0;
+    this.fitCard();
+  }
+  // (all that a stage's card holds within it, however low the stage: style.css data-tight)
+  fitCard() {
+    const cap = $('#caption'), y = cap.scrollTop;
+    delete cap.dataset.tight;
+    if (!this.tour?.story || cap.hidden) return;
+    // (the buttons at its foot keep clear of its edge)
+    const nav = $('.tourNav', cap), full = () => cap.scrollHeight > cap.clientHeight + 1 || cap.getBoundingClientRect().bottom - nav.getBoundingClientRect().bottom < 8;
+    for (const k of ['1', '2', '3']) { if (!full()) return; cap.dataset.tight = k; }
+    cap.scrollTop = y;   // (the last scrolls: it stays where it was)
   }
   // what the presenter shows of a stage: its title and that sentence, over the picture's foot (style.css: while presenting alone)
   showTold() {
     this.seatKey();
     const s = this.app.story?.stage, said = s && this.w.story.stages[s.id];
-    $('#dock [data-id=learn]')?.classList.toggle('on', !!s);
+    $('#dock [data-id=learn]')?.classList.toggle('on', !!s || !!this.app.course?.on);
     $('#told b').textContent = said ? said.title : ''; $('#told span').textContent = said ? this.leadOf(said) : '';
   }
-  // The stages by chapters, each a button with its close-up: in the words' place (showContents) and under Learn (fill)
-  stageList(go) {
-    const { story } = this.app, w = this.w.story;
-    return w.chapters.map((name, c) => h('section', {}, h('h3', {}, `${c + 1}. ${name}`), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
-      h('li', {}, h('button', { type: 'button', ...(story.on && i === story.i ? { 'aria-current': 'step' } : {}), on: { click: (ev) => go(i, ev) } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))])))));
+  // The stages by chapters, each a button with its close-up: the main screen of Learn (course.js). at: the one told last
+  stageList(go, at = null) {
+    const w = this.w.story;
+    return w.chapters.map((name, c) => h('section', {}, h('h3', {}, name), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
+      h('li', {}, h('button', { type: 'button', 'data-i': i, ...(i === at ? { 'aria-current': 'step' } : {}), on: { click: (ev) => go(i, ev) } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))])))));
   }
-  // (a copy of each: both lists may be there at one time, one under the other)
+  // (a copy of each)
   stagePics(list) {
     this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => {
       const at = $(`[data-pic=${id}]`, list); if (!at) return false;
       const c = h('canvas', { width: pic.width, height: pic.height }); c.getContext('2d').drawImage(pic, 0, 0); at.replaceChildren(c);
     });
-  }
-  // The list of the stages, by chapters, in the words' place: any of them may be told first (a lecture's own order)
-  showContents(on) {
-    const cap = $('#caption'), toc = $('#toc'), { story } = this.app, w = this.w.story;
-    toc.hidden = !on; $('p', cap).hidden = on; $('.count', cap).setAttribute('aria-expanded', String(on));
-    if (!on) { toc.replaceChildren(); if (this.tour?.story) { $('.ladder', cap).hidden = $('.lead', cap).hidden = false; this.foldWords(); } return; }
-    this.listed = this.app.state.lang;
-    $('.ladder', cap).hidden = $('.lead', cap).hidden = $('.tell', cap).hidden = true;
-    toc.setAttribute('aria-label', w.contents);
-    toc.replaceChildren(...this.stageList((i) => { story.go(i); $('.next', cap).focus({ preventScroll: true }); }));
-    this.stagePics(toc);
-    const at = $('[aria-current]', toc); if (at) toc.scrollTop += at.getBoundingClientRect().top - toc.getBoundingClientRect().top - (toc.clientHeight - at.offsetHeight) / 2;   // (the one that is told in the middle)
   }
   // (kept for the model's values: the words are made again with each planet's model too)
   storyNumbers() {
@@ -1768,14 +1781,14 @@ export class UI {
   // a saved picture: lettering.js): a circle of its FWHM at the point looked at, at its true size up to BEAM_MAX of the picture's
   // shorter side and the room beside the dock (beyond, its size alone), and its size in au; while the beam is on in an observed look.
   beamShown() {
-    const el = $('#beam'), st = this.app.state, au = st.beam ? beamAu(st.look) : 0;
+    const el = $('#beam'), st = this.app.state, au = beamAu(st.look, st.beam);
     const { w, h: H } = this.e.size.css, d = au * H / (2 * this.e.view.d * Math.tan(this.e.fov * Math.PI / 360)), wide = $('#panel .beamWide');
     if (wide) wide.hidden = !(d > 0.5 * Math.min(w, H));
     if (!au) { if (!el.hidden) el.hidden = true; return; }
     const big = d > Math.min(BEAM_MAX * Math.min(w, H), this.beamRoom(el, w, H)), size = `${Math.max(d, 1).toFixed(1)}px`, i = el.firstElementChild;
     i.hidden = big;
     if (i.style.width !== size) { i.style.width = size; i.style.height = size; }
-    const txt = `${this.w.beam.mark} ${beamAuText(st.look)} au`;
+    const txt = `${this.w.beam.mark} ${beamAuText(st.look, st.beam)} au`;
     if (el.lastElementChild.textContent !== txt) el.lastElementChild.textContent = txt;
     if (el.hidden) el.hidden = false;
   }
@@ -1785,7 +1798,7 @@ export class UI {
   beamOut() {
     if (this.placing) this.setPlacing(false);
     this.e.follow = -1;
-    this.c.fly({ tx: 0, ty: 0, tz: 0, d: 4 * beamAu(this.app.state.look) / (Math.tan(this.e.fov * Math.PI / 360) * Math.min(1, this.e.aspect)) }, { user: true });
+    this.c.fly({ tx: 0, ty: 0, tz: 0, d: 4 * beamAu(this.app.state.look, this.app.state.beam || true) / (Math.tan(this.e.fov * Math.PI / 360) * Math.min(1, this.e.aspect)) }, { user: true });
   }
 
   // the room across for the beam's circle where it is beside the dock (style.css #beam): from the dock's right end to the circle's

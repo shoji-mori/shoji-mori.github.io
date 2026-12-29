@@ -122,7 +122,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 #top{position:absolute;top:calc(var(--safe-t) + 14px);left:var(--pad);right:var(--pad);display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none}
 #top>*{pointer-events:auto}
 .brand{display:flex;align-items:center;gap:12px;min-height:36px;text-shadow:var(--halo)}   /* (its words near white: greys were lost on the sunlit disk) */
-.brand .crumb{display:flex;align-items:baseline;gap:12px}
+.brand .crumb{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
 .brand .name{font-weight:600;font-size:15px;letter-spacing:.03em}
 /* (the way back to the site, the first Disk Lab's bar: the site's mark and name, a slash, this page's name; on a phone the mark alone.
    The way back a capsule of clear glass, as a back button is in Liquid Glass, its chevron before the mark; the rest words on the
@@ -136,7 +136,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 .brand .place{font-size:13px;color:rgba(245,248,254,.9);transition:opacity .4s var(--ease)}
 /* (the tools, language, What's new and About, in one capsule of clear glass, as Liquid Glass groups a bar's buttons: their own fills
    only while hovered, a hairline between them; the capsule's radius its chips' and its padding) */
-.tools{position:relative;display:flex;padding:2px;border-radius:18px}
+.tools{position:relative;display:flex;flex:none;padding:2px;border-radius:18px;white-space:nowrap}
 .tools .chip{background:transparent}
 .tools .chip:hover{background:var(--wash-2)}
 .tools .chip + .chip::after{content:'';position:absolute;left:-.5px;top:9px;bottom:9px;width:1px;background:rgba(255,255,255,.14);pointer-events:none}
@@ -211,7 +211,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 .places button:hover{background:var(--wash-2)}
 .places button[aria-current=true]{border-color:rgba(255,197,145,.65);background:rgba(229,163,111,.13)}
 .places button[aria-current=true] .n{color:#ffd5a0}
-#panel:is([data-panel=places],[data-panel=learn]) .body{padding-bottom:4px}
+#panel[data-panel=places] .body{padding-bottom:4px}
 #panel > .routes{flex:none;margin:8px var(--gutter) 16px}
 #panel .routes .chip{flex:auto;padding-inline:10px}
 .panelRow{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
@@ -226,6 +226,16 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 .seg.looks button,.seg.angles button{padding:0 4px;font-size:12.5px}
 .seg.angles{grid-template-columns:repeat(3,1fr);margin-bottom:6px}
 .seg.angles button{display:flex;align-items:center;justify-content:center;gap:7px}
+/* the telescopes' beams (ui.js, the look panel): a row each, its name and light, its size on the sky and at the disk */
+#panel .beamT{margin:16px 0 6px}
+.beams{display:grid;gap:3px}
+.beams button{display:grid;grid-template-columns:1fr auto 58px;align-items:baseline;gap:0 10px;min-height:36px;padding:7px 14px;border-radius:12px;background:var(--wash);font-size:13px;line-height:1.35;text-align:left;transition:background .2s var(--ease)}
+.beams button:hover{background:var(--wash-2)}
+.beams small{display:inline-block;margin-left:8px;font-size:11.5px;color:var(--text-2)}
+.beams :is(b,em){font-weight:400;font-style:normal;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.beams b{color:var(--text-2)}
+.beams button[aria-pressed=true]{background:var(--sel);box-shadow:var(--sel-shadow);color:var(--on-text)}
+.beams button[aria-pressed=true] :is(b,small){color:inherit}
 .angles i{width:15px;height:15px;border:1.5px solid;border-radius:50%}
 .angles :nth-child(2) i{height:9px}
 .angles :nth-child(3) i{height:3px;border-radius:2px}
@@ -430,9 +440,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 @media (max-width:460px){.tourNav{gap:5px}.tourNav .chip{padding-inline:10px}.tourNav .count:not(:disabled){padding:0 5px}}   /* (four of them in one row on a phone) */
 .tourNav .count{font-size:12px;color:var(--text-3);min-width:44px;height:32px;padding:0 4px;text-align:center;white-space:nowrap;border-radius:10px}
 .tourNav .count:not(:disabled){padding:0 9px;color:var(--text-2);font-variant-numeric:tabular-nums}
-.tourNav .count:not(:disabled)::after{content:'';display:inline-block;width:5px;height:5px;margin:0 1px 2px 7px;border:solid currentColor;border-width:0 1.3px 1.3px 0;transform:rotate(-135deg) translate(-2px,-2px)}
-.tourNav .count[aria-expanded=true]::after{transform:rotate(45deg)}
-.tourNav .count:not(:disabled):hover,.tourNav .count[aria-expanded=true]{color:var(--text);background:var(--wash)}
+/* (to the main screen of Learn, with all of them: four dots) */
+.tourNav .count:not(:disabled)::after{content:'';display:inline-block;width:3.5px;height:3.5px;margin:0 6px 6px 8px;border-radius:1px;background:currentColor;box-shadow:5.5px 0,0 5.5px,5.5px 5.5px}
+.tourNav .count:not(:disabled):hover{color:var(--text);background:var(--wash)}
 /* the list of the stages, by chapters, in the words' place (ui.js showContents) */
 /* (how far the story has come: a mark to a stage) */
 #caption .spine{display:flex;flex:none;gap:7px;margin:1px 26px 9px 0}
@@ -442,23 +452,16 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption .spine .done{background:rgba(245,248,254,.55)}
 #caption .spine .here{background:#fff;box-shadow:0 0 6px rgba(245,248,254,.7)}
 #caption .chap{display:block;margin:0 26px 2px 0;font-size:10.5px;letter-spacing:.04em;color:var(--text-3)}
-#caption :is(.chap,p)[hidden],#toc[hidden]{display:none}
-:is(#toc,.toc){margin:4px -12px 0 -8px;padding-right:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent;min-height:0}
-:is(#toc,.toc) h3{margin:9px 8px 3px;font-size:11px;font-weight:600;color:var(--text-3)}
-:is(#toc,.toc) section:first-child h3{margin-top:2px}
-:is(#toc,.toc) ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 4px}
-:is(#toc,.toc) button{display:flex;align-items:center;gap:9px;width:100%;min-height:50px;padding:4px 6px;border-radius:12px;font-size:12px;line-height:1.4;text-align:left;color:var(--text-2)}
-:is(#toc,.toc) button:hover{color:var(--text);background:var(--wash)}
-:is(#toc,.toc) button i{flex:none;width:42px;height:42px;border-radius:50%;overflow:hidden;background:#0a0f1b;box-shadow:0 0 0 1px rgba(222,234,255,.35);transition:box-shadow .2s,scale .2s var(--ease)}
-:is(#toc,.toc) button:hover i{scale:1.06;box-shadow:0 0 0 1.5px rgba(222,234,255,.8)}
-:is(#toc,.toc) canvas{display:block;width:100%;height:100%;animation:fade .3s both}
-:is(#toc,.toc) small{display:block;font-size:10px;line-height:1.2;color:var(--text-3);font-variant-numeric:tabular-nums}
-:is(#toc,.toc) [aria-current] i{box-shadow:0 0 0 2px var(--on)}
-/* (under Learn the panel scrolls, not the list in it: ui.js fill) */
-#panel .toc{margin:2px -6px 0;padding:0;overflow:visible}
-#panel .toc h3{margin:8px 6px 2px;padding:0;font-size:11px;font-weight:600;line-height:18px;letter-spacing:.04em;text-transform:none;color:var(--text-3)}
-:is(#toc,.toc) button:lang(ja){word-break:auto-phrase}
-:is(#toc,.toc) [aria-current]{color:var(--text);background:var(--wash);font-weight:500}
+#caption :is(.chap,p)[hidden]{display:none}
+#app[data-told] #caption[data-tight] .ladder{display:none}
+#app[data-told] #caption[data-tight='2']:has(#key[open]) .lead{display:none}
+#app[data-told] #caption[data-tight='2'] #key[open]{flex:0 1 auto;min-height:0;overflow:auto;scrollbar-width:none}
+/* (3, a phone held sideways: the card scrolls, and the buttons stay at its foot) */
+#app[data-told][data-state=ready] #caption[data-tight='3']{overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y;padding-bottom:0}
+#app[data-told][data-state=ready] #caption[data-tight='3'] > *{flex:none}
+#app[data-told][data-state=ready] #caption[data-tight='3'] p{overflow:visible;max-height:none;-webkit-mask-image:none;mask-image:none}
+#app[data-told][data-state=ready] #caption[data-tight='3'] .tourNav{position:sticky;bottom:0;z-index:2;margin:6px -12px 0;padding:8px 12px 10px;background:linear-gradient(transparent,rgb(9,12,20) 8px)}
+#app[data-told] #caption[data-tight='2'] .lead{flex:0 1 auto;min-height:3.2em;overflow:auto;scrollbar-width:none}
 .tourNav .end{margin-left:auto}
 
 /* the scale rail */
@@ -494,7 +497,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .bar{height:9px;border-radius:2px}
 /* In landscape keep the key opposite the text, away from the disc centre. */
 @media (min-width:521px) and (max-height:600px){
-  #app[data-state=ready]:not([data-present]):has(#caption:not([hidden],.under)) #key{
+  #app[data-state=ready]:not([data-present]):has(#caption:not([hidden],.under)) > #key{
     left:auto;right:calc(var(--pad) + 60px);max-width:calc(50% - var(--pad) - 78px)}
 }
 #app[data-state=ready]:not([data-present]) #key{max-height:calc(100% - var(--safe-t) - var(--safe-b) - 150px);overflow:auto;scrollbar-width:thin}
@@ -549,12 +552,15 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #caption #key .read{margin:1px 0 5px;font-size:12.5px;color:var(--text)}
 #caption #key .graph{margin:0 -5px 0 -2px}
 #caption:has(.tell[aria-expanded=true]:not([hidden])) .ladder{display:none}   /* (all of its words, in the ladder's place) */
-#caption:has(#toc:not([hidden])) #key{display:none!important}
 #app[data-state=ready] #caption:has(#key[open]){overflow:auto;scrollbar-width:none}
 @media (max-width:640px) and (min-height:481px){
-  #app[data-state=ready] #caption:has(#key[open]:not([hidden])){max-height:calc(66% - var(--safe-b) - 88px)}
-  #caption:has(#key[open]:not([hidden])) .ladder{display:none}
-  #app[data-state=ready][data-told] #caption:not(:has(#key[open])){max-height:calc(50% - var(--safe-b) - 74px)}   /* (three lines of a sentence and the ladder with its wall) */
+  #caption:has(#key[open]:not([hidden])) :is(.ladder,.tell){display:none}
+  /* (a stage's card is as high as its words ask for, up to this; where that is not enough on a low stage, the ladder goes, and then its sentence
+     scrolls (ui.js fitCard): the steps on and back stay within the card. The owner's phone, 402 by 724, had them over its edge, 2026-12-29) */
+  #app[data-state=ready][data-told] #caption{max-height:max(calc(60% - var(--safe-b) - 80px),min(320px,calc(66% - var(--safe-b) - 80px)))}
+  /* (the graph and the words each have the card to themselves) */
+  #app[data-state=ready][data-told] #caption:is(:has(.tell[aria-expanded=true]:not([hidden])),:has(#key[open])){max-height:calc(76% - var(--safe-b) - 80px)}
+  #caption:has(#key[open]) #said,#caption:not(:has(#key[open])):has(.tell[aria-expanded=true]:not([hidden])) #key{display:none!important}
 }
 #key .graph .hot{fill:rgba(255,120,70,.16)}
 #key .graph .many{stroke-width:1.7;stroke-linecap:round;opacity:.6}
@@ -565,7 +571,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #app[data-told] #rail{visibility:hidden}
 #app[data-told]:has(#caption:not([hidden],.under)) .brand .place{visibility:hidden}
 /* the magnifier of "how planets form" (lensview.js): the close-up in a round glass, its words under it; larger at a click */
-#lens{--size:min(236px,34vh);position:absolute;right:calc(var(--pad) + 26px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 90px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
+#lens{--size:min(236px,34vh);position:absolute;right:calc(var(--pad) + 26px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 156px);width:var(--size);padding:0;color:var(--text-2);background:none;border:0;cursor:zoom-in;
   text-align:center;animation:lens .5s var(--ease) both;-webkit-tap-highlight-color:transparent}
 #lens[hidden]{display:none}
 #lens[aria-pressed=true]{--size:min(480px,calc(100vh - 230px),46vw);cursor:zoom-out}
@@ -573,7 +579,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
   position:relative;box-shadow:0 0 0 1.6px rgba(245,248,254,.94),0 0 0 3px rgba(6,9,17,.4),0 10px 34px rgba(0,0,0,.5)}
 #lens i::after{content:'';position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 26px 4px rgba(5,7,13,.62)}   /* (darker to its rim, as a lens's view is) */
 #lens canvas{display:block;width:100%;height:100%}
-#lens span{display:block;margin:12px -20px 0;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
+/* (its words hang from it, few or many: the glass stays where it is from stage to stage) */
+#lens :is(span,small){position:absolute;left:-20px;right:-20px;top:calc(100% + 12px);opacity:var(--said,1)}
+#lens span{display:block;font-size:12px;line-height:1.5;text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 12px #060911}
 #lens b{display:block;color:var(--text);font-weight:600}
 /* (the ring of what is ringed in the picture and in the graph; for a view from farther off a frame, and a rim that is not that ring) */
 #lens :is(b,small)::before{content:'';display:inline-block;box-sizing:border-box;width:12px;height:12px;margin-right:6px;vertical-align:-1.5px;border:1.5px solid rgba(245,248,254,.94);border-radius:50%;background:radial-gradient(circle,rgba(245,248,254,.94) 1.8px,transparent 2.4px)}
@@ -586,9 +594,10 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #app:is([data-opening],[data-state=stills],[data-state=loading]) #lens{display:none}
 /* (a panel at the side takes its place; on a phone it stands under the graph's title, small, and the words are for its large size) */
 #app.paneled #lens{display:none}
-@media (max-width:1100px) and (min-width:641px){#lens{--size:min(200px,34vh)}}
+@media (max-width:1100px) and (min-width:641px){#lens{--size:min(200px,34vh);bottom:calc(var(--safe-b) + 186px)}}
 @media (max-width:640px),(max-height:560px){
   #lens{--size:118px;right:auto;left:var(--pad);top:calc(var(--safe-t) + 64px);bottom:auto}
+  #lens :is(span,small){position:static}#lens span{margin:12px -20px 0}
   #app:has(> #key:not([hidden])) #lens{top:calc(var(--safe-t) + 104px)}
   #lens:not([aria-pressed=true]) span{display:none}
   #lens:not([aria-pressed=true]) small{display:block;margin:7px -14px 0;font-size:10.5px;line-height:1.4;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
@@ -596,8 +605,9 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
   #app:has(#home:not([hidden])) #lens{top:calc(var(--safe-t) + 146px)}
   #app:not([data-present]):has(> #key[open]:not([hidden])) #lens{display:none}
 }
+@media (max-width:640px) and (max-height:680px){#lens:not([aria-pressed=true]){--size:86px}}   /* (the card leaves it less room) */
 @media (max-height:560px) and (min-width:641px){#lens{left:auto;right:calc(var(--pad) + 70px);top:calc(var(--safe-t) + 60px)}}
-#app[data-present] #lens{--size:calc(248px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px)}
+#app[data-present] #lens{--size:calc(248px * var(--talk-k,1));bottom:calc(var(--safe-b) + 60px + 66px * var(--talk-k,1))}
 #app[data-present] #lens span{font-size:calc(12px * var(--talk-k,1))}
 #key .lines{display:grid;gap:3px;margin-top:4px}
 #key .lines div{display:flex;align-items:center;gap:8px}
@@ -832,13 +842,72 @@ dialog#news p.old a{color:var(--accent)}
 /* "how planets form" played through (film.js): the controls and the card away; the title and the sentence at the foot, in the middle, as a
    film's words; the magnifier with its few words; a bar that goes while the pointer is still */
 #app[data-film] :is(#top,#dock,#panel,#caption,#hint,#home,#toast,#rail,#mark),#app[data-film] > #key{display:none!important}
-#veil{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-#veil[hidden],#film[hidden]{display:none}
+/* the close of "how planets form" (ui.js showClose): its chapters once more, under the star that has become one of many */
+#finale{position:absolute;left:0;right:0;margin-inline:auto;bottom:calc(var(--safe-b) + 90px);z-index:3;width:min(680px,calc(100% - 2 * var(--pad)));padding:18px 24px 16px;border-radius:24px;text-align:center}
+#finale[hidden],#app.paneled #finale{display:none}
+#finale h2{margin:0 0 6px;font-size:16px;font-weight:600}
+#finale p{margin:0 auto 14px;max-width:44em;font-size:13.5px;line-height:1.7;text-wrap:balance}
+#finale p:lang(ja){word-break:auto-phrase}
+#finale .row{display:flex;justify-content:center;gap:8px}
+#finale small{display:block;margin-top:11px;font-size:10.5px;color:var(--text-3)}
+@media (max-width:640px){
+  #finale{padding:14px 14px 12px;bottom:calc(var(--safe-b) + 76px)}
+  #finale p{font-size:12.5px;line-height:1.6}
+}
+@media (max-height:560px){#finale{padding:10px 18px;bottom:calc(var(--safe-b) + 70px)}#finale small{display:none}}
+/* the main screen of Learn (course.js): the stages of "how planets form" round the disk, or, where there is no room round it, under it */
+#course{position:absolute;inset:0;z-index:2;pointer-events:none}
+#course[hidden],#app.paneled #course{display:none}
+#app.course :is(#labels,#rail,#home,#key,#hint,#lens){display:none}
+#course :is(button,.list){pointer-events:auto}
+#course :is(ul){list-style:none;margin:0;padding:0}
+#course h3{margin:0;font-weight:600;color:var(--text-2)}
+#course [data-i]{color:var(--text-2);line-height:1.4}
+#course [data-i] i{display:block;flex:none;border-radius:50%;overflow:hidden;background:#0a0f1b;box-shadow:0 0 0 1px rgba(222,234,255,.42);transition:box-shadow .2s,scale .25s var(--ease)}
+#course [data-i]:is(:hover,:focus-visible){color:var(--text)}
+#course [data-i]:is(:hover,:focus-visible) i{scale:1.07;box-shadow:0 0 0 1.6px rgba(245,248,254,.94)}
+#course [data-i][aria-current] i{box-shadow:0 0 0 2px var(--on)}
+#course canvas{display:block;width:100%;height:100%;animation:fade .3s both}
+#course [data-i] small{color:var(--text-3);font-size:.92em;font-variant-numeric:tabular-nums}
+#course :is([data-i],h3,.base p):lang(ja){word-break:auto-phrase}
+#course .base{text-align:center}
+#course .base h2{margin:0;font-weight:600}
+#course .base p{color:var(--text-2);text-wrap:balance}
+#course .row{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+#course[data-as=ring] :is(section,ul,li){display:contents}
+#course[data-as=ring] .way{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:rgba(222,234,255,.38);stroke-width:1.1;animation:fade .9s .5s both}
+#course[data-as=ring] h3{position:absolute;left:var(--x);top:var(--y);translate:-50% -50%;width:max-content;max-width:96px;font-size:11.5px;line-height:1.4;text-align:center;text-wrap:balance;color:var(--text);text-shadow:0 0 8px rgba(6,9,17,.95)}
+#course[data-as=ring] [data-i]{position:absolute;left:var(--x);top:var(--y);width:var(--s);height:var(--s);margin:0;padding:0;translate:-50% -50%;border-radius:50%;font-size:11.5px}
+#course[data-as=ring] [data-i] i{width:100%;height:100%}
+#course[data-as=ring] [data-i] span{position:absolute;left:calc(50% + var(--lx));top:calc(50% + var(--ly));translate:-50% -50%;width:max-content;max-width:var(--lw);text-wrap:balance;text-shadow:0 0 8px rgba(6,9,17,.95),0 0 3px rgba(6,9,17,.9)}
+#course[data-as=ring] [data-i] small{margin-right:.45em}
+#course[data-as=ring] .base{position:absolute;left:50%;bottom:var(--foot);translate:-50% 0;width:min(480px,42%);text-shadow:0 0 10px rgba(6,9,17,.95),0 0 3px rgba(6,9,17,.8)}
+#course[data-as=ring] .base h2{font-size:19px}
+#course[data-as=ring] .base p{display:flex;align-items:center;justify-content:center;min-height:3.3em;margin:4px 0 8px;font-size:12.5px;line-height:1.65}
+#course[data-as=ring] .row{text-shadow:none}
+#course[data-as=list]{display:flex;flex-direction:column;inset:auto 0 0;height:56%;padding:0 var(--pad) calc(var(--safe-b) + 76px)}
+#course[data-as=list][hidden],#app.paneled #course[data-as=list]{display:none}
+#course[data-as=list] .way{display:none}
+#course[data-as=list] .base h2{font-size:16px}
+#course[data-as=list] .base p{margin:3px auto 9px;font-size:12px;line-height:1.55}
+#course[data-as=list] .row{gap:6px}#course[data-as=list] .row .chip{padding-inline:11px;font-size:12px}
+#course[data-as=list] .list{flex:1;min-height:0;margin-top:10px;padding:6px 10px 10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;border-radius:20px;background:rgba(14,18,28,.62);box-shadow:inset 0 0 0 .5px rgba(222,234,255,.22)}
+#course[data-as=list] h3{margin:9px 6px 3px;font-size:11px;color:var(--text-3)}
+#course[data-as=list] ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:1px 2px}
+#course[data-as=list] [data-i]{display:flex;align-items:center;gap:9px;width:100%;min-height:52px;padding:4px 6px;border-radius:12px;font-size:12px;text-align:left}
+#course[data-as=list] [data-i]:hover{background:var(--wash)}
+#course[data-as=list] [data-i] i{width:44px;height:44px}
+#course[data-as=list] [data-i] small{display:block;font-size:10px;line-height:1.2}
+@media (min-width:641px) and (max-height:600px){
+  #course[data-as=list]{inset:calc(var(--safe-t) + 56px) var(--pad) calc(var(--safe-b) + 84px) 50%;height:auto;padding:0}
+  #course[data-as=list] .base p{display:none}#course[data-as=list] .row{margin-top:6px}
+}
+#film[hidden]{display:none}
 #app[data-film] #told:has(b:not(:empty)){display:block;position:absolute;left:50%;translate:-50% 0;bottom:calc(var(--safe-b) + 74px);width:min(640px,calc(100% - 2 * (300px + var(--pad))));pointer-events:none;
   text-align:center;font-size:16px;line-height:1.6;color:var(--text);text-shadow:0 0 3px #060911,0 0 9px #060911,0 1px 16px #060911;text-wrap:balance}
-#app[data-film] #lens{--size:min(248px,36vh);right:calc(var(--pad) + 22px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 66px)}
+#app[data-film] #lens{--size:min(248px,36vh);right:calc(var(--pad) + 22px + var(--safe-x,0px));bottom:calc(var(--safe-b) + 112px)}
 #app[data-film] #lens span{display:none}
-#app[data-film] #lens small{display:block;margin:10px -14px 0;font-size:12px;line-height:1.45;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
+#app[data-film] #lens small{display:block;font-size:12px;line-height:1.45;color:var(--text);text-wrap:balance;text-shadow:0 0 3px #060911,0 0 7px #060911,0 1px 10px #060911}
 #app[data-film=idle],#app[data-film=idle] #stage{cursor:none}
 #film{position:absolute;left:50%;bottom:calc(var(--safe-b) + 18px);translate:-50% 0;z-index:4;display:flex;align-items:center;gap:12px;width:min(720px,calc(100% - 2 * var(--pad)));height:44px;padding:0 8px;border-radius:22px;transition:opacity .4s var(--ease)}
 #app[data-film=idle] #film{opacity:0;pointer-events:none}
@@ -990,6 +1059,8 @@ dialog#news p.old a{color:var(--accent)}
   #newsBtn .long{display:none}
   #newsBtn .short{display:inline}
 }
+/* (a version's name as long as v2.6-dev does not fit beside the rest there) */
+@media (max-width:430px){.brand .ver{display:none}}
 @media (max-width:374px){
   .brand{gap:8px}
   .brand .name{font-size:14px;white-space:nowrap}
@@ -1005,7 +1076,7 @@ dialog#news p.old a{color:var(--accent)}
    star. On a very short screen leave at least one usable sheet between
    the header and the dock, even if the centre is temporarily covered. */
 @media (max-width:640px), (max-width:999px) and (min-height:601px){
-  #panel:is([data-panel=places],[data-panel=learn]){max-height:max(194px,calc(50% - var(--safe-b) - 94px))}
+  #panel[data-panel=places]{max-height:max(194px,calc(50% - var(--safe-b) - 94px))}
 }
 @media (max-width:640px) and (max-height:560px){
   #panel,#panel[data-panel=places]{max-height:min(194px,calc(100% - var(--safe-t) - var(--safe-b) - 136px))}

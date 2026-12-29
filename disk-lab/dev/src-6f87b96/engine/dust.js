@@ -108,9 +108,10 @@ export class Dust {
   // (made when a stage first asks for it, not with the page; kept for a picture saved of it: preserveDrawingBuffer. Without it, or once it
   // fails, ok is false and the solids are drawn on the lines' canvas alone, as marks)
   constructor(canvas, n = 80000) {
+    this.k = 1;   // (how strong what is added now is: one stage gives way to the next, solids.js draw)
     this.canvas = canvas; this.n = n; this.on = false; this.list = []; this.near = []; this.balls = []; this.state = canvas ? 'new' : 'none'; this.step = 0; this.late = 0; this.took = []; this.asked = null;
     canvas?.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.state = 'lost'; });
-    canvas?.addEventListener('webglcontextrestored', () => { this.full = this.a = this.b = this.c = this.d = this.sig = this.asked = null; this.state = 'new'; });
+    canvas?.addEventListener('webglcontextrestored', () => { this.full = this.a = this.b = this.c = this.d = this.asked = null; this.state = 'new'; });
   }
   get ok() {
     if (this.state === 'new') { try { this.make(); this.state = 'ok'; } catch (e) { console.warn('dust layer:', e); this.fail(); } }
@@ -137,10 +138,20 @@ export class Dust {
     for (let i = 0; i < 5; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 4 * BALL, 16 * i); gl.vertexAttribDivisor(i, 1); }
     gl.bindVertexArray(null);
     this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-    this.sig = gl.createTexture(); this.sigKey = null;
+    this.sigs = new Map();
   }
   // (near: before the bodies, not behind them)
-  add(x0, y0, x1, y1, rgb, light, w, head = 1, end = -1, near = false) { (near ? this.near : this.list).push(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], light, w, head, end); }
+  add(x0, y0, x1, y1, rgb, light, w, head = 1, end = -1, near = false) { (near ? this.near : this.list).push(x0, y0, x1, y1, rgb[0], rgb[1], rgb[2], light * this.k, w, head, end); }
+  // how much dust there is at each radius, as a texture (the last few kept)
+  sigOf(m) {
+    const { gl, sigs } = this; let tex = sigs.get(m.key);
+    if (tex) return tex;
+    if (sigs.size > 3) { const [k, old] = sigs.entries().next().value; gl.deleteTexture(old); sigs.delete(k); }
+    const N = 256, v = new Float32Array(N); for (let i = 0; i < N; i++) v[i] = m.sig ? m.sig(m.lo * Math.pow(m.hi / m.lo, (i + 0.5) / N)) : 1;
+    sigs.set(m.key, tex = gl.createTexture()); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, 1, 0, gl.RED, gl.FLOAT, v);
+    for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
+    return tex;
+  }
   clear() { if (!this.on) return; this.on = false; this.drop(); this.canvas.style.opacity = 0; }
   size(w, h) {
     const gl = this.gl;
@@ -150,7 +161,7 @@ export class Dust {
     const q = [Math.ceil(w / 4), Math.ceil(h / 4)], e = [Math.ceil(w / 16), Math.ceil(h / 16)];
     this.full = target(gl, w, h, HALF(gl)); this.a = target(gl, ...q, HALF(gl)); this.b = target(gl, ...q, HALF(gl)); this.c = target(gl, ...e, HALF(gl)); this.d = target(gl, ...e, HALF(gl));
   }
-  // o: { t, amp, motes: null or { lo, hi, R0, P, flux, sig(R), key }, shade: [at the star, over the disk, at the edges, how far the star's own reaches], gain, sun }
+  // o: { amp, motes: a list of { t, lo, hi, R0, P, flux, sig(R), key }, shade: [at the star, over the disk, at the edges, how far the star's own reaches], gain, sun }
   // how much finer than a CSS pixel it is drawn
   px(W, H, dpr) { return Math.min(dpr, 2, Math.sqrt(6e6 / (W * H))) * STEPS[this.step][1]; }
   // What a picture costs the GPU, where the browser tells (one asked at a time; the middle one of 15): over MOST ms, a step lighter from
@@ -186,21 +197,16 @@ export class Dust {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / STRIDE);
     };
     gl.enable(gl.BLEND); adds();
-    const m = o.motes;
-    if (m) {
-      if (this.sigKey !== m.key) {
-        this.sigKey = m.key;
-        const N = 256, v = new Float32Array(N); for (let i = 0; i < N; i++) v[i] = m.sig ? m.sig(m.lo * Math.pow(m.hi / m.lo, (i + 0.5) / N)) : 1;
-        gl.bindTexture(gl.TEXTURE_2D, this.sig); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, 1, 0, gl.RED, gl.FLOAT, v);
-        for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
-      }
-      const { prog, u } = this.mote; gl.useProgram(prog); bindTex(gl, 0, this.sig, u.uSig);
+    // (vm: those behind the bodies; vn: those before them)
+    const motes = (vao, share) => { for (const m of o.motes || []) {
+      const tex = this.sigOf(m), { prog, u } = this.mote; gl.useProgram(prog); bindTex(gl, 0, tex, u.uSig);
       gl.uniform3fv(u.uEye, cam.pos); gl.uniform3fv(u.uRight, cam.right); gl.uniform3fv(u.uUp, cam.up); gl.uniform3fv(u.uFwd, cam.fwd);
       gl.uniform4f(u.uTan, cam.tanX, cam.tanY, cam.at[0], cam.at[1]); gl.uniform2f(u.uRes, w, h);
-      gl.uniform1f(u.uT, o.t); gl.uniform1f(u.uSmear, m.smear ?? 0.07); gl.uniform1f(u.uPx, dpr); gl.uniform1f(u.uFlux, m.flux * dpr * dpr * SHARE / n); gl.uniform2fv(u.uTint, m.tint || [0.25 * m.R0, 1.9 * m.R0]);
+      gl.uniform1f(u.uT, m.t); gl.uniform1f(u.uSmear, m.smear ?? 0.07); gl.uniform1f(u.uPx, dpr); gl.uniform1f(u.uFlux, m.flux * dpr * dpr * SHARE / n); gl.uniform2fv(u.uTint, m.tint || [0.25 * m.R0, 1.9 * m.R0]);
       gl.uniform4f(u.uDisk, m.lo, m.hi, m.R0, 2 * Math.PI / m.P);
-      gl.bindVertexArray(this.vm); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round((1 - FRONT) * n));
-    }
+      gl.bindVertexArray(vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(share * n));
+    } };
+    motes(this.vm, 1 - FRONT);
     lines(this.list);
     if (this.balls.length) {
       const { prog, u } = this.orb; gl.useProgram(prog); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -208,7 +214,7 @@ export class Dust {
       gl.bindVertexArray(this.vb); gl.bindBuffer(gl.ARRAY_BUFFER, this.bbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.balls), gl.STREAM_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.balls.length / BALL); adds();
     }
-    if (m) { gl.useProgram(this.mote.prog); gl.bindVertexArray(this.vn); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(FRONT * n)); }
+    motes(this.vn, FRONT);
     lines(this.near); this.drop();
     gl.disable(gl.BLEND); gl.bindVertexArray(this.empty);
     const pass = (p, src, dst, set) => { gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.viewport(0, 0, dst.w, dst.h); gl.useProgram(p.prog); bindTex(gl, 0, src.tex[0].tex, p.u.uSrc); set?.(p.u); gl.drawArrays(gl.TRIANGLES, 0, 3); };

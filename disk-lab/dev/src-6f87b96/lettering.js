@@ -220,9 +220,9 @@ function drawScale(g, ui, x, y, k, u) {
 // foot on the scale bar's line, up to the scale bar's own longest (150 CSS px; beyond, its size alone), and its size in au on the
 // scale bar's baseline; while the beam is on in an observed look.
 function drawBeam(g, ui, x, y, k, u, occupied) {
-  const st = ui.app.state, au = st.beam ? beamAu(st.look) : 0;
+  const st = ui.app.state, au = beamAu(st.look, st.beam);
   if (!au) return '';
-  const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look)} au`;
+  const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look, st.beam)} au`;
   g.save();
   if (d <= 150 * u) {
     const r = Math.max(d, k) / 2;

@@ -22,6 +22,8 @@ import { takeOldLink } from './oldscenes.js';
 import { openingWanted, startOpening } from './opening.js';
 import { LensView } from './lensview.js';
 import { Story } from './story.js';
+import { Course } from './course.js';
+import { beamOf } from './engine/beam.js';
 import { Film } from './film.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
@@ -184,7 +186,7 @@ const app = {
     this.state.lang = lang;
     storeSet('dl-dev-lang', lang);
     if (this.story?.on) Object.assign(this.engine.solids.data, { names: this.words.opening, words: this.words.story.marks });   // (the planets' names in the picture)
-    this.ui.text();
+    this.ui.text(); this.lens?.say();
     this.writeHash();
   },
 
@@ -236,10 +238,11 @@ const app = {
 
   // the observed looks seen through their telescopes' beams (engine/beam.js; the look panel's switch, off at first): the picture
   // drawn again, and the gas line's range found again for its maps as the beam leaves them
-  setBeam(on) {
+  // (beam: the telescope's id, engine/beam.js; true: the sharpest that the look has; false: none)
+  setBeam(beam) {
     const o = this.engine.r.opt;
     if (!isModelLook(this.state.look)) this.engine.keepShown();
-    this.state.beam = o.beam = !!on;
+    this.state.beam = o.beam = beamOf(this.state.look, beam)?.id ?? (beam || false);
     o.co.hold = false;
     this.engine.changed();
     this.ui.beamShown();
@@ -301,7 +304,7 @@ const app = {
   shows() { return this.story ? this.story.shown(this.state.show) : this.state.show; },
   applyShow() {
     const s = this.shows(), o = this.engine.r.opt;
-    const to = { show: [s.gas ? 1 : 0, s.skin ? 1 : 0, s.wind ? 1 : 0, s.jet ? 1 : 0], env: s.env ? null : 0, sky: s.stars ? 1 : 0.0 };
+    const to = { show: [s.gas ? 1 : 0, s.skin ? 1 : 0, s.wind ? 1 : 0, s.jet ? 1 : 0], env: s.env ? this.story?.env ?? null : 0, sky: s.stars ? 1 : 0.0 };
     // (a cut's face has the field lines in its plane, with the lines' see-through: applyTune; and its own lines, annotations as the
     // labels are: the old ANN.CUT)
     const face = { flines: s.field ? this.state.op[5] : 0, annot: s.labels && (this.story?.annot ?? true) ? 1 : 0 };
@@ -357,7 +360,7 @@ const app = {
     if (this.engine) { this.state.time = { t: this.engine.clock.t, speed: this.engine.clock.speed }; this.state.follow = this.engine.follow >= 0; this.state.cut.az = this.engine.cutTo.az; }
     // (in a flight, the view it goes to; words: the caption that is open, for the way back, below)
     const view = () => { const c = this.control, f = c && c.flight; return f ? c.along(f, 1) : this.engine.view; };
-    const write = () => history.replaceState({ words: this.ui ? this.ui.captionFor : null }, '', toHash(this.state, view()));
+    const write = () => { if (!this.story?.closed) history.replaceState({ words: this.ui ? this.ui.captionFor : null, course: !!this.course?.on }, '', toHash(this.state, view())); };
     if (now) write(); else this.hashT = setTimeout(write, 400);
   },
 
@@ -379,7 +382,7 @@ const app = {
     if (seq) { Promise.resolve(this.talk.fromLink(seq)).then((ok) => { if (ok) this.ui.toggle('talk'); }); this.writeHash(true); return; }
     if (this.opening) this.opening.stop();
     this.talk.stop();
-    this.story.end({ restore: false });
+    this.course.hide(); this.story.end({ restore: false });
     const st = pageState({ ...defaults(), lang: this.state.lang, quality: this.state.quality }, hash);
     const p = placeById(st.place);
     if (this.ui.tour) this.ui.endTour(false);
@@ -403,7 +406,7 @@ const app = {
     this.state.place = st.place;
     this.state.look = st.look;
     this.state.co = st.co;
-    this.state.beam = !!st.beam;
+    this.state.beam = st.beam;
     this.state.faceOp = st.faceOp;
     this.state.op = st.op;
     this.state.col = st.col;
@@ -435,7 +438,7 @@ const app = {
     this.ui.modelShown();
     this.ui.faceShown();
     this.ui.clockShown();
-    if (st.stage) this.story.start(st.stage, { view: st.view, step: false });
+    if (st.stage) this.story.start(st.stage, { view: st.view, step: false }); else if (back?.course) this.course.open({ step: false });
     this.ui.updateLabels(true);
     this.ui.updateRail();
   },
@@ -517,7 +520,7 @@ async function start() {
   e.setCo(app.state.co);
   e.r.opt.faceA = app.state.faceOp;
   // (the link's telescope beam: the picture drawn again with it, for the first may already be shown without)
-  if (app.state.beam) { e.r.opt.beam = true; e.changed(); }
+  if (app.state.beam) { e.r.opt.beam = app.state.beam; e.changed(); }
   e.setClock({ t: app.state.time.t, speed: app.state.time.speed, run: false });
   if (app.state.waves) e.setWaves(true, true);
   app.control = new ViewControl(canvas, e, {
@@ -528,7 +531,7 @@ async function start() {
     onFlight: (on) => { if (!on) app.writeHash(); }
   });
   app.talk = new Talk(app);
-  app.story = new Story(app); app.lens = new LensView(app); app.film = new Film(app);
+  app.story = new Story(app); app.lens = new LensView(app); app.film = new Film(app); app.course = new Course(app);
   app.ui = new UI(app);
   // the first view: the link's, or its place's, or the whole disk (the place's field lines unless the link hides them)
   app.applyShow();
@@ -642,6 +645,7 @@ async function start() {
       if (ui.qrOpen) ui.qrClose();
       else if (ui.open) ui.toggle(null);
       else if (ui.placing) ui.stopPicking();
+      else if (app.course.on) app.course.leave();
       else if (ui.tour) ui.endTour();
       else if (ui.captionFor) ui.hideCaption();
       return;
