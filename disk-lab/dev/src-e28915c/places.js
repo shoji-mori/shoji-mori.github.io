@@ -18,10 +18,12 @@ export const PLACES = [
   // (of the page's planet at 10 au; one elsewhere is framed as far as its orbit is from there: placeView. It is seen along its gap, a
   // dark channel between the pebbles' ring and the inner disk, both in the picture on an upright phone too; the old page's view, from
   // azimuth 160 across it, had it on plain darkness)
-  { id: 'planet', view: { p: 1, el: 32, az: 112, d: 8.6, tz: 0.3 }, fitW: 2, look: 'model', wavesOut: 2 },
+  // (2026-12-30: 1.28 times farther than until then, d 8.6 and fitW 2. The gap takes the thickness that the gas's temperature gives now and is
+  // half again as wide, its inner wall 6 au from the planet instead of 3.8: from the old distance an upright phone showed the gap alone)
+  { id: 'planet', view: { p: 1, el: 32, az: 112, d: 11, tz: 0.3 }, fitW: 2.56, look: 'model', wavesOut: 2 },
   // (wavesOut: with the waves exaggerated the place is this many times farther, where they show (the old page's round 22u, the
   // owner's choice after a review of the stills, WAVES_OUT: its button changed next to nothing at the place's own distance))
-  // (the whole of the ring outside the planet's gap, some 13 au in radius, from the side the whole is seen from: the planet stands at the
+  // (the whole of the ring outside the planet's gap, some 16 au in radius, from the side the whole is seen from: the planet stands at the
   // right, clear of the ring's name)
   { id: 'mm', view: { el: 50, az: 0.61, d: 64 }, fitW: 18, look: 'mm' },
   { id: 'heat', view: { el: 6, az: -65, d: 2.4 }, fitW: 1.3, look: 'model', cut: { kind: 'half', q: 'T' } },

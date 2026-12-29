@@ -55,7 +55,7 @@
 // middle of R_OT (outerAmp > 0.5).
 
 import { M as MODEL_M } from '../model/disk.js';
-import { surfaceIceRadius } from './fields.js';
+import { MODEL_UNITS, surfaceIceRadius } from './fields.js';
 import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
 import { against, diffusivities, fieldAt } from '../model/coupling.js';
 
@@ -77,9 +77,10 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
-  const { MODEL, ACC, NONIDEAL } = M, H0 = MODEL.H0;
-  const RHO1 = 1700 / (Math.sqrt(2 * Math.PI) * H0 * 1.496e13);   // the midplane's density at 1 au (g cm^-3), the old face's unit
-  const ENV1 = Math.sqrt(2 * Math.PI) * H0;                       // the same for the model's units (Sigma(1 au) = 1 per au)
+  const { MODEL, ACC, NONIDEAL } = M;
+  // (the gas of the calculations, disk.js: the disk's own is denser(R) times as dense as it is drawn, F.rho)
+  const RHO1 = D.rhoMid(1);                 // the midplane's density at 1 au (g cm^-3), the density's unit
+  const ENV1 = MODEL_UNITS.RHO_U / RHO1;    // the same for the model's units (Sigma(1 au) = 1 per au)
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
   const ion = new Float32Array(4 * N), mhd = new Float32Array(2 * N), env1 = perEnv(), fields = new Map();
@@ -89,7 +90,7 @@ export function buildFace(F, D) {
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
       const k = j * NR + i, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam);
-      const H = M.Hof(R);
+      const H = M.Hof(R), gas = F.rho[k] && F.rho[k] * D.denser(R);
       // Only signed distances to layer edges are stored. Keep z/H linear through
       // the disk, then compress the polar tail where H tends to zero. A continuous
       // first derivative preserves the edge widths and avoids infinities in RGBA16F.
@@ -99,12 +100,12 @@ export function buildFace(F, D) {
       data[4 * k] = Math.log10(Math.max(F.temp[k], 1) / 160);
       data[4 * k + 1] = Math.max(R > 1e-4 ? D.lnTauLocJS(R, z) / Math.LN10 : -12, -12);
       data[4 * k + 2] = Math.log10(Math.max(env, 1e-40));
-      data[4 * k + 3] = Math.log10(Math.max(F.rho[k] / RHO1, 1e-40));
+      data[4 * k + 3] = Math.log10(Math.max(gas / RHO1, 1e-40));
       const q = ionization(R, z, F.tauR[k], F.envN[k], env1), held = (x) => Math.min(Math.max(x, -12), 12);
       ion[4 * k] = held(Math.log10(Math.max(q.x, 1e-40) / Math.max(q.cr, 1e-40)));
       ion[4 * k + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
       ion[4 * k + 2] = held(q.fuv);
-      const rho = Math.max(F.rho[k] + F.wind[k] + F.env[k], 1e-26), T = Math.max(F.temp[k], 10), c = chargesOf(q.sum, rho, T), hot = saha(rho, T);
+      const rho = Math.max(gas + F.wind[k] + F.env[k], 1e-26), T = Math.max(F.temp[k], 10), c = chargesOf(q.sum, rho, T), hot = saha(rho, T);
       ion[4 * k + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
       mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 2 * k);
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
@@ -155,7 +156,10 @@ export function buildFace(F, D) {
   const R1 = rSn * 1.0005, z1 = zIce(R1);
   let last = [R1, z1];
   for (let i = 1; i < 200; i++) { const R = R1 * Math.pow(rIceS / R1, i / 199), z = zIce(R); if (!isNaN(z)) last = [R, z]; }
-  const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, D.zOfTau(rSn, -4.6)] } : { r: rSn, top: z1, last, end: [rIceS, D.zOfTau(rIceS, -4.6)] };
+  // (to the midplane itself in a gap so empty that the starlight gets there: zOfTau has no height then. A planet of three Jupiters, at the least
+  // viscosity)
+  const ends = (R) => D.zOfTau(R, -4.6) || 0;
+  const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, ends(rSn)] } : { r: rSn, top: z1, last, end: [rIceS, ends(rIceS)] };
   for (let i = 0; i < PEB_N; i++) {
     const R = Math.exp(PEB_L[0] + PEB_L[1] * i / (PEB_N - 1));
     mid[2 * i] = D.pebbleAll(R) * M.pebEdge(R);

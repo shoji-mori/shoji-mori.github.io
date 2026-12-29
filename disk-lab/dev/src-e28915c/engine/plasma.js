@@ -84,6 +84,13 @@ const quiet = (b, seed = 0, c = [0.3, 0.42, 0.72], a = 0.3) => { b.back = DEEP; 
 // a parcel of gas: a small cloud that shines, and its light about it
 const parcel = (b, P, r, c, a, seed = 1) => { b.add('glow', P[0], P[1], P[2], 2.3 * r, { c, a: 0.5 * a }); for (let i = 0; i < 5; i++) { const w = TAU * i / 5 + seed; b.add('puff', P[0] + 0.32 * r * Math.cos(w), P[1] + 0.32 * r * Math.sin(w), P[2] + 0.02, 0.95 * r, { c: mixC(c, [1, 1, 1], 0.25), a: 0.75 * a, seed: seed + 3 * i, heat: 0.7 }); } b.add('glow', P[0], P[1], P[2] + 0.05, 0.75 * r, { c: mixC(c, [1, 1, 1], 0.7), a: 0.9 * a }); };
 
+// Of the three beads on the steepest wire of the stage of the sling, as the magnifier has them, the farthest that is still in sight: how far from its foot it is at t (the graph follows it, plotphys.js)
+export const SLUNG = { T: 6.6, v0: 0.09, len: 1.28 };
+let steep = null;
+const onWire = (way, v) => { const x = clamp(v / SLUNG.T) * 1.02 * (way.length - 1), j = Math.min(way.length - 2, Math.floor(x)); return Math.max(0, way[j] + (way[j + 1] - way[j]) * Math.min(1, x - j)); };
+const wire = (deg) => bead(deg * Math.PI / 180, { v0: SLUNG.v0, n: 700, dt: 0.02, far: 1.6 });
+export function slung(t) { let far = null; for (let n = 0; n < 3; n++) { const go = t / SLUNG.T + n / 3 + 0.26, s = onWire(steep ||= wire(45), (go - Math.floor(go)) * SLUNG.T); if (s < SLUNG.len && s > (far ?? -1)) far = s; } return far; }
+
 export const PLASMA = {
   // the parcel, the gas inside its orbit that runs ahead and the gas outside that falls behind; what it hands on goes outward
   spin(b, t, o) {
@@ -150,10 +157,10 @@ export const PLASMA = {
     for (let i = 0; i < 30; i++) { const p = to([2.8 * rnd(i, 4, 361) - 1.4, 1.4 * (rnd(i, 5, 361) - 0.5), -0.95]); b.add('puff', p[0], p[1], p[2] - 0.4, 0.42, { c: [0.8, 0.5, 0.36], a: 0.34, seed: i, heat: 0.4 }); }
     for (let i = 0; i < 170; i++) { const x = 2.8 * rnd(i, 1, 361) - 1.4, w = 2.6, y = ((w * rnd(i, 2, 361) + 0.6 * t * Math.pow(1.7 + x, -0.5)) % w + w) % w - w / 2, z = -0.66 - 0.36 * rnd(i, 3, 361) ** 1.3; b.beam([to([x, y, z]), to([x, y - 0.1, z]), to([x, y - 0.2, z])], 0.0045, mixC(FLOW, [1, 0.9, 0.8], 0.4 * rnd(i, 6, 361)), (v) => 0.75 * (1 - v) * ss(w / 2, 0.36 * w, Math.abs(y)), 0.8); }
     for (const [i, deg] of [15, 30, 45].entries()) {
-      const a = deg * Math.PI / 180, F = [foot[0] + 0.3 * i, foot[1], foot[2]], len = deg === 45 ? 1.28 : deg === 30 ? 1.36 : 1.36, end = (s) => to([F[0] + k * s * Math.sin(a), F[1], F[2] + k * s * Math.cos(a)]), way = b.memo(`w${deg}`, () => bead(a, { v0: 0.09, n: 700, dt: 0.02, far: 1.6 }));
+      const a = deg * Math.PI / 180, F = [foot[0] + 0.3 * i, foot[1], foot[2]], len = deg === 45 ? SLUNG.len : 1.36, end = (s) => to([F[0] + k * s * Math.sin(a), F[1], F[2] + k * s * Math.cos(a)]), way = b.memo(`w${deg}`, () => wire(deg));
       b.beam(Array.from({ length: 13 }, (_, j) => end(len * j / 12)), 0.0068, FIELD, (v) => 0.95 * (1 - 0.6 * v ** 3), 1.2);
       for (let n = 0; n < 3; n++) {
-        const T = 6.6, go = t / T + n / 3 + 0.13 * i, u = (go - Math.floor(go)) * T, at = (v) => { const x = clamp(v / T) * 1.02 * (way.length - 1), j = Math.min(way.length - 2, Math.floor(x)); return Math.max(0, way[j] + (way[j + 1] - way[j]) * Math.min(1, x - j)); }, s = at(u), on = ss(0, 0.3, u) * (1 - ss(T - 0.35, T, u)) * (1 - ss(len - 0.16, len, s)), ink = deg > 30 ? FLOW : GAS;
+        const { T } = SLUNG, go = t / T + n / 3 + 0.13 * i, u = (go - Math.floor(go)) * T, at = (v) => onWire(way, v), s = at(u), on = ss(0, 0.3, u) * (1 - ss(T - 0.35, T, u)) * (1 - ss(len - 0.16, len, s)), ink = deg > 30 ? FLOW : GAS;
         if (!(on > 0.01)) continue;
         b.beam(Array.from({ length: 12 }, (_, j) => end(at(Math.max(0, u - 0.05 * j)))), 0.011, ink, (v) => 0.95 * on * (1 - v), 1.3); parcel(b, end(s), 0.062, ink, on, i + 1);
       }

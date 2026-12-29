@@ -31,7 +31,7 @@ M.setWindExtent(M.WIND_EXT.NEW);
 // 1 au, falling as 1/R, so that the disk's mass goes with its radius: massOf and toomreMin, form.js, which the page shows beside it.
 export const R_OUT_SPEC = { def: MODEL.R_OUT, min: 10, max: 300, log: true };
 // (the planets' orbits go out with it: the page holds them within the pebbles' edge, two thirds of the radius (planets.js orbitMax), 200 au
-// of 300. The gap's profile there is within the h_p of 1/30 to 2/15 of Kanagawa et al.'s tests: H0 a^1/4 is 0.124 at 200 au)
+// of 300. The gap's profile there is within the h_p of 1/30 to 2/15 of Kanagawa et al.'s tests: 0.098 at 200 au, by its temperature)
 PLANETS.RANGE[1] = R_OUT_SPEC.max / 1.5;
 const rOutClamp = (v) => { const x = v == null || v === '' || typeof v === 'boolean' ? NaN : Number(v); return Number.isFinite(x) ? Math.min(R_OUT_SPEC.max, Math.max(R_OUT_SPEC.min, x)) : R_OUT_SPEC.def; };
 function setRadius(R) {
@@ -44,6 +44,19 @@ function setRadius(R) {
   ENV.RC = R;
   envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
 }
+
+// ---- the gas of the calculations (the owner's choice of 2026-12-30: notes/direction.md, section 5) ----
+// The disk is drawn thicker (Hof, MODEL.H0) than its temperature holds it up. Whatever is worked out takes the thickness that the
+// temperature gives, h = c_s / v_K at the smooth disk's midplane (hGas, disk3d-model.js: its gaps and the pebbles' halt take it too), and a
+// height in the picture is read in scale heights: the gas drawn at z over the midplane at R is the gas at z / Hof(R) of them. The columns
+// over and under a place are then the same in both, as the surface density is, and the disk's own gas is denser(R) times as dense as it is
+// drawn (engine/fields.js: rho): 1.7 times at 1 au, 1.8 at 5 and 2 at 20, but 0.8 in the hot gas at 0.3. The wind's gas and the envelope's
+// have densities of their own. The picture's geometry stays as it is drawn: the heights of surfaces and layers, the angle of the
+// starlight, and the temperature that follows from it.
+export const { hGas } = M;
+export const denser = (R) => Hof(R) / (hGas(R) * R);
+// the smooth disk's density at the midplane (g cm^-3)
+export const rhoMid = (R) => PROBE.SIG1 * SigmaJS(R) / (Math.sqrt(2 * Math.PI) * hGas(R) * R * PROBE.au);
 
 // ---- the planets, L7591-7604 and planetUniforms L7955-7975 at rest (each planet's fade done: amp 1 when on) ----
 const planetObj = (a, on, i, m = 1) => ({ a, on, m, q: qOfM(m), phi0: PLANETS.PHI0(i), amp: 0, fade: 1.5, d: 0, dSet: -1, wake: 0, rim: null, trap: trapOf(0, a, [], qOfM(m)), light: new Float32Array(128) });
@@ -153,14 +166,16 @@ export function gapLnAll(R) {
 //   the starlight, scattered and given off again by the lit surface, comes through the thinner gas and warms the midplane's grains: a
 //   share GAP_LIGHT of what a grain in plain sight of the star takes, less what the column above (tau, at the starlight's own opacity)
 //   still stops, and less what came through there without the gap: T^5 = T0^5 + GAP_LIGHT KDS5 L / R^2 (e^-tau_gap - e^-tau_0), in the
-//   terms tempJS puts the direct starlight in. The share is set by the radiative transfer of others: with 0.005 the midplane gains 16 K
-//   under a Jupiter at 10 au (Broome et al. 2023, up to 16 K where the starlight heats the disk; Chen, Pinilla & Kama 2025, some 10 K
-//   at 10 au for a third of the mass), and 37 K under three Jupiters at 4 au (Chen et al. 2024, up to 40 K);
+//   terms tempJS puts the direct starlight in. The share is set by the radiative transfer of others: with 0.00125 the midplane gains
+//   16 K under a Jupiter at 10 au (Broome et al. 2023, up to 16 K where the starlight heats the disk) and 10 K under a third of the mass
+//   (Chen, Pinilla & Kama 2025, some 10 K). Under three Jupiters at 4 au it gains 17 K, within Chen et al.'s (2024) up to 40 K. (Until
+//   2026-12-30 0.005, for the shallower gaps of the disk as it is drawn: 16, 0 and 37 K. With gaps as deep as the temperature makes them
+//   it would be 33, 24 and 40 K, and no one share fits all three);
 //   the heat of the inner disk's turbulence, held in by the gas over it, gets out: its T^4 goes with the column (tInt4JS's tv4), so a
 //   gap there is colder, as Broome et al. found it (up to 100 K) where accretion heats the disk.
 // The accretion layer's own heat, set free high up, is left as it is, and so are the few kelvins by which the walls and the ring outside
 // cool. Without a gap at R the law's own number, to the bit.
-const GAP_LIGHT = 0.005, K_STAR = Math.exp(MODEL.LNTAU1) * Math.sqrt(2 * Math.PI) * MODEL.H0;   // (369.6: the starlight's opacity per unit of Sigma)
+const GAP_LIGHT = 0.00125, K_STAR = Math.exp(MODEL.LNTAU1) * Math.sqrt(2 * Math.PI) * MODEL.H0;   // (369.6: the starlight's opacity per unit of Sigma)
 const viscous4 = (R, zh) => {
   const u = 1 - M.erfJS(Math.abs(zh) * Math.SQRT1_2), tv = M.THERMO.KV * Math.pow(R, -0.9);
   return M.mriAmpJS(R) * Math.pow(tv, 4) * (2 * u - u * u + 0.003) / 1.003;
@@ -241,12 +256,15 @@ export function windProbe(R, z) {
 // the model's time t), else null; mag, the magnetosphere's numbers (au: r_T, the star's radius rS; the curtains' lines from r_T to
 // (1 + dl) r_T; the star's period in days); wind (windProbe) where the point is in the wind, else null; jetV, the jet's speed on
 // that side (km/s); env, the envelope's outer radius (au), its cavity's half angle (rad) and r_c (au).
+// The gas's density there (rho, n, and rhoRel, over the midplane's at 1 au) is that of the calculations, denser(R) times the drawn one.
 // jet: the jet's presence in the picture (the old engine's jetAmp and JET.LOOK, L12196: 0 where it is not shown, and its place is
 // then the cavity's, the wind's or the outflow's; the model's own, state.jet, where the caller does not say).
 const KMS = 1.496e8 / (365.25 * 86400 / 12);   // L7275: km/s per au per unit of the model's time (a month: one orbit a year at 1 au)
 export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
   R = Math.max(Number(R) || 0, 1e-3); z = Number(z) || 0;
   const P0 = M.probeJS(R, z, lnTauJS(R, z), gapLnAll(R), state.lum, asymSm(), accW(), jet, exclOn && M.windShareJS(R, z, asymSm(), envLnRho0) < 0.5);
+  const k = denser(R);
+  Object.assign(P0, { rho: k * P0.rho, n: k * P0.n, rhoRel: k / denser(1) * P0.rhoRel });
   // (in a gap the temperature is tempAt's, and what follows from it: the sound speed, the height the gas would have)
   if (gapLnAll(R) < 0) {
     const T = tempAt(R, P0.zH, P0.x), Tmid = tMidAt(R);

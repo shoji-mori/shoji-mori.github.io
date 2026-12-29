@@ -198,11 +198,11 @@ export const CLOSEUPS = {
     b.back = { ...SPACE, haze: 0.5, a: [0.02, 0.022, 0.045], b: [0.05, 0.035, 0.055], flow: [0.004, 0.002] };
     const age = years || 3e5;
     for (let i = 0; i < N; i++) {
-      const r = 0.175 * Math.sqrt(i + 0.6), a = 2.39996 * i + 0.4, x = r * Math.cos(a), y = r * Math.sin(a), left = i === 12 ? F.HOLE[1] : -tau * Math.log(((i * 11) % N + 0.5) / N), on = (1 - ss(0.8, 1.05, age / left)) * fade + 0;
+      const r = 0.175 * Math.sqrt(i + 0.6), a = 2.39996 * i + 0.4, x = r * Math.cos(a), y = r * Math.sin(a), left = i === 12 ? F.HOLE[1] : -tau * Math.log(((i * 11) % N + 0.5) / N), on = (1 - (i === 12 ? ss(F.HOLE[0], F.HOLE[1], age) : ss(0.93, 1, age / left))) * fade;   // (each goes within a small part of its age, as the gas's end does)
       if (i === 12) { const [w, h] = o.view || [1.6, 1], k = 0.16 / Math.max(w, h); b.frame = [x, y, k * w, k * h]; }   // (the one of the page's own picture, whose gas is gone at that age: form.js holeAt)
       // (some nearer, some farther, but for that one; its disk leans as the page's own does, seen as it is on the way in: 36 degrees over it)
       const z = i === 12 ? 0 : 1.2 * (rnd(i, 6, 41) - 0.5) * Math.sqrt(Math.max(0, 1 - r * r)), m = Math.pow(rnd(i, 5, 41), 2.6), size = 0.085 + 0.045 * rnd(i, 1, 41) + 0.045 * m, tone = mixC([1, 0.5, 0.26], [1, 0.9, 0.78], 1.5 * m), big = 0.7 + 0.75 * m;
-      b.add('disk', x, y, z, size, { c: [0.95, 0.52, 0.25], a: on, seed: 9 * rnd(i, 4, 41), tilt: i === 12 ? 0 : TAU * rnd(i, 2, 41), spin: i === 12 ? HERE[2][2] : 0.25 + 0.7 * rnd(i, 3, 41), lump: 0.03 + 0.5 * ss(0.55, 1, age / left) });
+      b.add('disk', x, y, z, size, { c: [0.95, 0.52, 0.25], a: on, seed: 9 * rnd(i, 4, 41), tilt: i === 12 ? 0 : TAU * rnd(i, 2, 41), spin: i === 12 ? HERE[2][2] : 0.25 + 0.7 * rnd(i, 3, 41), lump: 0.03 + 0.5 * (i === 12 ? ss(F.HOLE[0], F.HOLE[1], age) : ss(0.55, 1, age / left)) });
       b.add('glow', x, y, z + 0.01, 0.1 * big, { c: tone, a: 0.22 + 0.3 * m }); b.add('glow', x, y, z + 0.012, 0.042 * big, { c: tone, a: 0.8 }); b.add('glow', x, y, z + 0.02, 0.021 * big, { c: mixC(tone, [1, 1, 1], 0.55).map((v) => 2.4 * v) });
     }
   },
@@ -400,9 +400,9 @@ export const CLOSEUPS = {
   },
   // the two waves that the planet raises in the gas, and which way each pulls it: the one inside its orbit runs ahead of it and pulls it on,
   // the one outside trails and pulls it back, the more strongly (Kley & Nelson 2012). (Laid as the planet's surroundings lie in the page's
-  // picture; the waves' shape, and how much gas there is across the gap, are the model's)
+  // picture; the waves' shape, that of the picture, by the thickness that is drawn, and how much gas there is across the gap are the model's)
   migrate(b, t, o) {
-    const W = 0.42, SPAN = 1.5 * W, at = patch(o, W), SPIN = 0.5, h = M.Hof(5.2) / 5.2, q = M.qOfM(1), gap = b.memo('gap', () => M.gapDepth({ a: 5.2, q, amp: 1 })), gas = (R) => Math.exp(M.gapLnJS(5.2 * R, gap, 5.2, q));
+    const W = 0.42, SPAN = 1.5 * W, at = patch(o, W), SPIN = 0.5, h = M.Hof(5.2) / 5.2, q = M.qOfM(1), gap = M.gapDepth({ a: 5.2, q, amp: 1 }), gas = (R) => Math.exp(M.gapLnJS(5.2 * R, gap, 5.2, q));
     const crest = (R) => Math.sign(R - 1) * (4.8 - 4 * Math.pow(R, -0.25) - 0.8 * Math.pow(R, 1.25)) / h;   // (how far round from the planet, rad: disk3d-model.js wake1)
     b.back = { ...COLD, a: [0.012, 0.018, 0.034], b: [0.03, 0.042, 0.07], haze: 0.35, glow: 0, flow: [0, 0] };
     for (let i = 0; i < 120; i++) { const R = 1 + W * (2.8 * ((0.5 + 0.7548776662 * i) % 1) - 1.4), w = 2 * SPAN, a = ((w * ((0.5 + 0.5698402910 * i) % 1) + (Math.pow(R, -1.5) - 1) * SPIN * t) % w + w) % w - SPAN, p = at(R, a); b.add('puff', p[0], p[1], p[2] - 0.35, 0.3, { c: [0.34, 0.47, 0.78], a: 0.5 * Math.sqrt(gas(R)) * ss(SPAN, 0.75 * SPAN, Math.abs(a)), seed: i, heat: 0.3 }); }

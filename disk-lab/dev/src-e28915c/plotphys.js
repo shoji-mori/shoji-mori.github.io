@@ -4,6 +4,7 @@
 import { M } from './model/disk.js';
 import { hall } from './model/coupling.js';
 import { MHD } from './engine/face.js';
+import { slung } from './engine/plasma.js';
 import { AT, energy, fieldAt, gasAt, inTime, leastXe, lost, pair, rhoMid, sizeAt, spreadTime, SPREAD } from './model/mhd.js';
 import { AU, B, decades, f1, Frame, GAS, H, L, R, REF, SOLID, T, W, years } from './plotframe.js';
 import { SPIN } from './engine/processes.js';
@@ -27,7 +28,7 @@ function regimes(w, id) {
   const mid = (r) => [nuclei(rhoMid(r)), fieldAt(r)], rs = Array.from({ length: 60 }, (_, j) => 0.3 * Math.pow(200, j / 59));
   f.out.push(line(f.path(rs.map(mid)), '#fff', 1.6));
   for (const r of [1, 10]) { const [n, b] = mid(r); f.out.push(f.dot(n, b, '#fff', 2.2), f.word(f.X(n) + 5, f.Y(b) + 11, `${r} au`)); }
-  f.say(f.X(1.6e8), f.Y(2.6), w.ambi); f.say(f.X(1.4e12), f.Y(4.2), w.hall, 'middle'); f.say(W - R - 3, f.Y(1.7e-3), w.ohm, 'end');
+  f.say(f.X(1.6e8), f.Y(2.6), w.ambi); f.say(f.X(2.6e14), f.Y(2), w.hall, 'middle'); f.say(W - R - 3, f.Y(1.7e-3), w.ohm, 'end');
   const [r, zh] = AT[id], g = gasAt(r, zh); f.out.push(f.followed(nuclei(g.rho), g.B));
   return f;
 }
@@ -49,21 +50,22 @@ export const PHYSICS = {
     f.now = ({ turns, x }) => (x ? f.followed(Math.min(turns, 0.86), x, SOLID) : '');
     return f;
   },
-  // how long the gas at 10 au takes to go in, by how strong the turbulence is; and how long disks live
+  // how long the gas at 10 au takes to go in, R^2 / nu, by how strong the turbulence is; and how long disks live. (Until build 36 with a band for `most observations`, at
+  // alpha below 1e-3: the widths of lines that it was from tell of the gas beyond 30 au and high up, and of alpha below 1e-2 or so: Flaherty et al. 2020)
   eddy(w) {
     const f = new Frame({ lo: 1e-5, hi: 1e-1, at: decades(-5, -1) }, { lo: 1e4, hi: 1e9, at: years(w, 4, 9).filter((_, i) => i % 2 === 0 || w.ticks == null) }, w.alpha, w.time), box = (x0, x1, y0, y1, cls) => `<rect x="${f1(f.X(x0))}" y="${f1(f.Y(y1))}" width="${f1(f.X(x1) - f.X(x0))}" height="${f1(f.Y(y0) - f.Y(y1))}" class="${cls}"/>`;
-    f.out.unshift(box(1e-5, 1e-1, 1e6, 1e7, 'late'), box(1e-5, 1e-3, 1e4, 1e9, 'cold'));
-    f.say(W - R - 3, f.Y(1e7) + 10, w.life, 'end', 'ref'); f.say(L + 5, H - B - 6, w.seen);
-    f.curve((a) => inTime(10, a), GAS); f.out.push(f.followed(1e-2, inTime(10, 1e-2), SOLID)); f.say(f.X(1e-2) - 6, f.Y(inTime(10, 1e-2)) + 16, w.need, 'end');
+    f.out.unshift(box(1e-5, 1e-1, 1e6, 1e7, 'late'));
+    f.say(W - R - 3, f.Y(1e7) + 10, w.life, 'end', 'ref');
+    f.curve((a) => inTime(10, a), GAS); for (const a of [1e-4, 1e-2]) f.out.push(f.dot(a, inTime(10, a), GAS, 3)); f.out.push(f.followed(1e-3, inTime(10, 1e-3), SOLID)); f.say(f.X(1e-3) - 8, f.Y(inTime(10, 1e-3)) + 16, w.need, 'end');
     return f;
   },
   // the energy of gas on a straight line, along it: it falls away from the foot only where the line leans by more than 30 degrees
   sling(w) {
-    const f = new Frame({ lo: 0, hi: 1.5, at: [[0, '0'], [0.5, '0.5'], [1, '1'], [1.5, '1.5']], log: false }, { lo: -0.62, hi: 0.22, at: [[-0.5, '−0.5'], [0, '0']], log: false }, w.along, w.energy), rel = (d) => (s) => energy(s, d * Math.PI / 180) - energy(0, d * Math.PI / 180);
+    const f = new Frame({ lo: 0, hi: 1.5, at: [[0, '0'], [0.5, '0.5'], [1, '1'], [1.5, '1.5']], log: false }, { lo: -1.1, hi: 0.25, at: [[-1, '−1'], [-0.5, '−0.5'], [0, '0']], log: false }, w.along, w.energy), rel = (d) => (s) => energy(s, d * Math.PI / 180) - energy(0, d * Math.PI / 180);
     f.curve(rel(15), GAS); f.curve(rel(30), REF, { w: 1.6 }); f.curve(rel(45), SOLID);
-    f.say(f.X(0.92), f.Y(rel(15)(0.92)) - 7, w.back, 'middle'); f.say(f.X(1.46), f.Y(rel(30)(1.46)) - 6, w.edge, 'end', 'ref'); f.say(f.X(0.86), f.Y(rel(45)(0.86)) + 17, w.out, 'end');
-    // (the gas on the steeper one, on its way)
-    f.now = ({ s }) => { const x = 1.45 * ((s % 6) / 6) ** 1.8; return f.followed(x, rel(45)(x), SOLID); };
+    f.say(f.X(0.92), f.Y(rel(15)(0.92)) - 7, w.back, 'middle'); f.say(f.X(1.46), f.Y(rel(30)(1.46)) - 6, w.edge, 'end', 'ref'); f.say(f.X(0.86), f.Y(rel(45)(0.86)) + 14, w.out, 'end');
+    // (the gas on the steeper one, on its way: one of the magnifier's)
+    f.now = ({ s }) => { const x = slung(s); return x == null ? '' : f.followed(x, rel(45)(x), SOLID); };
     return f;
   },
   // the size of the disk as its gas goes in: turbulence hands the angular momentum on within it, a wind takes it away
@@ -74,23 +76,24 @@ export const PHYSICS = {
     f.now = ({ s }) => { const t = 10 * (s % 12) / 12; return f.dot(t, size(true)(t), GAS, 3.2) + f.followed(t, SPREAD.R0, SOLID); };
     return f;
   },
-  // how many electrons there are for each molecule at 5 au, by the height; and how few of them are enough for the MRI by Ohm's dissipation alone
+  // how many electrons there are for each molecule at 5 au, by the height; and how many where the Elsasser number of Ohm's dissipation is 1
   tied(w) {
-    const [r] = AT.tied, f = new Frame({ lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, { lo: 1e-15, hi: 1e-5, at: decades(-15, -5, 2) }, w.height, w.share), g = (zh) => gasAt(r, zh), xe = (zh) => { const { c } = g(zh); return c.ne / c.n; };
-    f.curve((zh) => { const q = g(zh); return leastXe(r, q.rho, q.T, q.B); }, REF, { dash: true, w: 1.4, n: 50 }); f.curve(xe, GAS, { n: 90 });
-    f.say(f.X(0.25), f.Y(1.2e-10), w.least, 'start', 'ref'); f.say(f.X(0.5), f.Y(xe(0.5)) + 17, w.cosmic); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
+    const [r] = AT.tied, f = new Frame({ lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, { lo: 1e-15, hi: 1e-4, at: decades(-15, -5, 2) }, w.height, w.share), g = (zh) => gasAt(r, zh), xe = (zh) => g(zh).xe;
+    f.curve((zh) => { const q = g(zh); return leastXe(r, q.rho, q.T, q.B); }, REF, { dash: true, w: 1.4, n: 50 }); f.curve(xe, GAS, { n: 200 });
+    f.say(f.X(0.25), f.Y(1.2e-10), w.least, 'start', 'ref'); f.say(f.X(0.2), f.Y(xe(0)) - 9, w.slr); f.say(f.X(1.2), f.Y(xe(1.2)) + 15, w.cosmic); f.say(f.X(3.75), f.Y(3e-5) + 11, w.fuv, 'end'); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
     f.out.push(f.followed(0, xe(0), SOLID));
     return f;
   },
   ohm: (w) => regimes(w, 'ohm'), hall: (w) => regimes(w, 'hall'), ambi: (w) => regimes(w, 'ambi'),
-  // which of the three is the strongest in the model, by the distance from the star and the height; whitened where the field slips so little that it does not matter
+  // which of the three is the strongest in the model, by the distance from the star, as far as the disk's gas goes on the cut (engine/face.js diskShare), and the height; whitened where the
+  // field slips so little that it does not matter; and, as on the cut, where the far ultraviolet or the heat ionizes the gas
   zones(w) {
-    const f = new Frame({ lo: 0.1, hi: 100, at: decades(-1, 2) }, { lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, w.orbit, w.height), NX = 122, NY = 50;
-    const cells = once(`zones${M.parGen}`, () => { const out = {}; for (let j = 0; j < NY; j++) for (let i = 0, from = 0, was = null; i <= NX; i++) { const g = i < NX && gasAt(0.1 * Math.pow(1000, (i + 0.5) / NX), 5 * (j + 0.5) / NY), k = i < NX ? `${g.law}${g.L > 1 ? 1 : 0}` : null; if (k !== was) { if (was) (out[was] ||= []).push([from, i, j]); from = i; was = k; } } return out; });
+    const far = Math.min(100, 1.35 * M.ENV.RC), f = new Frame({ lo: 0.1, hi: far, at: [...decades(-1, 1), [30, '30'], [100, '100']].filter(([v]) => v <= far) }, { lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, w.orbit, w.height), NX = 122, NY = 50;
+    const cells = once(`zones${M.parGen}`, () => { const out = {}; for (let j = 0; j < NY; j++) for (let i = 0, from = 0, was = null; i <= NX; i++) { const g = i < NX && gasAt(0.1 * Math.pow(10 * far, (i + 0.5) / NX), 5 * (j + 0.5) / NY), k = i < NX ? (g.by ? 'ideal0' : `${g.law}${g.L > 1 ? 1 : 0}`) : null; if (k !== was) { if (was) (out[was] ||= []).push([from, i, j]); from = i; was = k; } } return out; });
     const dx = (W - L - R) / NX, dy = (H - T - B) / NY;
     for (const [k, runs] of Object.entries(cells)) f.out.unshift(`<path d="${runs.map(([a, b, j]) => `M${f1(L + a * dx)} ${f1(H - B - j * dy)}H${f1(L + b * dx)}v${-(dy + 0.25).toFixed(2)}H${f1(L + a * dx)}Z`).join('')}" style="fill:${MHD[k.slice(0, -1)]};fill-opacity:${k.endsWith('1') ? 0.26 : 0.72};stroke:none"/>`);
     for (const id of ['ohm', 'hall', 'ambi']) f.out.push(f.dot(...AT[id], '#fff', 2.6));
-    f.say(f.X(9), f.Y(4.35), w.ambi, 'middle'); f.say(f.X(9), f.Y(1.35), w.hall, 'middle'); f.say(f.X(0.8) - 6, f.Y(0.42), w.ohm, 'end'); f.say(f.X(0.105) + 2, f.Y(2.9), w.held);
+    f.say(f.X(14), f.Y(3.1), w.ambi, 'middle'); f.say(f.X(9), f.Y(1.35), w.hall, 'middle'); f.say(f.X(0.92), f.Y(0.42), w.ohm); f.say(f.X(0.105) + 3, f.Y(0.42), w.hot); f.say(f.X(0.105) + 3, f.Y(4.3), w.fuv);
     f.out.push(`<circle cx="${f1(f.X(AT.zones[0]))}" cy="${f1(f.Y(AT.zones[1]))}" r="6" class="ring"/>`);
     return f;
   }

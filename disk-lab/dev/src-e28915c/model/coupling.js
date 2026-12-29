@@ -9,10 +9,10 @@
 // they matter is told by the Elsasser number, v_A^2 / (eta Omega): below 1 the field slips away before the gas's rotation can wind it up.
 //
 // The field: as strong all the way up as at the midplane, where the gas's pressure is BETA0 times the field's (the field that the wind and the rotation have
-// wound up, not the net vertical one alone, which is weaker). 0.2 G at 1 au, some three times what it takes at the least to drive 1e-8 Msun a year
+// wound up, not the net vertical one alone, which is weaker). 0.16 G at 1 au, some 2.5 times what it takes at the least to drive 1e-8 Msun a year
 // (needed, below).
 
-import { M, tMidAt } from './disk.js';
+import { rhoMid, tMidAt } from './disk.js';
 import { chargesOf, saha } from './ionize.js';
 
 const C = 2.99792e10, QE = 4.80320e-10, MH = 1.6726e-24, ME = 9.1094e-28, KB = 1.3807e-16, MU = 2.34, MI = 24, AU = 1.49598e13, GM = 1.32712e26;
@@ -37,8 +37,8 @@ export function diffusivities(B, rho, T, c, hot = 0) {
   const eO = c2 / (k * O);
   return { O: eO, H: c2 * H / S2, A: Math.max(c2 * P / S2 - eO, 0) };
 }
-// the midplane's density (g cm^-3) of the smooth disk, and the field (G)
-export const rhoMid = (R) => 1700 * M.SigmaJS(R) / (Math.sqrt(2 * Math.PI) * M.Hof(R) * AU);
+// the midplane's density (g cm^-3) of the smooth disk, as thick as its temperature holds it up (disk.js, the gas of the calculations), and the field (G)
+export { rhoMid };
 export const pressure = (rho, T) => rho * KB * T / (MU * MH);
 export const fieldAt = (R, beta = BETA0) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), tMidAt(R)) / beta);
 // which of the three is the strongest, and how much stronger than the other two, for the cut's face (engine/face.js): log10 of Ohm's and of the ambipolar one

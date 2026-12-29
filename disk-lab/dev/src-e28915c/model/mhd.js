@@ -5,16 +5,17 @@
 //   the magnetorotational instability (MRI)  of a vertical field, by two masses held together by a spring (Balbus & Hawley 1998, their
 //                     section 4): x'' - 2 W y' = (3 W^2 - K) x, y'' + 2 W x' = -K y, x outward and y along the orbit, K = (k v_A)^2. It grows
 //                     the fastest at K = 15/16 W^2, by e^(3/4) for each radian of the orbit, with y = -x. With Ohm's dissipation: growth
-//   turbulence        moves the gas in as a viscosity does, nu = alpha c_s H (Shakura & Sunyaev 1973), in R^2 / nu
+//   turbulence        moves the gas in as a viscosity does, nu = alpha c_s H (Shakura & Sunyaev 1973), in R^2 / nu (so alpha is 2/3 of the stress over
+//                     the pressure, as Tabone et al. 2022 define it, their equation 4)
 //   the wind          along a line that leans outward like a wire that goes round with its foot: gas on it is flung out where the line
 //                     leans by more than 30 degrees from the axis (Blandford & Payne 1982)
 //   the disk's size   grows where turbulence hands the angular momentum on within the disk (Lynden-Bell & Pringle 1974, for nu as R), and stays
 //                     where a wind carries it away (Tabone et al. 2022)
 //   the field's slip  coupling.js
 
-import { M, lnTauLocJS, tempAt } from './disk.js';
+import { M, lnTauJS, tempAt } from './disk.js';
 import { thick } from './form.js';
-import { ionization } from './ionize.js';
+import { heatT, ION, ionization, saha } from './ionize.js';
 import { BETA0, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
 
 const AU = 1.49598e13, YR = 3.15576e7;
@@ -34,7 +35,7 @@ export function growth(q2, els = Infinity) {
   return (lo + hi) / 2;
 }
 export const FASTEST = { K: 15 / 16, rate: 3 / 4 };
-// Two masses of the disk, a spring K (over W^2) between them or none, from rest beside each other at x0 apart: how far apart they are, [x, y], after
+// Two masses of the disk, a spring K (over W^2) between them or none, from `start`, [x, y, their rates]: by default on the way of the fastest growth. How far apart they are, [x, y], after
 // `turns` of the orbit (a fourth-order Runge-Kutta step of 1/200 of a turn)
 export function pair(turns, K = FASTEST.K, start = [1, -1, 0.75, -0.75]) {
   let u = [...start]; const n = Math.max(1, Math.round(Math.abs(turns) * 200)), h = 2 * Math.PI * turns / n, f = ([x, y, p, q]) => [p, q, 2 * q + (3 - K) * x, -2 * p - K * y], add = (a, b, k) => a.map((v, i) => v + k * b[i]);
@@ -46,7 +47,7 @@ export function pair(turns, K = FASTEST.K, start = [1, -1, 0.75, -0.75]) {
 export const inTime = (R, alpha) => 1 / (thick(R) ** 2 * alpha * omega(R)) / YR;
 
 // The energy (over v_K^2 at its foot) of gas held on a straight line that leans by the angle a (rad) from the axis and goes round as its foot does, s along
-// it from the foot over its radius: gravity's and the centrifugal one's (Blandford & Payne 1982, their equation 2.1)
+// it from the foot over its radius: gravity's and the centrifugal one's (Blandford & Payne 1982, their section 1 and Figure 1)
 export const energy = (s, a) => { const x = 1 + s * Math.sin(a); return -0.5 * x * x - 1 / Math.sqrt(1 + 2 * s * Math.sin(a) + s * s); };
 export const LEAN = Math.PI / 6;   // (from here on it falls away from the foot: 1 - 4 sin^2 a = 0)
 // a bead on that line, pushed off its foot at v0 (over v_K): where it is at each step of `dt` (over the foot's 1/W); it goes back and forth, or out
@@ -62,11 +63,13 @@ export const SPREAD = { R0: 30, alpha: 1e-3 };
 export const spreadTime = ({ R0, alpha } = SPREAD) => inTime(R0, alpha) / 3;
 export const sizeAt = (t, turbulent) => (turbulent ? 1 + t / spreadTime() : 1);
 
-// The gas at R (au) and zh scale heights over the midplane, off the cut's tables: { rho (g cm^-3), T (K), q: ionize.js, ...couplingAt }. The smooth
-// disk's, without a planet's gap; ideal: ionized so well that the field hardly slips, by the far ultraviolet or by the gas's own heat
+// The gas at R (au) and zh scale heights over the midplane, as the cut's tables have it (engine/face.js), drawn at zh Hof(R) and as dense as the thickness that its
+// temperature gives makes it (disk.js, the gas of the calculations): { rho (g cm^-3), T (K), q: ionize.js, xe: the electrons for each
+// molecule, all of them, by: 'fuv' or 'heat' where the cut has the colour of these (shaders.js mhdFace), ...couplingAt }. The smooth disk's, without a planet's gap.
+// (lnTauJS, as there: the local formula alone let the starlight onto the midplane beyond the disk's edge, 114 K at 60 au for the cut's 10, while the field was worked out for 10)
 export function gasAt(R, zh, B = fieldAt(R)) {
-  const z = zh * M.Hof(R), x = Math.min(lnTauLocJS(R, z), 40), rho = rhoMid(R) * Math.exp(-zh * zh / 2), T = tempAt(R, zh, x), q = ionization(R, z, Math.exp(x), 0);
-  return { rho, T, q, xe: 0, ...couplingAt(R, rho, T, q.sum, B) };
+  const z = zh * M.Hof(R), x = Math.min(lnTauJS(R, z), 40), rho = rhoMid(R) * Math.exp(-zh * zh / 2), T = tempAt(R, zh, x), q = ionization(R, z, Math.exp(x), 0), of = couplingAt(R, rho, T, q.sum, B), by = q.fuv < 0 ? 'fuv' : T > heatT() ? 'heat' : null;
+  return { rho, T, q, by, xe: by === 'fuv' ? ION.XE_FUV : of.c.ne / of.c.n + saha(Math.max(rho, 1e-26), T), ...of };
 }
 // The least share of electrons (for each molecule) with which Ohm's dissipation leaves the MRI alone: where the field's Elsasser number is 1
 // (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). (That of Ohm alone: Hall's and the ambipolar one ask for more of it)
