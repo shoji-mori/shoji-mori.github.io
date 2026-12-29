@@ -1,9 +1,9 @@
 // The cut's face: what it shows, as tables on the grid that the display pass reads where a ray meets the face. The old engine's
 // faces (disk3d.js L3915-4065: sliceQuantities, sliceFace, layersFace, magFace), their quantities, fades and regions, from the
 // model's own functions. The grid holds the upper half: the face below the midplane is its mirror, the model being symmetric,
-// unless the wind is one-sided (the first Disk Lab's opt.asym; fields.js: F.low). Then lay and flux hold both sides, the upper
+// unless the wind is one-sided (the first Disk Lab's opt.asym; fields.js: F.low). Then lay, flux, ion and mhd hold both sides, the upper
 // side's rows and then the lower side's (sides: 2), which the display pass's variant for it reads by the side (shaders.js ASYM):
-// the lower side's wind, its share of the place and its field lines are its own (the old sliceQuantities took the wind map's lower
+// the lower side's wind, its share of the place, what they do to the ionization and to the field's slip, and its field lines are its own (the old sliceQuantities took the wind map's lower
 // hemisphere and uWindLow, L3918-3935, and the plane's lines were drawn per side, L8344-8354), its accretion layer is the raised
 // one (lay's b from zAccLow; low: the radius where it begins, the old uAcc.y). Under it the old layersFace (L4040-4056) painted a
 // Hall layer, from the dead zone's top up to that layer. The owner, 2026-12-24: the place where the Hall effect acts lies inside the
@@ -55,7 +55,7 @@
 // middle of R_OT (outerAmp > 0.5).
 
 import { M as MODEL_M } from '../model/disk.js';
-import { MODEL_UNITS, surfaceIceRadius } from './fields.js';
+import { MODEL_UNITS, envRhoDrawn, surfaceIceRadius } from './fields.js';
 import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
 import { against, diffusivities, fieldAt } from '../model/coupling.js';
 
@@ -68,7 +68,7 @@ const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV)
 export const FOOT_AXIS = -0.7;
 const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 
-// ion (RGBA; both sides of the midplane alike), what ionizes the gas (model/ionize.js), in log10 so that it is smooth between the nodes:
+// ion (RGBA), what ionizes the gas (model/ionize.js), in log10 so that it is smooth between the nodes:
 //   r  the X-rays' rate over the cosmic rays'      g  the cosmic rays' over the radionuclides'
 //   b  ln of the gas between here and the far ultraviolet over what stops it (negative where it reaches)
 //   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
@@ -81,9 +81,12 @@ export function buildFace(F, D) {
   // (the gas of the calculations, disk.js: the disk's own is denser(R) times as dense as it is drawn, F.rho)
   const RHO1 = D.rhoMid(1);                 // the midplane's density at 1 au (g cm^-3), the density's unit
   const ENV1 = MODEL_UNITS.RHO_U / RHO1;    // the same for the model's units (Sigma(1 au) = 1 per au)
+  // (the envelope's gas at a place, F.env, is as drawn, about 2,700 times the infall rate's: the calculations take it at the infall
+  // rate's, as they take its column, ionize.js perEnv)
+  const ENVK = Math.exp(D.envLnRho0) / envRhoDrawn();
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
-  const ion = new Float32Array(4 * N), mhd = new Float32Array(2 * N), env1 = perEnv(), fields = new Map();
+  const ion = new Float32Array(4 * N * S), mhd = new Float32Array(2 * N * S), env1 = perEnv(), fields = new Map();
   // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio)
   const fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), 200))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), 1e-6)); return B; };
   const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
@@ -101,13 +104,16 @@ export function buildFace(F, D) {
       data[4 * k + 1] = Math.max(R > 1e-4 ? D.lnTauLocJS(R, z) / Math.LN10 : -12, -12);
       data[4 * k + 2] = Math.log10(Math.max(env, 1e-40));
       data[4 * k + 3] = Math.log10(Math.max(gas / RHO1, 1e-40));
-      const q = ionization(R, z, F.tauR[k], F.envN[k], env1), held = (x) => Math.min(Math.max(x, -12), 12);
-      ion[4 * k] = held(Math.log10(Math.max(q.x, 1e-40) / Math.max(q.cr, 1e-40)));
-      ion[4 * k + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
-      ion[4 * k + 2] = held(q.fuv);
-      const rho = Math.max(gas + F.wind[k] + F.env[k], 1e-26), T = Math.max(F.temp[k], 10), c = chargesOf(q.sum, rho, T), hot = saha(rho, T);
-      ion[4 * k + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
-      mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 2 * k);
+      // (a side's own: the wind's and the envelope's gas there, and the envelope's column; the disk's gas, its warmth and the field are both sides')
+      const T = Math.max(F.temp[k], 10), held = (x) => Math.min(Math.max(x, -12), 12);
+      for (const [n, X] of low ? [[k, F], [N + k, low]] : [[k, F]]) {
+        const q = ionization(R, z, F.tauR[k], X.envN[k], env1), rho = Math.max(gas + X.wind[k] + X.env[k] * ENVK, 1e-26), c = chargesOf(q.sum, rho, T), hot = saha(rho, T);
+        ion[4 * n] = held(Math.log10(Math.max(q.x, 1e-40) / Math.max(q.cr, 1e-40)));
+        ion[4 * n + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
+        ion[4 * n + 2] = held(q.fuv);
+        ion[4 * n + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
+        mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 2 * n);
+      }
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
       flux[4 * k + 2] = F.r0[k];
@@ -142,22 +148,25 @@ export function buildFace(F, D) {
   const c = M.crestJS(), crest = c ? [c.R, c.a, c.h] : [1e9, 0, 1];
   // the snow line, the old face's path (g.ice): from the midplane at the snow line straight up to the snow surface, along it (zIce:
   // where the temperature, rising toward the lit surface, passes 160 K, by bisection up to tau* = 0.01; none where it does not, the
-  // path then straight across) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
+  // path then straight across. The highest such place, looked for from above: just outside a line that a gap's warmth has moved out there is
+  // another, hardly above the midplane) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
   // rIceS, where even the lit surface is colder. The display pass draws the straight parts as segments and the surface as the
   // contour of its height, so that no steep ramp between the table's points stands in for a straight part (its ends overshot)
   const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = surfaceIceRadius(lum);
   const zIce = (R) => {
     const top = D.zOfTau(R, -4.6), H = M.Hof(R), f = (zz) => D.tempAt(R, zz / H, D.lnTauJS(R, zz), lum) - TICE;
     if (isNaN(top) || f(0) >= 0 || f(top) < 0) return NaN;
-    let lo = 0, hi = top;
-    for (let it = 0; it < 36; it++) { const m = 0.5 * (lo + hi); if (f(m) < 0) lo = m; else hi = m; }
+    let k = 31;
+    while (f(top * k / 32) >= 0) k--;
+    let lo = top * k / 32, hi = top * (k + 1) / 32;
+    for (let it = 5; it < 36; it++) { const m = 0.5 * (lo + hi); if (f(m) < 0) lo = m; else hi = m; }
     return 0.5 * (lo + hi);
   };
   const R1 = rSn * 1.0005, z1 = zIce(R1);
   let last = [R1, z1];
   for (let i = 1; i < 200; i++) { const R = R1 * Math.pow(rIceS / R1, i / 199), z = zIce(R); if (!isNaN(z)) last = [R, z]; }
-  // (to the midplane itself in a gap so empty that the starlight gets there: zOfTau has no height then. A planet of three Jupiters, at the least
-  // viscosity)
+  // (to the midplane itself where the end falls in a gap so empty that the starlight gets there: zOfTau has no height then. A planet of three
+  // Jupiters at 10 au, at the least viscosity, around a star of 0.2 L_sun)
   const ends = (R) => D.zOfTau(R, -4.6) || 0;
   const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, ends(rSn)] } : { r: rSn, top: z1, last, end: [rIceS, ends(rIceS)] };
   for (let i = 0; i < PEB_N; i++) {
@@ -189,7 +198,7 @@ export function diskShare(R, rc) { const t = Math.exp(-((R / rc) ** 3)), x = Mat
 // The face's opacity at a point C on it, as the display pass draws it (face in shaders.js, without the smoothing of its edges and the
 // magnetosphere's regions close up): what hides the field lines behind it (engine.js). q: 1 the temperature, 2 the density, 3 the
 // regions, 4 what ionizes the gas, 5 how the field slips through it; o: the magnetosphere's share, the face's reach, whether the jet is painted.
-// (With the one-sided wind lay and flux hold the lower side's rows after the upper side's: a point below the midplane reads them.)
+// (With the one-sided wind lay and flux, which it reads, hold the lower side's rows after the upper side's: a point below the midplane reads them.)
 export function faceAlpha(face, grid, q, C, o) {
   const R = Math.hypot(C[0], C[1]), az = Math.abs(C[2]), r = Math.max(Math.hypot(R, az), 1e-9), lnr = Math.log(r);
   const fu = Math.min(Math.max((lnr - grid.L0) / (grid.L1 - grid.L0), 0), 1) * (grid.NR - 1), fv = Math.min(Math.max(grid.v(lnr, Math.asin(Math.min(az / r, 1))), 0), 1) * (grid.NV - 1);
@@ -218,7 +227,7 @@ export function faceAlpha(face, grid, q, C, o) {
   return al * hole * reach;
 }
 
-// What ionizes the gas at R and |z| (au), from the face's tables: the rates (s^-1), the source that leads, and the electrons for each
+// What ionizes the gas at R and |z| (au), above the midplane, from the face's tables: the rates (s^-1), the source that leads, and the electrons for each
 // molecule there (xe)
 export function ionAt(face, grid, R, az) {
   const r = Math.max(Math.hypot(R, az), 1e-9), lnr = Math.log(r), n = grid.NR;

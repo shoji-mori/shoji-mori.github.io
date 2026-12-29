@@ -531,12 +531,15 @@ export class UI {
       }
       box.append(line);
     }
-    const slider = (label, aria, back, max, get, pos, of, text, set) => {
+    // (idle: why the slider does nothing in this view, or '': it is disabled then with its chip, and the row's title says why)
+    const slider = (label, aria, back, max, get, pos, of, text, set, idle = () => '') => {
       const out = h('output', {}), chip = h('button', { type: 'button', class: 'chip small', 'aria-label': back, on: { click: () => set(1) } }, ws.def);
       const inp = h('input', { type: 'range', min: '0', max: String(max), step: '1', value: pos(get()), 'aria-label': aria, on: { input: (ev) => by(inp, () => set(of(ev.target.value), true)) } });
-      box.append(h('div', { class: 'tune' }, h('span', { class: 'name' }, label), out, chip, inp));
+      const row = h('div', { class: 'tune' }, h('span', { class: 'name' }, label), out, chip, inp);
+      box.append(row);
       this.palUp.push(() => {
-        const v = get(), t = text(v);
+        const v = get(), t = text(v), why = idle();
+        inp.disabled = chip.disabled = !!why; inp.title = row.title = why;
         if (this.palBy !== inp && inp.value !== pos(v)) inp.value = pos(v);
         out.textContent = t; inp.setAttribute('aria-valuetext', t);
         chip.classList.toggle('away', v === 1);
@@ -547,11 +550,16 @@ export class UI {
       slider(ws.opac, ws.opacOf(name, p), ws.opacReset(name), 100, () => st.op[i], opPos, opOf, (f) => ws.opacVal(Math.round(100 * (1 - f))), (f, drag) => app.setSee(i, f, drag));
     }
     if (p === 'wind' && model) slider(ws.windGain, ws.windGainOf, ws.windGainReset, 1000, () => st.wb, wbPos, wbOf, factorText, (k, drag) => app.setWindGain(k, drag));
-    if (p === 'stars') slider(ws.starsN, ws.starsOf, ws.starsReset, 1000, () => st.nstars, stPos, stOf, factorText, (k, drag) => app.setStarsN(k, drag));
+    if (p === 'stars') slider(ws.starsN, ws.starsOf, ws.starsReset, 1000, () => st.nstars, stPos, stOf, factorText, (k, drag) => app.setStarsN(k, drag), () => ((this.starsWere = this.starsPast()) ? ws.starsFar : ''));
     // (what the see-through does to the jet, which only shines: the old opacJet)
     if (p === 'jet' && i >= 0 && OP_LOOKS[p].includes(st.look)) box.append(h('p', { class: 'note' }, ws.opacJet));
     return box;
   }
+
+  // The stars' number is that of the page's own few. From so far out that the sky beyond the disk's cloud stands in their place (engine/world.js
+  // SKY_FROM), which has a number of its own, it does nothing: its slider follows the eye there (onFrame)
+  starsPast() { return this.e.r.about?.world >= 1; }
+  starsShown() { if (this.open === 'show' && this.pal === 'stars' && this.starsWere !== this.starsPast()) this.tuneShown(); }
 
   // the face's see-through as the state has it, where the cut's panel shows it (its row: fill)
   faceShown() { if (this.open === 'cut' && this.faceUp) this.faceUp(); }
@@ -1121,7 +1129,7 @@ export class UI {
       for (const p of document.querySelectorAll('#panel .derived[data-g]')) {
         const g = p.dataset.g;
         const Q = g === 'disk' && toomreLeast();
-        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(d.snow), t1: String(Math.round(d.tMid1)), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
+        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(this.e.model.snowLine()), t1: String(Math.round(this.e.model.tMidCut(1))), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
           : g === 'wind' && d.mdotStar != null ? wp.wind({ star: sci(d.mdotStar), mdot: sci(this.e.model.M.PAR.mdot), out: sci(d.mdotOut), rTI: au(d.rTI), rOut: this.app.numbers().rOut })
           : '';
         p.hidden = !p.textContent;
@@ -1653,14 +1661,18 @@ export class UI {
   layoutRail() {
     const rail = $('#rail');
     if (!rail.clientHeight) return;
-    this.railTop = Math.log10(Math.max(1000, scaleOf(this.railFar = this.app.farthest())));
+    this.railOf = this.railFor();
+    this.railTop = Math.log10(Math.max(1000, scaleOf(this.app.farthest())));
     for (const el of rail.querySelectorAll('.ticks [data-s]')) { el.style.top = `${this.railY(+el.dataset.s)}px`; el.hidden = Math.log10(+el.dataset.s) > this.railTop + 1e-6; }
     for (const b of $('.marks', rail).children) {
       const L = LANDMARKS.find((x) => x.id === b.dataset.id);
-      b.hidden = !landmarkIn(L, this.surround());
-      b.style.top = `${this.railY(scaleOf(landmarkD(L, this.app.diskK())))}px`;
+      b.hidden = !landmarkIn(L, this.surround(), this.app.marksK());
+      b.style.top = `${this.railY(scaleOf(landmarkD(L, this.app.diskK(), this.app.marksK())))}px`;
     }
   }
+
+  // what it is laid out for: its reach, the surroundings, and what the sizes of its marks go with
+  railFor() { const { app } = this; return [app.farthest(), this.surround(), app.diskK(), ...Object.values(app.marksK())].join(); }
 
   // the surroundings that the picture has: 'cloud', 'massive', or null where none are drawn
   surround() { const st = this.app.state; return st.look !== 'model' || this.app.story?.on ? null : st.around.kind === 'massive' ? 'massive' : st.show.cloud ? 'cloud' : null; }
@@ -1668,7 +1680,7 @@ export class UI {
   flyLandmark(L) {
     if (this.placing) this.setPlacing(false);
     this.endTour(false);
-    const v = this.e.view, to = { d: landmarkD(L, this.app.diskK()), tx: 0, ty: 0, tz: 0 };
+    const v = this.e.view, to = { d: landmarkD(L, this.app.diskK(), this.app.marksK()), tx: 0, ty: 0, tz: 0 };
     if (L.view.el !== undefined) to.el = L.view.el;
     if (L.id === 'planet') { const p = this.app.planetAt(); to.tx = p.x; to.ty = p.y; }
     this.app.clearPlace();
@@ -1677,11 +1689,11 @@ export class UI {
   }
 
   updateRail() {
-    if (this.railFar !== this.app.farthest()) this.layoutRail();
+    if (this.railOf !== this.railFor()) this.layoutRail();   // (by a look, a switch, a link, the surroundings)
     const d = this.e.view.d, s = scaleOf(d), now = $('#rail .now'), y = this.railY(s);
     // (the landmarks lie about the star: none is near while the eye looks at something else, a planet or a point beside; and what
     // stands named in the picture is not named again here)
-    const mark = this.offStar() ? null : nearestLandmark(d, this.app.diskK(), this.surround()), text = lengthText(s);
+    const mark = this.offStar() ? null : nearestLandmark(d, this.app.diskK(), this.surround(), this.app.marksK()), text = lengthText(s);
     const near = this.labels.some((L) => L.id === mark && !L.el.hidden && L.el.style.opacity > 0) ? null : mark;
     // (its name shows while the scale changes and for a moment after: beside the pill at rest it read as the name of the length in it,
     // the disk of 15 au, or of what lay there in the picture, the turbulent zone's edge out on the cold face)
@@ -1852,6 +1864,7 @@ export class UI {
     if (full) this.lastFull = t;
     this.wayShown();
     this.beamShown();
+    this.starsShown();
     this.updateLabels(full);
     this.viewShown();
     // (the magnetosphere's regions join the key as the eye comes within reach of them)

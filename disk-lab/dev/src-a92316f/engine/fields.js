@@ -156,7 +156,7 @@ const MAT_ROCK = lin('#232323'), MAT_ICE = lin('#7a7a7a').map((c) => 0.8 * c);
 const G_DUST = 1.4, K_MM = 40, PILE = 0.5;
 function pebbles(F, k, R, z, H, snow) {
   const { MODEL } = M;
-  const Tm = D.tMidAt(R), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, Tm);
+  const Tm = D.tMidCut(R), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, Tm);
   const uP = (R - 1.15 * snow) / (0.13 * snow), pile = 1 + 1.2 * ice * Math.exp(-uP * uP);
   // their surface density (the model's units): SD0 Sigma, their own outer edge, the planets' filtering and rings, the pile-up
   // beyond the snow line, and the icy ones' larger share

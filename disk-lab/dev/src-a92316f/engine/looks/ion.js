@@ -15,7 +15,8 @@
 import { makeTable, lin } from '../tables.js';
 import { MODEL_LOOK, skinColumns } from './model.js';
 import { diskShare } from '../face.js';
-import { denser, M } from '../../model/disk.js';
+import { denser, envLnRho0, M } from '../../model/disk.js';
+import { envRhoDrawn } from '../fields.js';
 import { ionization, ionShares, electrons, perEnv, SOURCES, ION_COLORS } from '../../model/ionize.js';
 
 const AU = 1.496e13;
@@ -33,6 +34,7 @@ export function bakeIonLook(F, look = ION_LOOK) {
   const { bt, bd } = skinColumns(F, look.kTrue, look.msC), env = perEnv(), cols = SOURCES.map((k) => lin(ION_COLORS[k])), fuv = cols[0];
   // the light by the radius: even in it, not by the angle at which the star's light lands, which halves from 10 to 17 au where the disk
   // begins to shade itself, and drew an edge there that no source of ionization has
+  const envK = Math.exp(envLnRho0) / envRhoDrawn();   // F.env (as drawn) to the infall rate's density, which the calculations take (as the cut's, face.js)
   const Es = (R) => look.skin * look.even * ss(0.08 * 0.85, 0.08 * 1.5, R) / Math.pow(Math.max(R, 0.3), look.fall);
   const nodes = (F) => {
     const body = new Float32Array(4 * N), skin = new Float32Array(4 * N), flow = new Float32Array(4 * N);
@@ -42,7 +44,7 @@ export function bakeIonLook(F, look = ION_LOOK) {
         const k = j * NR + i, k4 = 4 * k, lam = LAM[k], R = Math.max(r[i] * Math.cos(lam), 1e-6), z = r[i] * Math.sin(lam), share = diskShare(R, M.ENV.RC);
         const kT = look.kTrue * F.rho[k] * AU, tau = F.tauR[k];
         // (how ionized it is, by the density of the calculations: disk.js denser)
-        const q = ionization(R, z, tau, F.envN[k], env), rho = (F.rho[k] && F.rho[k] * denser(R)) + F.wind[k] + F.env[k];
+        const q = ionization(R, z, tau, F.envN[k], env), rho = (F.rho[k] && F.rho[k] * denser(R)) + F.wind[k] + F.env[k] * envK;
         const { shares, bright } = ionShares(q, F.temp[k], electrons(q.sum, rho, Math.max(F.temp[k], 10)));
         const lit = (bt[i] > 0 ? es * kT * Math.exp(-tau) / bt[i] : 0) + (bd[i] > 0 ? look.diffuse * es * look.msC * kT * Math.exp(-look.msC * tau) / bd[i] : 0);
         const kD = look.depth * F.rho[k] * AU / (look.top + q.up) * share;   // (the depth's change along the way, per au; it ends with the disk's gas, as on the cut)

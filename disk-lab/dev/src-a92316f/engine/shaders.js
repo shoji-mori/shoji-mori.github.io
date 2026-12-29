@@ -1144,7 +1144,7 @@ uniform float uFaceA;                  // the opacity of the quantity painted (1
 uniform vec2 uMapRange;                // the map's ends, log10
 uniform vec3 uLayR;                    // where the regions that the radius alone decides begin (face.js: radii)
 #ifdef ASYM
-// (The one-sided wind, the first Disk Lab's opt.asym: the face's lay and flux hold both sides of the midplane, the upper side's rows
+// (The one-sided wind, the first Disk Lab's opt.asym: the face's lay, flux, ion and mhd hold both sides of the midplane, the upper side's rows
 // and then the lower side's (face.js). This is the display pass's variant for them, a program of its own (renderer.js showNow),
 // and the plain programs' text is left as it was.)
 uniform float uLayLow;                 // the lower side: the radius where its accretion layer begins (face.js: low)
@@ -1297,14 +1297,15 @@ vec4 magFace(vec3 p, float R, float az, bool lay, out float cover) {
 }
 
 #ifdef ASYM
-// A side of the face with the one-sided wind, premultiplied, from the side's own rows of lay and flux, read at gs (low: 1 below
+// A side of the face with the one-sided wind, premultiplied, from the side's own rows of lay, flux, ion and mhd, read at gs (low: 1 below
 // the midplane): the quantity shown, as face below makes it for the symmetric wind (the density with the side's wind and its share
 // of the place: the old sliceQuantities with the wind map's hemisphere and uWindLow, L3918-3935); kfl, how much of the pixel the
 // side's field lines in the plane cover (drawn per side, L8344-8354). Both sides are made at every pixel and joined across the
 // midplane over a pixel (face): each side's tables are smooth up to the midplane, so that the regions' edges, which take their
 // width from the tables' change across a pixel, stay sharp where the two sides meet.
-vec4 faceSide(float R, float az, vec4 f, vec4 n, vec2 m, vec2 gs, vec2 q0, float low, float hole, float body, float zp, float pxF, out float kfl) {
-  vec4 l = texture(uLay, gs), fl = texture(uFlux, gs);
+vec4 faceSide(float R, float az, vec4 f, vec2 gs, vec2 q0, float low, float hole, float body, float zp, float pxF, out float kfl) {
+  vec4 l = texture(uLay, gs), fl = texture(uFlux, gs), n = texture(uIon, gs);
+  vec2 m = texture(uMhd, gs).rg;
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
   float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
   kfl = footLine(gs, q0, fl.r, tangle(R, zp, l.r, pxF), zp, fl.b);
@@ -1345,9 +1346,9 @@ vec4 face(vec3 rd) {
   // 1 au): the disk's own; the wind's, with the disk's inner edge where its line leaves the disk's base (its r0), which takes its
   // pressure down with its gas (ex), and its share of the place; the envelope's with its own
 #ifdef ASYM
-  // (the one-sided wind: each side from its own rows of lay and flux, faceSide, the two joined across the midplane over a pixel)
+  // (the one-sided wind: each side from its own rows of lay, flux, ion and mhd, faceSide, the two joined across the midplane over a pixel)
   float kfU, kfD, up = side(p.z);
-  vec4 pcU = faceSide(R, az, f, texture(uIon, g), texture(uMhd, g).rg, vec2(g.x, 0.5 * g.y), q0, 0.0, hole, body, p.z, pxF, kfU), pcD = faceSide(R, az, f, texture(uIon, g), texture(uMhd, g).rg, vec2(g.x, 0.5 * g.y + 0.5), q0, 1.0, hole, body, p.z, pxF, kfD);
+  vec4 pcU = faceSide(R, az, f, vec2(g.x, 0.5 * g.y), q0, 0.0, hole, body, p.z, pxF, kfU), pcD = faceSide(R, az, f, vec2(g.x, 0.5 * g.y + 0.5), q0, 1.0, hole, body, p.z, pxF, kfD);
   vec4 pc = mix(pcD, pcU, up);
 #else
   // (the envelope takes the place as the wind's gas ends, inner: where only the pressures told, the wall of the funnel about the axis had
@@ -1514,11 +1515,12 @@ vec3 shade(vec2 uv, vec2 px) {
   vec4 bk = vec4(0.0, 0.0, 0.0, 1.0), fr = bk;
   if (uAro.x > 0.0) { bk = soft(uBack, uv); fr = soft(uFront, uv); }
   vec3 far = bk.rgb;
-  if (uSky * c.a * bk.a * fr.a > 1e-3) {
+  // (uSky, the switch for the stars, is for the page's own few; the sky beyond has its Sun, its planets and its Galaxy without its stars then: world.js)
+  if (c.a * bk.a * fr.a > 1e-3) {
     vec3 sky = vec3(0.0);
-    if (uWorldK < 1.0) sky += (1.0 - uWorldK) * stars(vec3(uSkyTurn.x * rd.x + uSkyTurn.y * rd.y, uSkyTurn.x * rd.y - uSkyTurn.y * rd.x, rd.z));
+    if (uSky * (1.0 - uWorldK) > 0.0) sky += uSky * (1.0 - uWorldK) * stars(vec3(uSkyTurn.x * rd.x + uSkyTurn.y * rd.y, uSkyTurn.x * rd.y - uSkyTurn.y * rd.x, rd.z));
     if (uWorldK > 0.0) sky += uWorldK * texture(uWorld, uv).rgb;
-    far += pow(vec3(bk.a), vec3(0.75, 1.0, 1.35)) * sky * uSky;
+    far += pow(vec3(bk.a), vec3(0.75, 1.0, 1.35)) * sky;
   }
   col = fr.rgb + pow(vec3(fr.a), vec3(0.75, 1.0, 1.35)) * c.a * far + pow(vec3(fr.a), vec3(0.22, 0.30, 0.42)) * col;
   vec4 ly = texture(uOver, uv);

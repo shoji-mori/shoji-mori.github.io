@@ -2,13 +2,17 @@
 // the owner approved, rewritten by Gemini 4 Neon at the owner's request of 2026-12-08 with their facts, numbers, colours and terms
 // kept (checked against the first ones; the Japanese with the page's half-width parentheses). All the words were gone through again at
 // the owner's request of 2026-12-28 for plain, even sentences (DESIGN.md, "Words"), with the same facts, numbers, conditions and
-// sources. A text may be a function of the model's numbers (n: { snow, rTI, rOut }), and so may a physical value's name
-// (physics.names).
+// sources. A text may be a function of the model's numbers (n: main.js numbers), and so may a physical value's name (physics.names).
 
 import { PHYS_WORDS } from './wordsphys.js';
 
 // a number stays on one line with its unit (1 万 au, 250 years)
 export const tied = (s) => s.replace(/([\d万億]) (?=[^\s\d(])/g, '$1\u00a0');
+
+// A planet by its mass (m, in Jupiter masses; mass: planets.js fmtM): a Jupiter's within a twentieth
+const likeJupiter = (m) => m >= 0.95 && m <= 1.05;
+const planetJa = ({ m, mass: [n, , unit] }) => `${likeJupiter(m) ? '木星質量' : `${unit === 'J' ? '木星' : '地球'}の ${n} 倍の質量`}の惑星`;
+const planetEn = ({ m, mass: [n, , unit] }) => (likeJupiter(m) ? 'a Jupiter-mass planet' : `a planet of ${n} ${unit === 'J' ? 'Jupiter' : 'Earth'} masses`);
 
 export const WORDS = {
   ja: {
@@ -54,7 +58,7 @@ export const WORDS = {
       stages: {
         birth: { title: '雲の収縮と円盤の形成',
           lead: 'ゆっくり回転する雲が自分の重力で収縮し、回転を速めながら、星を囲む円盤になります。',
-          text: '星は、冷たいガスと塵の雲の中の密度が高い部分(分子雲コア、直径約 1 万 au。1 au は太陽と地球の距離)が、自分の重力で収縮して生まれます。雲はごくゆっくり回転していて、収縮するほど回転が速くなります。上から落ちてきたガスと下から落ちてきたガスは、中央の面(赤道面)で衝突し、上下方向の動きが止まります。角運動量をもつガスは星まで落ちずに残り、星の周りを回る円盤になります。絵の線は、落下するガスの経路です。上下の空洞は、星の近くから吹き出す風でできたものです。実際には磁場が回転を弱めるため、円盤はこれより小さくなる可能性があります。',
+          text: '星は、冷たいガスと塵の雲の中の密度が高い部分(分子雲コア、直径約 1 万 au。1 au は太陽と地球の平均距離)が、自分の重力で収縮して生まれます。雲はごくゆっくり回転していて、収縮するほど回転が速くなります。上から落ちてきたガスと下から落ちてきたガスは、中央の面(赤道面)で衝突し、上下方向の動きが止まります。角運動量をもつガスは星まで落ちずに残り、星の周りを回る円盤になります。絵の線は、落下するガスの経路です。上下の空洞は、星の近くから吹き出す風でできたものです。実際には磁場が回転を弱めるため、円盤はこれより小さくなる可能性があります。',
           src: 'Ulrich 1976; Whitney et al. 2003; Pineda et al. 2023; Tsukamoto et al. 2023' },
         matter: { title: '円盤の材料: ガスと 1\u00a0% の塵',
           lead: '若い円盤の質量は、約 99 % がガス、約 1 % が塵と考えられています。惑星は、まだありません。',
@@ -98,7 +102,7 @@ export const WORDS = {
           src: 'Whipple 1972; Pinilla, Benisty & Birnstiel 2012; Andrews et al. 2018; Huang et al. 2018; Drążkowska et al. 2023' },
         migrate: { title: '惑星の軌道の移動',
           lead: 'ガスがある間、惑星は自分がガスに立てた波の重力を受け、多くの場合、星に近い軌道へ移動します。',
-          text: (n, yr) => `惑星はガスに渦状の波を立て、その波の重力で軌道が変わります。軌道の内側の波は惑星より先を進んで惑星を前へ引き、外側の波は後ろに伸びて惑星を後ろへ引きます。通常は外側の波の力のほうが強く、惑星は内側へ移動します。計算では、5.2 au にある地球の 10 倍の質量のコアは、約${yr(n.core)}で円盤の内縁(${n.inner} au)に達します。木星ほど重い惑星では、ギャップが開いて力が弱まり、約${yr(n.giant)}に延びますが、移動は止まりません(絵は 1.5 au に達した所で止めています)。どちらの時間も、円盤の厚みや乱流の強さによって数倍変わります。星のすぐ近くを回る「ホット・ジュピター」は、外側から移動してきた可能性があります。一緒に移動する惑星は、公転周期が 3:2 のような簡単な比になることもあります(共鳴)。計算どおりなら多くの惑星が円盤の内縁まで移動するはずですが、移動がどこでどのように止まるかは、まだわかっていません。円盤の内縁や、ガスの密度や温度が急に変わる所で止まるという説があります。木星が太陽の近くまで移動しなかった理由も、わかっていません。`,
+          text: (n, yr) => `惑星はガスに渦状の波を立て、その波の重力で軌道が変わります。軌道の内側の波は惑星より先を進んで惑星を前へ引き、外側の波は後ろに伸びて惑星を後ろへ引きます。通常は外側の波の力のほうが強く、惑星は内側へ移動します。計算では、5.2 au にある地球の 10 倍の質量のコアは、約${yr(n.core)}で円盤の内縁(${n.inner} au)に達します。木星質量の惑星では、ギャップが開いて力が弱まります。それでも移動は止まらず、約${yr(n.giant)}で内縁に達します(絵は 1.5 au に達した所で止めています)。どちらの時間も、円盤の厚みや乱流の強さによって大きく変わります。星のすぐ近くを回る「ホット・ジュピター」は、外側から移動してきた可能性があります。一緒に移動する惑星は、公転周期が 3:2 のような簡単な比になることもあります(共鳴)。計算どおりなら多くの惑星が円盤の内縁まで移動するはずですが、移動がどこでどのように止まるかは、まだわかっていません。円盤の内縁や、ガスの密度や温度が急に変わる所で止まるという説があります。木星が太陽の近くまで移動しなかった理由も、わかっていません。`,
           src: 'Tanaka et al. 2002; Kley & Nelson 2012; Kanagawa et al. 2018; Paardekooper et al. 2023' },
         life: { title: 'ガスの消失',
           lead: 'ガスは、星へ落ちたり風として流出したりして、数百万年で消えます。ガスによる惑星の移動も止まります。',
@@ -140,7 +144,7 @@ export const WORDS = {
         pebble: { title: '5.2 au のコアの成長', read: '小石も取り込む場合は、ガスが消える前に成長する。', year: '時間 (100万年)', mass: '質量 (地球 = 1)', pebbles: '小石を含む', planetesimals: '微惑星のみ', hold: '小石が止まる', life: 'ガスの消失' },
         gas: { title: 'ガスを集める速さ(目安の一つ)', read: '灰色の時期より前に急増すると、ガス惑星になりうる。', myr: 'コアの形成からの時間 (100万年)', mass: '質量 (地球 = 1)', late: 'ガスの消失期', jupiter: '木星の質量', cores: ['コア 10', 'コア 5', 'コア 10、不透明度が高い'] },
         unstable: { title: '円盤が分裂する条件', read: '右下の濃い帯が重なる範囲で、腕が分裂する可能性がある。', orbit: '軌道半径 (au)', q: 'Q', model: 'この模型', heavy: (k) => `内側の密度が ${k} 倍`, arms: '腕ができる', breaks: '分裂しうる', cools: '冷却が速い(仮定)' },
-        migrate: { title: '円盤の内縁に達するまでの時間', read: '地球から木星までの質量では、ガスの寿命より短い。', mass: '惑星の質量 (地球 = 1)', move: '5.2 → 0.08 au の時間 (年)', life: 'ガスの寿命', coreAt: '木星のコア', jupiter: '木星', nogap: 'ギャップがないとき' },
+        migrate: { title: '円盤の内縁に達するまでの時間', read: '地球から木星までの質量では、ガスの寿命より短い。', reads: ['地球から木星までの質量では、ガスの寿命より短い。', '木星の質量では、ガスの寿命より長い。', '木星のコアと木星の質量では、ガスの寿命より長い。'], mass: '惑星の質量 (地球 = 1)', move: '5.2 → 0.08 au の時間 (年)', life: 'ガスの寿命', coreAt: '木星のコア', jupiter: '木星', nogap: 'ギャップがないとき' },
         impact: { title: '衝突の履歴(模式図)', read: '線が合流する所で、二つの天体が衝突して合体する。', year: 'ガスの消失からの時間 (年)', orbitY: '軌道半径 (au)' },
         moon: { title: '月の成長', read: '数か月で 4 割、約 100 年で全部が集まる。', time: '衝突からの時間', mass: '月の質量に対する割合 (%)', at: ['1日', '1か月', '1年', '100年'] },
         scatter: { title: '巨大惑星の軌道(模式図)', read: '海王星は大きく外側へ、木星はわずかに内側へ動く。', year: 'ガスの消失からの時間 (年)', orbitY: '軌道半径 (au)' },
@@ -164,7 +168,7 @@ export const WORDS = {
       sun: '太陽', mercury: '水星', venus: '金星', earth: '地球', mars: '火星', jupiter: '木星', saturn: '土星', uranus: '天王星', neptune: '海王星',
       stages: {
         earth: { title: '地球', text: '直径 約\u00a01万\u00a03千\u00a0km' },
-        solar: { title: '太陽系', text: '1 au は太陽と地球の距離。海王星までは 30 au' },
+        solar: { title: '太陽系', text: '1 au は太陽と地球の平均距離。海王星までは約 30 au' },
         near: { title: '太陽の近くの星々', text: '最も近い星までの距離は 4 光年余り' },
         galaxy: { title: '天の川銀河', text: '直径 約\u00a010万\u00a0光年。太陽は中心から 約\u00a02万\u00a07千\u00a0光年' },
         cloud: { title: '星が生まれる雲', text: 'おうし座の分子雲。距離 約\u00a0450\u00a0光年' },
@@ -175,32 +179,44 @@ export const WORDS = {
     places: {
       whole: { short: '全体', title: '円盤の全体',
         // (without the live model, stills.js: no clock to start)
-        still: (n) => `若い星を回る、半径約 ${n.rOut} au のガスと塵の円盤です。惑星は、このような円盤で生まれます。円盤は外側ほど厚く、表層は星の光で温められますが、赤道面は低温のままです。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。10 au に木星質量の惑星があり、暗いギャップを開けています。ギャップのすぐ外側には小石が集まり、明るい環になっています。`,
-        text: (n) => `若い星を回る、半径約 ${n.rOut} au のガスと塵の円盤です。惑星は、このような円盤で生まれます。円盤は外側ほど厚く、表層は星の光で温められますが、赤道面は低温のままです。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。最初の設定では 10 au に木星質量の惑星があり、暗いギャップを開けています。ギャップのすぐ外側には小石が集まり、明るい環になっています。「時間」の再生ボタンを押すと、時計が動きます。` },
+        still: (n) => `若い星を回る、半径約 ${n.rOut} au のガスと塵の円盤です。惑星は、このような円盤で生まれます。円盤は外側ほど厚く、表層は星の光で温められますが、赤道面は、星に近い部分を除いて低温のままです。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。10 au に木星質量の惑星があり、暗いギャップを開けています。ギャップのすぐ外側には小石が集まり、明るい環になっています。`,
+        text: (n) => `若い星を回る、半径約 ${n.rOut} au のガスと塵の円盤です。惑星は、このような円盤で生まれます。円盤は外側ほど厚く、表層は星の光で温められますが、赤道面は、星に近い部分を除いて低温のままです。円盤を貫く線は磁力線、上に淡く光るのは円盤風です。最初の設定では 10 au に木星質量の惑星があり、暗いギャップを開けています。ギャップのすぐ外側には小石が集まり、明るい環になっています。「時間」の再生ボタンを押すと、時計が動きます。` },
       wind: { short: '磁場と風', title: '磁場と円盤風',
-        text: '円盤を貫く磁力線は、円盤の回転でねじられながら外側へ開いています。ガスは磁力線に沿って加速され、円盤風として上下に吹き出します。絵の風は上下対称ですが、計算では、降着の流れがある側の面で風が大きく弱まることがあります(磁場が回転と同じ向きの場合。Mori, Bai & Tomida 2025)。真横に近い角度から見ると、星と内側の円盤は、手前の厚い層(暗い帯)に隠れます。その上下に、星の光を散乱する円盤の両面が見えます(青は、外側の円盤を表す色です)。軸に沿う細い光は、星の近くから高速で吹き出すジェットです(実際より細く描いています)。' },
+        text: '円盤を貫く磁力線は、円盤の回転でねじられながら外側へ開いています。ガスは磁力線に沿って加速され、円盤風として上下に吹き出します。最初の設定の絵では、風は上下対称です。計算では、降着の流れがある側の面で風が大きく弱まることがあります(磁場が回転と同じ向きの場合。Mori, Bai & Tomida 2025)。真横に近い角度から見ると、星と内側の円盤は、手前の厚い層(暗い帯)に隠れます。その上下に、星の光を散乱する円盤の両面が見えます(青は、外側の円盤を表す色です)。軸に沿う細い光は、星の近くから高速で吹き出すジェットです(実際より細く描いています)。' },
       snow: { short: 'スノーライン', title: 'スノーライン',
-        text: (n) => `この模型のスノーラインは約 ${n.snow} au にあります(円盤の温まり方によって変わります)。外側では、赤道面の小石が氷に覆われています。境界のすぐ外側に小石が少し集まり、明るい環になっています。内側では氷が昇華して水蒸気になり、岩石の粒だけが残ります。` },
+        text: (n) => `この模型では、水が凍る温度を一律に 160 K とし、赤道面がその温度になる約 ${n.snow} au をスノーラインとしています(円盤の温まり方によって変わります。惑星のギャップによって境界が複数できるときは、代表の一つを示します)。その外側の低温の赤道面では、小石が氷に覆われています。境界のすぐ外側に小石が少し集まり、明るい環になっています。内側では氷が昇華して水蒸気になり、岩石の粒だけが残ります。` },
+      // (planet: the one that the place looks at, as the model has it, or null while there is none; planets: those that are on. What they have, a gap,
+      // a ring of pebbles outside it, a flat disk of their own, is told by the conditions of their names in the picture, model/disk.js gapOpen,
+      // ringLies and diskFlat. A ring lies only outside a gap: it needs a deeper one than the gap's name does)
       planet: { short: '惑星', title: '惑星',
-        text: '木星質量の惑星が、ガスを押しのけてギャップ(暗い溝)を開けています。惑星の周りには小さな円盤があり、惑星に近いほど高温で明るく光ります(ガスを活発に取り込んでいる時期として描いています)。左奥の明るい帯は、ギャップのすぐ外側に集まった小石の環です。右側には、星に近い内側の円盤が見えます。' },
+        text: ({ planet: p }) => `${p ? `${planetJa(p)}${p.own ? 'が、ガスを押しのけてギャップ(暗い溝)を開けています。' : p.gap ? 'です。この軌道のガスは、隣の惑星のギャップと重なって少なくなっています。' : 'です。この設定では、ガスにはっきりしたギャップは開いていません。'}${
+          p.disk ? '惑星の周りには小さな円盤があり、惑星に近いほど高温で明るく光ります(ガスを活発に取り込んでいる時期として描いています)。' : ''}${
+          p.ring ? '左奥の明るい帯は、ギャップのすぐ外側に集まった小石の環です。' : p.gap ? 'この設定では、ギャップの外側に、はっきりした小石の環はできていません。' : 'はっきりした小石の環もできていません。'}`
+          : 'いまは惑星を除いているので、惑星によるギャップも環もありません。'}右側には、星に近い内側の円盤が見えます。` },
       mm: { short: 'ミリ波', title: 'ミリ波で見る',
-        text: 'ALMA が観測するミリ波では、赤道面の小石が光って見えます。惑星のギャップは暗い溝になり、そのすぐ外側に集まった小石が明るい環になります。惑星の周りの小さな円盤も光りますが、実際の観測ではほとんど見つかっていません。絵は、ALMA の分解能よりずっと細かく描いています。' },
+        text: ({ planets: on }) => `ALMA が観測するミリ波では、赤道面の小石が光って見えます。${
+          on.some((p) => p.ring) ? '惑星のギャップは暗い溝になり、そのすぐ外側に集まった小石が明るい環になります。'
+            : on.some((p) => p.lane) ? '惑星のギャップは暗い溝になりますが、この設定では、その外側に、はっきりした小石の環はできていません。'
+              : on.length ? 'この設定の惑星は、小石の円盤に、はっきりした溝も環も作っていません。' : 'いまは惑星を除いているので、惑星によるギャップも環もありません。'}${
+          on.some((p) => p.disk) ? '惑星の周りの小さな円盤も光りますが、実際の観測ではほとんど見つかっていません。' : ''}絵は、ALMA の分解能よりずっと細かく描いています。` },
       heat: { short: '温度', title: '円盤の内部の温度',
-        text: (n) => `星を通る面で円盤の手前半分を切り取り、断面を温度で色分けしています。白い線(τ* = 1)より上では、塵が星の光で高温になります。その下の内部は低温のままです。この模型の降着率(標準では 1 年に太陽の 1000 万分の 1 の質量)では、約 ${n.rTI} au より内側だけ、降着の熱で赤道面が最も高温になります。` },
+        text: (n) => `星を通る面で円盤の手前半分を切り取り、断面を温度で色分けしています。白い線(τ* ≈ 1)より上では、塵が星の光で高温になります。その下には、星の光が直接は届きません。星の近くでは、降着の熱で内部も高温になります。${n.heat ? `赤道面がその上のどの層よりも高温になるのは、この設定では約 ${n.heat} au までです。`
+          : 'この設定では、どの半径でも、赤道面より高温の層がその上にあります。'}` },
       deadzone: { short: 'デッドゾーン', title: 'デッドゾーン',
-        text: '右手前の 4 分の 1 を切り取り、断面を領域ごとに色分けしています。紺色のデッドゾーンでは、磁場がガスにほとんど作用せず、磁場による乱流(磁気回転不安定性)も起こりません。ガスは表面に近い薄い層(琥珀色)を通って降着し、この層で磁力線が折れ曲がります。さらにその上から円盤風が吹き出します。絵は上下対称ですが、計算では、この層が片側の面だけにできることがあります(Mori, Bai & Tomida 2025)。ホール効果の働く領域は描いていません。' },
+        text: '右手前の 4 分の 1 を切り取り、断面を領域ごとに色分けしています。紺色のデッドゾーンは、電離度が低く、磁気回転不安定性による乱流が起こらないとした領域です。ガスは表面に近い薄い層(琥珀色)を通って降着し、この層で磁力線が折れ曲がります。さらにその上から円盤風が吹き出します。最初の設定の絵は上下対称です。計算では、この層が片側の面だけにできることがあります(Mori, Bai & Tomida 2025)。ホール効果の働く領域は描いていません。' },
       star: { short: '星の近く', title: '星の近く',
         text: '青白い輪は、星の磁力線です。円盤は、星の磁場によって 0.05 au の位置で途切れています。ガスはそこから磁力線に沿って弧を描いて流れ(桃色)、秒速約 400 km で星へ落ちます。' },
       afar: { short: '遠くから', title: '遠くから',
         text: '遠くから見ると、円盤の周りに、円盤の元になった雲の残り(エンベロープ)が見えます。ガスは回転しながら円盤へ落下します。軸に沿って開いた空洞の壁を、星の光が照らしています。' },
       core: { short: '分子雲コア', title: '円盤を取り巻く分子雲コア',
-        text: '円盤は、分子雲コアと呼ばれる濃いガスの塊の中で生まれます。コアの大きさは約 0.1 pc(約 2 万 au)です。この絵では、コアのガスがまだ残っています。軸の方向には、円盤風とジェットが開けた空洞があり、その壁を星の光が照らしています。コアのガスは、細長い流れになって円盤へ落ちることがあります。この流れをストリーマーと呼びます。長さが約 1 万 au のものも観測されています(Pineda et al. 2020)。絵のストリーマーは、星の重力だけを受けて落ちるガスの軌道をもとに描いた模式図です。' },
+        text: '円盤は、分子雲コアと呼ばれる濃いガスの塊の中で生まれます。コアの大きさは約 0.1 pc(約 2 万 au)です。この絵では、コアのガスがまだ残っています。軸の方向には、円盤風とジェットが開けた空洞があり、その壁を星の光が照らしています。コアのガスは、細長い流れになって円盤へ落ちることがあります。この流れをストリーマーと呼びます。長さが約 1 万 au のものも観測されています(Pineda et al. 2020)。絵のストリーマーは、星の重力だけを受けて落ちるガスの軌道をもとに描いた模式図です。流れの動きは、実際よりはるかに速く描いています。' },
       cloud: { short: '分子雲', title: '分子雲とフィラメント',
-        text: '分子雲のガスは、フィラメントと呼ばれる細長い構造に集まっています。近くの分子雲では、フィラメントの幅は約 0.1 pc です(Arzoumanian et al. 2011)。フィラメントに沿って分子雲コアが並び、その中で星と円盤が生まれます。Disk Lab の円盤は、絵の中央のフィラメントの中にあります。1 pc は約 20 万 au(約 3.3 光年)です。絵は、おうし座分子雲のように大質量星のない雲を想定した模式図です。フィラメントとコアの配置は、実在の雲とは異なります。' },
+        text: '分子雲のガスは、フィラメントと呼ばれる細長い構造に集まっています。近くの分子雲(IC 5146)で測ると、フィラメントの幅は中央値で約 0.1 pc でした(Arzoumanian et al. 2011)。フィラメントに沿って分子雲コアが並び、その中で星と円盤が生まれます。Disk Lab の円盤は、絵の中央のフィラメントの中にあります。1 pc は約 20 万 au(約 3.3 光年)です。絵は、おうし座分子雲のように大質量星のない雲を想定した模式図です。フィラメントとコアの配置は、実在の雲とは異なります。' },
       proplyd: { short: 'プロプリッド', title: 'プロプリッド',
-        text: '大質量星の近くにある円盤の絵です。大質量星の強い紫外線を受けた円盤からは、ガスが流れ出します。流れ出したガスは、大質量星の側の電離前線で電離して光り、反対側に尾が伸びます。この姿の天体をプロプリッドと呼び、オリオン星雲で多く見つかっています。電離前線の半径は、約 40〜90 au のものが多く、別の大質量星の近くには、約 800 au のものもあります(Aru et al. 2024)。絵の前線の半径は、大質量星までの距離と円盤から流れ出すガスの量から計算しています(Winter & Haworth 2022)。さらに遠ざかると、大質量星のまわりの星団と電離領域が見えます。' },
+        text: (n) => `大質量星の近くにある円盤の絵です。大質量星の強い紫外線を受けた円盤からは、ガスが流れ出します。流れ出したガスは、大質量星の側の電離前線で電離して光り、反対側に尾が伸びます。この姿の天体をプロプリッドと呼び、オリオン星雲で多く見つかっています。電離前線の半径は、約 40〜90 au のものが多く、別の大質量星の近くには、約 800 au のものもあります(Aru et al. 2024)。絵の前線の半径は、オリオン星雲の θ¹ Ori C の光が遮られずに届くと仮定して、星までの距離と円盤から流れ出すガスの量から計算しています(Winter & Haworth 2022)。${
+          n.front === false ? 'いまの設定では、計算した前線が円盤より小さくなるため、前線と尾は描いていません。' : ''}さらに遠ざかると、大質量星のまわりの星団${n.cloud === false ? 'が見えます(電離領域は、「分子雲」を表示すると見えます)。' : 'と電離領域が見えます。'}` },
       near: { short: '太陽の近傍', title: '太陽の近くの分子雲',
-        text: '太陽から数百 pc の範囲にある分子雲です。画面の中央が太陽系です。Disk Lab の円盤は、太陽から約 140 pc 離れた、おうし座分子雲の位置にあると仮定しています。雲までの距離は Zucker et al. (2020) の測定値です。雲の形と大きさは模式的に描いています。太陽の周りには、ガスと塵の少ない空洞があります。ローカルバブルと呼ばれ、半径は約 165 pc です。おうし座やへびつかい座など、太陽から約 200 pc 以内の星形成領域のほとんどは、その表面にあります(Zucker et al. 2022)。橙色は、濃い塵が出すサブミリ波の光を、可視光の絵に重ねたものです。' },
+        text: '太陽から約 1.2 kpc までにある分子雲です。画面の中央が太陽系です。Disk Lab の円盤は、太陽から約 140 pc 離れた、おうし座分子雲の位置にあると仮定しています。雲までの距離は、Zucker et al. (2020) の測定にもとづくおよその値です。雲の形と大きさは模式的に描いています。太陽の周りには、ガスと塵の少ない空洞があります。ローカルバブルと呼ばれ、半径は約 165 pc です。おうし座やへびつかい座など、太陽から約 200 pc 以内の星形成領域のほとんどは、その表面にあります(Zucker et al. 2022)。橙色は、濃い塵が出すサブミリ波の光を模式的に描き、可視光の絵に重ねたものです。' },
       galaxy: { short: '天の川銀河', title: '天の川銀河',
         text: '天の川銀河を、銀河面の北側から斜めに見た絵です。太陽系は、銀河の中心から約 8.2 kpc(約 2 万 7000 光年)離れています。分子雲は主に渦状腕に集まり、そこで多くの星と円盤が生まれています。暗い筋は塵、桃色の点は大質量星のまわりの電離領域です。渦状腕の位置は、観測をもとにした模式図です(Reid et al. 2019)。絵の中の「太陽系」を選ぶと、太陽系まで近づきます。' },
       solar: { short: '太陽系', title: '太陽系',
@@ -214,11 +230,11 @@ export const WORDS = {
     looks: {
       model: { label: 'モデル', note: '星の光を散乱する微粒子を、内側は暖色、外側は寒色で描いています。温度は「切り口」で確認できます。' },
       // (what ionizes the gas: model/ionize.js, whose numbers these are)
-      ion: { label: '電離源', note: '各場所を、ガスを最もよく電離しているものの色で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入ります。内部の深い所では、短寿命の放射性核種(²⁶Al など)が主になります。内側の高温域は、熱だけで電離します。どの電離源が届くかは、模型のガスの密度を積分した柱密度で決まります(惑星のギャップでは、X 線が深くまで届きます)。色の明るさは電離度(ガス 1 分子あたりの電子の数)を表し、切り口の細い線は電離度の 100 倍ごとに引いています。電離度は、電離の速さと、電子がイオンや小さな塵に取り込まれる速さの釣り合いから、場所ごとの密度と温度で計算します。切り口がないときは、上にあるガスの少ない層から順に重ねて表示します。このため、表面では遠紫外線と X 線の色が、横からは内部の層の色が見えます。さまざまな向きに飛ぶ短い線は宇宙線、星から出る波形の矢印は遠紫外線と X 線です。矢印が届いた所から円盤の内部へ広がる小さな波は、ガスや塵に散乱された分です(X 線による内部の電離は、主にこの散乱光によります)。細い破線は、それぞれが届く深さの目安で、上から遠紫外線、X 線、宇宙線です。その上にあるガスの量は、約 0.03、1、96 g/cm² です。X 線の線より下では、星から直接届く X 線よりも、散乱された X 線のほうが強くガスを電離します。宇宙線は、宇宙線の線までに約 85 % が止まります。明確な境界ではなく、その前後で少しずつ弱まります。小さな火花は ²⁶Al の崩壊です。内側の動く赤い模様は高温のガスで、閃光から飛び出す短い線は、熱で原子から離れた電子です(明暗の模様は計算した量ではありません)。線や矢印は、ガスに止められるにつれて薄くなります(数や速さは見やすさで決めています)。仮定した値は、X 線 10³⁰ erg/s(Mori et al. 2019)・3 keV(Bai & Goodman 2009)、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm² とそこでの電離度 3 × 10⁻⁵、塵は 0.1 µm でガスの質量の 1 万分の 1 です(Okuzumi 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性と、散乱された遠紫外線(特に Lyα)がより深く届く効果は、計算に含めていません。' },
+      ion: { label: '電離源', note: 'X 線・宇宙線・放射性核種は、その場所でガスを最も速く電離しているものの色で塗ります。遠紫外線が届く層は紫、熱で電離する内側の高温域は赤で塗ります。星の遠紫外線と X 線は表面から、宇宙線は外から入ります。内部の深い所では、短寿命の放射性核種(²⁶Al など)が主になります。内側の高温域では、熱による電離が起こります(赤で塗る範囲は、温度で決めています)。どの電離源が届くかは、模型のガスの密度を積分した柱密度で決まります(惑星のギャップでは、X 線が深くまで届きます)。色の明るさは電離度(ガス 1 分子あたりの電子の数)を表し、切り口の細い線は電離度の 100 倍ごとに引いています。電離度は、電離の速さと、電子がイオンや小さな塵に取り込まれる速さの釣り合いから、場所ごとの密度と温度で計算します。切り口がないときは、上にあるガスの少ない層から順に重ねて表示します。このため、表面では遠紫外線と X 線の色が、横からは内部の層の色が見えます。さまざまな向きに飛ぶ短い線は宇宙線、星から出る波形の矢印は遠紫外線と X 線です。矢印が届いた所から円盤の内部へ広がる小さな波は、ガスや塵に散乱された分です(X 線による内部の電離は、主にこの散乱光によります)。細い破線は、それぞれが届く深さの目安で、上から遠紫外線、X 線、宇宙線です。その上にあるガスの量は、遠紫外線の線で 0.03 g/cm² 以下、X 線と宇宙線の線で約 1、96 g/cm² です。X 線の線より下では、星から直接届く X 線よりも、散乱された X 線のほうが強くガスを電離します。宇宙線の線では、片側から入る宇宙線による電離の速さが、約 85 % 減っています。明確な境界ではなく、その前後で少しずつ弱まります。小さな火花は ²⁶Al の崩壊です。内側の動く赤い模様は高温のガスで、閃光から飛び出す短い線は、熱で原子から離れた電子です(明暗の模様は計算した量ではありません)。線や矢印は、ガスに止められるにつれて薄くなります(数や速さは見やすさで決めています)。仮定した値は、X 線 10³⁰ erg/s(Mori et al. 2019)・3 keV(Bai & Goodman 2009)、宇宙線 10⁻¹⁷ /s、²⁶Al 7.6 × 10⁻¹⁹ /s、遠紫外線の届く深さ 0.03 g/cm²(星の方向には 1 g/cm²)とそこでの電離度 3 × 10⁻⁵、塵は 0.1 µm でガスの質量の 1 万分の 1 です(Okuzumi 2009、Umebayashi & Nakano 2009、Perez-Becker & Chiang 2011、Mori et al. 2019)。宇宙線が星の風に遮られる可能性と、散乱された遠紫外線(特に Lyα)がより深く届く効果は、計算に含めていません。' },
       optical: { label: '可視光', note: '可視光・近赤外線での見え方です。表層と風が散乱した星の光が見えます。' },
       mir: { label: '中間赤外', note: '中間赤外線での見え方です。温かい表層が光り、内側ほど明るく見えます。' },
       mm: { label: 'ミリ波', note: 'ミリ波での見え方です。赤道面に沈んだ小石の熱放射が見えます。' },
-      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。' }
+      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。CO を想定した模式的な計算で、吸収の強さは仮定した値です。輝線の強さは、ガスの温度と吸収の強さから求めます(局所熱平衡とレイリー・ジーンズ近似)。特定の輝線の観測と、強度の値を直接比べることはできません。' }
     },
     // the telescope's beam (engine/beam.js): the look panel's choice (how: what tells an instrument's rows apart) and its note, and the circle's name at the picture's lower right
     beam: {
@@ -227,7 +243,7 @@ export const WORDS = {
       how: { zimpol: 'ZIMPOL', matisse: '干渉計', long: '最長基線 16 km', long6: '最長基線 16 km', dsharp: 'DSHARP', taurus: 'おうし座の探査', maps: 'MAPS' },
       soon: '建設中',
       sep: '、',
-      note: (pc) => `選んだ望遠鏡の分解能で絵をぼかします。au の値は、おうし座の距離 ${pc} pc での大きさです。これより細かい構造は見分けられません。ぼかし方だけを変え、感度と雑音は考慮していません。`,
+      note: (pc) => `選んだ望遠鏡の分解能で絵をぼかします。au の値は、おうし座の距離 ${pc} pc での大きさで、絵では視点の中心での目安です(手前はより細かく、奥はより粗くなります)。これより細かい構造は見分けにくくなります。ぼかし方だけを変え、感度と雑音は考慮していません。`,
       wide: '表示範囲が分解能の 2 倍より狭いため、全体が一つにぼやけています。',
       out: '離れて見る',
       mark: 'ビーム'
@@ -237,14 +253,14 @@ export const WORDS = {
       maps: 'ガス輝線の表示',
       modes: { chan: 'チャンネル', m1: '平均速度', m0: '積分強度' },
       notes: {
-        chan: '視線速度がこの値に近いガスだけを表示します。',
-        m1: '平均の視線速度(モーメント 1)です。赤は遠ざかるガス、青は近づくガスを表します。',
+        chan: 'この視線速度の近くで出る輝線を表示します。',
+        m1: '輝線の強度で重みをつけた平均の視線速度(モーメント 1)です。赤は遠ざかるガス、青は近づくガスを表します。',
         m0: '輝線の強度を速度について積分した値(モーメント 0)です。'
       },
       keys: { chan: '輝線の輝度温度(K)', m1: '平均の視線速度(km/s、赤は遠ざかる)', m0: '輝線の積分強度(K km/s)' },
       auto: '範囲:自動', fixed: '範囲:固定',
       velocity: '視線速度',
-      none: '現在の表示範囲には、この速度で動くガスがほとんどありません。',
+      none: '現在の表示範囲には、この速度で明るく光る所がほとんどありません。',
       seek: (v) => `${v} を表示`
     },
     show: {
@@ -263,6 +279,8 @@ export const WORDS = {
       opacJet: 'ジェットは光だけを描いているため、透過を上げると暗くなります。',
       windGain: '明るさ', windGainOf: '見え方「モデル」での円盤風の明るさ', windGainReset: '円盤風の明るさを既定に戻す',
       starsN: '星の数', starsOf: '背景の星の数(既定に対する倍率)', starsReset: '星の数を既定に戻す',
+      // (starsFar: why that slider is disabled, its title)
+      starsFar: '円盤から遠いこの位置では、星の数は変えられません。円盤に近づくと変えられます。',
       // (in an observed look: what it does not draw, whose switches act in the model look)
       off: {
         model: '大質量星の近くの円盤には、エンベロープとストリーマーは表示されません(「モデル」の「周囲」で変更できます)。',
@@ -289,25 +307,25 @@ export const WORDS = {
       noRoom: '隣の惑星に近すぎます。別の軌道を選んでください。',
       full: '惑星は 4 つまでです。', none: '惑星はありません。', busy: '計算中です…',
       failed: '描画を更新できませんでした。設定を変えるか、もう一度保存してください。',
-      note: (far) => `軌道半径は 0.05〜${far} au です(内側の端は、星の磁場で円盤が途切れる位置です。外側の端は、円盤の半径を大きくすると広がります)。質量は地球の 10 倍から木星の 3 倍です。重いほどギャップは深く広くなり、孤立質量を超えると小石の環ができます。隣り合う惑星は、相互ヒル半径の 4 倍以上離します(近すぎる軌道は不安定です)。`,
+      note: (far) => `軌道半径は 0.05〜${far} au です(内側の端は、星の磁場で円盤が途切れる位置です。外側の端は、円盤の半径を大きくすると広がります)。質量は地球の 10 倍から木星の 3 倍です。重いほどギャップは深く広くなり、その外側に小石が集まりやすくなります。隣り合う惑星は、相互ヒル半径の 4 倍以上離します(近すぎる軌道は不安定です)。`,
       // (list: the numbers of the planets whose gaps are outside the tests, disk.js gapBeyond)
       untested: (list) => `惑星 ${list.join('、')} のギャップは、式が数値計算で確かめられた範囲の外です。深さと幅は目安です。`
     },
     // the model's physical values (the old page's Model section, round 14a, its words; kept in the link only, not on the device,
     // and the outburst's snow line left out: this page has no outburst)
     physics: {
-      notes: { disk: '値を変えると、温度、電離、円盤風が式に従って変わります。既定値は文献に合わせています。変更した値はリンクに含まれます。', wind: '円盤風が運ぶ角運動量と、風の根元の高さを設定します。値を変えると、各半径の降着率と風の量が変わります。' },
+      notes: { disk: '値を変えると、温度、電離、円盤風が式に従って変わります。既定値は文献に合わせています。変更した値はリンクに含まれます。', wind: '円盤風が運ぶ角運動量と、風の根元の高さを設定します。λ を変えると、各半径の降着率と風の量が変わります。風の根元の高さは、根元の密度を変えます。' },
       groups: { disk: '大きさ', heat: '明るさと降着', wind: '風の強さ', planets: 'ギャップ' },
       // The two adjustable values of λ belong to the mass budget. Show the rates at the actual radii.
       names: { lum: '光度 L_*', rOut: '円盤の半径 R_out', mdot: '降着率 Ṁ(熱電離の境界)', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
         lamTI: 'レバーアーム λ(熱電離の境界)', lamOut: 'レバーアーム λ(円盤外縁)', chic: '風の根元の高さ χ_c', alphaGap: 'ギャップの粘性 α' },
-      windNote: '風が単位質量あたりに運ぶ角運動量は、根元のガスの λ 倍です。λ が小さいほど、同じ降着率を保つために多くのガスが風として流出します。模型では、内側と外側の 2 か所で λ を決め、その間を補間します。',
+      windNote: '風が単位質量あたりに運ぶ角運動量は、根元のガスの λ 倍です。λ が小さいほど、同じ降着率を保つために多くのガスが風として流出します。模型では、熱電離の境界と円盤外縁の 2 か所で λ を決め、その間を補間します(ダストの内縁では 4 に固定しています)。この λ は、降着率と風の量に使います。風の形と速さは、λ が 1.8〜4 の解から描いています。',
       baseNote: '風の根元では、ある高さまでガスの密度を一定とします。その高さを風の出発点の半径で割った値が χ_c です。χ_c を小さくすると根元の密度が上がりますが、風が運ぶガスの総量は変わりません。',
       asym: '円盤の上下で風の強さを変える',
       def: '既定', reset: (name) => `${name}を既定に戻す`, resetAll: 'すべて既定に戻す',
-      heat: (d) => `熱電離の境界 (${d.tTI} K) ${d.rTI} au、スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は、内側円盤との比を保って変わります。`,
+      heat: (d) => `熱電離の境界 ${d.rTI} au(粘性加熱だけで ${d.tTI} K になる半径)、スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は、内側円盤との比を保って変わります。ダストの内縁は 0.08 au に固定しています。`,
       wind: (d) => `風でガスが失われるため、降着率は内側ほど小さくなります。\n円盤外縁 (${d.rOut} au)　${d.out} M☉/年\n熱電離の境界 (${d.rTI} au)　${d.mdot} M☉/年\n星に達する量　${d.star} M☉/年`,
-      disk: (d) => `ガスの質量は ${d.m} 太陽質量です(1 au の面密度は 1700 g cm⁻² に固定しているため、半径を大きくすると質量も増えます)。Toomre の Q の最小値は ${d.Q} です(${d.R} au)。Q が 1 に近いほど、円盤の重力で渦状腕ができやすくなります。`
+      disk: (d) => `惑星のギャップがない円盤として計算した値です。ガスの質量は ${d.m} 太陽質量です(1 au の面密度は 1700 g cm⁻² に固定しているため、半径を大きくすると質量も増えます)。Toomre の Q の最小値は ${d.Q} です(${d.R} au)。Q が 1 に近いほど、円盤の重力で渦状腕ができやすくなります。`
     },
     // (what lies around the disk: ui.js fillAround)
     around: {
@@ -410,11 +428,11 @@ export const WORDS = {
     // face; face: the cut turned to face the eye again; seeOf, seeReset: the see-through of the face's colours, its slider and its chip
     // back to the default)
     cut: { title: '切り口', kinds: '切り方', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', ion: '電離源', mhd: '非理想 MHD', plain: '色なし',
-      mhdNote: '磁場とガスのずれを起こす3つの効果のうち、最も強いものの色で塗ります。強さは、模型の密度、温度、電離度から計算します(Wardle 2007)。磁場は、赤道面でガスの圧力が磁気圧の 1 万倍になる強さとし、高さによらず一定と仮定します。遠紫外線が届く表面と、熱で電離する内側の高温域は、赤で塗ります。高温域では、星に近く温度が高いほど、磁場とガスのずれは小さくなります。境目の位置は、仮定する磁場の強さで変わります。',
+      mhdNote: '磁場とガスのずれを起こす3つの効果のうち、最も強いものの色で塗ります。強さは、模型の密度、温度、電離度から計算します(Wardle 2007)。磁場は、ギャップのない円盤の赤道面でガスの圧力が磁気圧の 1 万倍になる強さとし、高さによらず一定と仮定します。惑星がギャップを開けても磁場は変えないので、ギャップの中では、ガスが減ったぶん磁場の効き方が強くなります。遠紫外線が届く表面と、熱で電離する内側の高温域は、赤で塗ります。赤は電離の原因を示す色で、ずれの大きさは示しません。境目の位置は、仮定する磁場の強さで変わります。',
       shows: '切り口の色', of: (q) => `切り口: ${q}`, face: '切り口を正面に向ける', seeOf: '切り口の色の透過(奥が透けて見える割合)', seeReset: '切り口の透過を既定に戻す',
-      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源(最もよく効くもの)', keyMhd: '磁場とガスのずれ(最も強い効果)', mhdKinds: { ohm: 'オーム散逸', hall: 'ホール効果', ambi: '両極性拡散', ideal: '熱・遠紫外線で電離' }, decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
+      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源と高温域', keyMhd: '磁場とガスのずれ(最も強い効果)', mhdKinds: { ohm: 'オーム散逸', hall: 'ホール効果', ambi: '両極性拡散', ideal: '熱・遠紫外線で電離' }, decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a0≤\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
       src: { fuv: '遠紫外線', x: 'X 線', cr: '宇宙線', slr: '短寿命核種(²⁶Al)', heat: '熱電離' },
-      tau1: '星の光が届く深さ(τ* = 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
+      tau1: '星の光が届く深さの目安(τ* ≈ 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', JET: 'ジェット',
         ENV: 'エンベロープ(落下するガス)', MAG: '磁気圏', STREAM: '星へ落ちるガス' },
       note: '手前を切り取り、選んだ量で断面を色分けします。切り口は円盤に固定されていて、ドラッグすると円盤と一緒に回ります。斜めから見た切り口には色を付けません。' },
@@ -431,7 +449,7 @@ export const WORDS = {
         ['色の意味', '見え方「モデル」では、円盤の内側を暖色、外側を寒色で描いています。温度は、「切り口」で「温度」を選ぶと確認できます。'],
         ['キー操作', '1〜9 で場所を選びます。矢印キーで上下左右に移動し、Shift と矢印キーで回転します。＋と−で拡大・縮小し、Esc で閉じます。']
       ],
-      text: '森 昇志らの論文に基づき、若い星を囲む円盤の構造、温度、磁場、風、周囲のガスを数式で表した模型です。光の経路を計算して描いています。構造を見分けやすくするため、円盤を実際より厚く、明暗の差を小さく描いています。また、赤道面の小石が見えるように、ガスと塵を実際よりずっと透明にしています。ギャップの深さ、小石の環の位置、ガスの密度、電離度は、絵の厚みではなく、温度から求めた厚みで計算しています。'
+      text: '森 昇志らの論文に基づき、若い星を囲む円盤の構造、温度、磁場、風、周囲のガスを数式で表した模型です。光の経路を計算して描いています。構造を見分けやすくするため、円盤を実際より厚く、明暗の差を小さく描いています。また、赤道面の小石が見えるように、ガスと塵を実際よりずっと透明にしています。ギャップの深さ、小石の環の位置、ガスの密度、電離度は、絵の厚みではなく、温度から求めた厚みで計算しています。星の光と紫外線の経路や、小石の環の幅は、絵の厚みで決めています。'
     },
     // (the record of updates, changelog.js: the header's button, long and on a phone short; the version line; the first Disk Lab's)
     news: { btn: '更新履歴', short: '履歴', title: '更新履歴', ver: (v, d) => `Disk Lab v${v}(${d})`, old: '1.14.3 までの履歴(前の版の Disk Lab)' },
@@ -475,7 +493,7 @@ export const WORDS = {
       stages: {
         birth: { title: 'Cloud collapse and disk formation',
           lead: 'A slowly rotating cloud contracts under its own gravity, spins faster, and forms a disk around the young star.',
-          text: 'A star forms when a dense part of a cold cloud of gas and dust contracts under its own gravity. This part is called a molecular cloud core and is about 10,000 au across (1 au is the distance between the Earth and the Sun). The cloud rotates very slowly, and it rotates faster as it contracts. Gas falling from above and gas falling from below collide at the central plane (the midplane), and their vertical motion stops. Gas with angular momentum does not fall all the way to the star. It remains there and forms a disk around the star. The lines show the paths of the infalling gas. The cavities above and below were made by the wind from near the star. In reality, magnetic fields slow the rotation, so the disk may be smaller than this.',
+          text: 'A star forms when a dense part of a cold cloud of gas and dust contracts under its own gravity. This part is called a molecular cloud core and is about 10,000 au across (1 au is the mean distance between the Earth and the Sun). The cloud rotates very slowly, and it rotates faster as it contracts. Gas falling from above and gas falling from below collide at the central plane (the midplane), and their vertical motion stops. Gas with angular momentum does not fall all the way to the star. It remains there and forms a disk around the star. The lines show the paths of the infalling gas. The cavities above and below were made by the wind from near the star. In reality, magnetic fields slow the rotation, so the disk may be smaller than this.',
           src: 'Ulrich 1976; Whitney et al. 2003; Pineda et al. 2023; Tsukamoto et al. 2023' },
         matter: { title: 'Disk material: gas and 1% dust',
           lead: 'A young disk is thought to be about 99% gas and 1% dust by mass. There are no planets in it yet.',
@@ -519,7 +537,7 @@ export const WORDS = {
           src: 'Whipple 1972; Pinilla, Benisty & Birnstiel 2012; Andrews et al. 2018; Huang et al. 2018; Drążkowska et al. 2023' },
         migrate: { title: 'Planet migration',
           lead: 'While the gas remains, a planet creates waves in it. The gravity of the waves changes its orbit, usually toward the star.',
-          text: (n, yr) => `A planet creates spiral waves in the gas, and the gravity of these waves changes its orbit. The wave inside the orbit moves ahead of the planet and pulls it forward. The wave outside the orbit trails behind the planet and pulls it backward. The outer wave is usually stronger, and the planet moves inward. In the calculation, a core of ten Earth masses at 5.2 au reaches the inner edge of the disk (${n.inner} au) in about ${yr(n.core)}. For a planet as heavy as Jupiter, a gap opens and the force becomes weaker. The time increases to about ${yr(n.giant)}, but the migration does not stop (the picture ends at 1.5 au). Both times change by a factor of a few with the thickness of the disk and the strength of the turbulence. “Hot Jupiters”, which orbit very close to their stars, may have migrated from farther out. The orbital periods of planets that migrate together sometimes reach a simple ratio such as 3:2 (resonance). If the calculation were exact, many planets would migrate to the inner edge of the disk. Where and how migration stops is not yet known. It may stop at the inner edge of the disk, or where the density or temperature of the gas changes sharply. Why Jupiter did not migrate close to the Sun is also not known.`,
+          text: (n, yr) => `A planet creates spiral waves in the gas, and the gravity of these waves changes its orbit. The wave inside the orbit moves ahead of the planet and pulls it forward. The wave outside the orbit trails behind the planet and pulls it backward. The outer wave is usually stronger, and the planet moves inward. In the calculation, a core of ten Earth masses at 5.2 au reaches the inner edge of the disk (${n.inner} au) in about ${yr(n.core)}. For a Jupiter-mass planet, a gap opens and the force becomes weaker. The migration still does not stop, and the planet reaches the inner edge in about ${yr(n.giant)} (the picture ends at 1.5 au). Both times change greatly with the thickness of the disk and the strength of the turbulence. “Hot Jupiters”, which orbit very close to their stars, may have migrated from farther out. The orbital periods of planets that migrate together sometimes reach a simple ratio such as 3:2 (resonance). If the calculation were exact, many planets would migrate to the inner edge of the disk. Where and how migration stops is not yet known. It may stop at the inner edge of the disk, or where the density or temperature of the gas changes sharply. Why Jupiter did not migrate close to the Sun is also not known.`,
           src: 'Tanaka et al. 2002; Kley & Nelson 2012; Kanagawa et al. 2018; Paardekooper et al. 2023' },
         life: { title: 'Loss of the gas',
           lead: 'The disk’s gas falls onto the star or leaves as a wind within a few million years. Planet migration by the gas then stops.',
@@ -560,7 +578,7 @@ export const WORDS = {
         pebble: { title: 'Growth of a core at 5.2 au', read: 'With pebbles, the core grows before the gas is lost.', year: 'Time (million years)', mass: 'Mass (Earth = 1)', pebbles: 'with pebbles', planetesimals: 'planetesimals', hold: 'pebbles stop', life: 'gas lost' },
         gas: { title: 'Speed of gas accretion (one estimate)', read: 'A steep rise before the grey area can form a gas giant.', myr: 'Time since the core formed (Myr)', mass: 'Mass (Earth = 1)', late: 'Gas being lost', jupiter: 'Jupiter’s mass', cores: ['Core 10', 'Core 5', 'Core 10, high opacity'] },
         unstable: { title: 'Conditions for fragmentation', read: 'Arms may break where the two bands overlap (lower right).', orbit: 'Orbit (au)', q: 'Q', model: 'this model', heavy: (k) => `inner density × ${k}`, arms: 'arms form', breaks: 'may break', cools: 'cools fast (assumed)' },
-        migrate: { title: 'Time to reach the disk’s inner edge', read: 'Shorter than the gas lifetime, from Earth to Jupiter masses.', mass: 'Planet’s mass (Earth = 1)', move: 'Time from 5.2 to 0.08 au (years)', life: 'Gas lifetime', coreAt: 'Jupiter’s core', jupiter: 'Jupiter', nogap: 'Without a gap' },
+        migrate: { title: 'Time to reach the disk’s inner edge', read: 'Shorter than the gas lifetime, from Earth to Jupiter masses.', reads: ['Shorter than the gas lifetime, from Earth to Jupiter masses.', 'Longer than the gas lifetime at Jupiter’s mass.', 'Longer than the gas lifetime for Jupiter and its core.'], mass: 'Planet’s mass (Earth = 1)', move: 'Time from 5.2 to 0.08 au (years)', life: 'Gas lifetime', coreAt: 'Jupiter’s core', jupiter: 'Jupiter', nogap: 'Without a gap' },
         impact: { title: 'History of the impacts (schematic)', read: 'Where two lines join, two bodies collided and merged.', year: 'Time since the gas was lost (years)', orbitY: 'Orbit (au)' },
         moon: { title: 'Growth of the Moon', read: '40% within a few months, all in about 100 years.', time: 'Time since the impact', mass: 'Share of the Moon’s mass (%)', at: ['1 d', '1 mo', '1 yr', '100 yr'] },
         scatter: { title: 'Orbits of the giant planets (schematic)', read: 'Neptune moves far outward, Jupiter slightly inward.', year: 'Time since the gas was lost (years)', orbitY: 'Orbit (au)' },
@@ -582,7 +600,7 @@ export const WORDS = {
       sun: 'The Sun', mercury: 'Mercury', venus: 'Venus', earth: 'The Earth', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune',
       stages: {
         earth: { title: 'The Earth', text: 'About 12,700 km across' },
-        solar: { title: 'The Solar System', text: '1 au is the distance between the Earth and the Sun. Neptune orbits at 30 au' },
+        solar: { title: 'The Solar System', text: '1 au is the mean distance between the Earth and the Sun. Neptune orbits at about 30 au' },
         near: { title: 'Stars near the Sun', text: 'The nearest star is a little over 4 light-years away' },
         galaxy: { title: 'The Milky Way', text: 'About 100,000 light-years across. The Sun is about 27,000 light-years from its centre' },
         cloud: { title: 'A cloud where stars form', text: 'The Taurus molecular cloud, about 450 light-years away' },
@@ -592,32 +610,41 @@ export const WORDS = {
     },
     places: {
       whole: { short: 'Whole disk', title: 'The whole disk',
-        still: (n) => `This is a disk of gas and dust, about ${n.rOut} au in radius, around a young star. Planets form in disks like this. The disk is thicker farther out. Starlight warms its surface, but the midplane stays cold. The lines through the disk are magnetic field lines, and the faint glow above it is a disk wind. A Jupiter-mass planet at 10 au has opened a dark gap. Pebbles gather just outside the gap and form a bright ring.`,
-        text: (n) => `This is a disk of gas and dust, about ${n.rOut} au in radius, around a young star. Planets form in disks like this. The disk is thicker farther out. Starlight warms its surface, but the midplane stays cold. The lines through the disk are magnetic field lines, and the faint glow above it is a disk wind. In the default settings, a Jupiter-mass planet at 10 au has opened a dark gap. Pebbles gather just outside the gap and form a bright ring. The play button under Time starts the clock.` },
+        still: (n) => `This is a disk of gas and dust, about ${n.rOut} au in radius, around a young star. Planets form in disks like this. The disk is thicker farther out. Starlight warms its surface, but the midplane stays cold except close to the star. The lines through the disk are magnetic field lines, and the faint glow above it is a disk wind. A Jupiter-mass planet at 10 au has opened a dark gap. Pebbles gather just outside the gap and form a bright ring.`,
+        text: (n) => `This is a disk of gas and dust, about ${n.rOut} au in radius, around a young star. Planets form in disks like this. The disk is thicker farther out. Starlight warms its surface, but the midplane stays cold except close to the star. The lines through the disk are magnetic field lines, and the faint glow above it is a disk wind. In the default settings, a Jupiter-mass planet at 10 au has opened a dark gap. Pebbles gather just outside the gap and form a bright ring. The play button under Time starts the clock.` },
       wind: { short: 'Field & wind', title: 'Magnetic field and disk wind',
-        text: 'The magnetic field lines through the disk are twisted by its rotation and open outward. Gas is accelerated along them and flows out above and below as a disk wind. The wind is drawn the same on both sides, but in simulations it can be much weaker on the side where the gas accretes (when the field points in the same direction as the rotation: Mori, Bai & Tomida 2025). Seen nearly edge-on, the star and the inner disk are hidden by the thick layers in front (the dark band). Above and below the band, both surfaces of the disk scatter the starlight (blue is the colour used for the outer disk). The narrow light along the axis is the jet, which is launched at high speed from near the star (drawn narrower than in reality).' },
+        text: 'The magnetic field lines through the disk are twisted by its rotation and open outward. Gas is accelerated along them and flows out above and below as a disk wind. With the first settings the wind is drawn the same on both sides. In simulations it can be much weaker on the side where the gas accretes (when the field points in the same direction as the rotation: Mori, Bai & Tomida 2025). Seen nearly edge-on, the star and the inner disk are hidden by the thick layers in front (the dark band). Above and below the band, both surfaces of the disk scatter the starlight (blue is the colour used for the outer disk). The narrow light along the axis is the jet, which is launched at high speed from near the star (drawn narrower than in reality).' },
       snow: { short: 'Snow line', title: 'The snow line',
-        text: (n) => `In this model, the snow line is at about ${n.snow} au (it depends on how the disk is heated). Outside it, the pebbles at the midplane are covered with ice. A small number of pebbles gather just outside the line and form a bright ring. Inside it, the ice sublimates into water vapour, and only grains of rock remain.` },
+        text: (n) => `In this model, water is taken to freeze at 160 K everywhere, and the snow line is where the midplane has that temperature, at about ${n.snow} au (it depends on how the disk is heated; where a planet’s gap makes several such radii, one of them is marked). In the cold midplane outside it, the pebbles are covered with ice. A small number of pebbles gather just outside the line and form a bright ring. Inside it, the ice sublimates into water vapour, and only grains of rock remain.` },
       planet: { short: 'Planet', title: 'The planet',
-        text: 'A Jupiter-mass planet has pushed the gas aside and opened a gap (the dark channel). The planet has a small disk around it, which is hotter and brighter closer to the planet (drawn as if the planet were actively gathering gas). The bright band behind it on the left is the ring of pebbles just outside the gap. On the right is the inner disk, closer to the star.' },
+        text: ({ planet: p }) => `${p ? `${p.own ? `A${planetEn(p).slice(1)} has pushed the gas aside and opened a gap (the dark channel).` : p.gap ? `This is ${planetEn(p)}. The gas at its orbit is thin where its gap overlaps that of a neighbouring planet.` : `This is ${planetEn(p)}. With these settings it has not opened a clear gap in the gas.`}${
+          p.disk ? ' The planet has a small disk around it, which is hotter and brighter closer to the planet (drawn as if the planet were actively gathering gas).' : ''} ${
+          p.ring ? 'The bright band behind it on the left is the ring of pebbles just outside the gap.' : p.gap ? 'With these settings no clear ring of pebbles has formed outside the gap.' : 'No clear ring of pebbles has formed either.'}`
+          : 'The planets are removed now, so there is no gap or ring made by a planet.'} On the right is the inner disk, closer to the star.` },
       mm: { short: 'Millimetre', title: 'Appearance at millimetre wavelengths',
-        text: 'At the millimetre wavelengths observed by ALMA, the pebbles at the midplane glow. The gap of the planet is a dark lane, and the pebbles gathered just outside it form a bright ring. The small disk around the planet also glows, but very few such disks have been detected in real observations. The picture is much sharper than the resolution of ALMA.' },
+        text: ({ planets: on }) => `At the millimetre wavelengths observed by ALMA, the pebbles at the midplane glow. ${
+          on.some((p) => p.ring) ? 'The gap of the planet is a dark lane, and the pebbles gathered just outside it form a bright ring.'
+            : on.some((p) => p.lane) ? 'The gap of the planet is a dark lane, but with these settings no clear ring of pebbles has formed outside it.'
+              : on.length ? 'With these settings the planets have made no clear lane or ring in the disk of pebbles.' : 'The planets are removed now, so there is no gap or ring made by a planet.'}${
+          on.some((p) => p.disk) ? ' The small disk around the planet also glows, but very few such disks have been detected in real observations.' : ''} The picture is much sharper than the resolution of ALMA.` },
       heat: { short: 'Heat', title: 'Temperature inside the disk',
-        text: (n) => `The near half of the disk is cut away along a plane through the star, and the cut face is coloured by temperature. Above the white line (τ* = 1), starlight heats the dust. The interior below it stays cold. At the accretion rate of this model (by default, a ten-millionth of the Sun’s mass per year), the heat of accretion makes the midplane the hottest part only inside about ${n.rTI} au.` },
+        text: (n) => `The near half of the disk is cut away along a plane through the star, and the cut face is coloured by temperature. Above the white line (τ* ≈ 1), starlight heats the dust. Below it, starlight does not arrive directly. Near the star, the heat of accretion also warms the interior. ${n.heat ? `With these settings, the midplane is hotter than every layer above it out to about ${n.heat} au.`
+          : 'With these settings, at every radius some layer above the midplane is hotter than the midplane.'}` },
       deadzone: { short: 'Dead zone', title: 'The dead zone',
-        text: 'The near right quarter is cut away, and the cut faces are coloured by region. In the dead zone (navy), the magnetic field hardly acts on the gas, and the turbulence it would drive (the magnetorotational instability) does not occur. The gas accretes through a thin layer near the surface (amber), where the field lines bend. The disk wind flows out from above this layer. The picture is symmetric, but in simulations this layer can form on one side only (Mori, Bai & Tomida 2025). The region where the Hall effect acts is not shown.' },
+        text: 'The near right quarter is cut away, and the cut faces are coloured by region. The dead zone (navy) is the region taken to be too weakly ionized for the magnetorotational instability to drive turbulence. The gas accretes through a thin layer near the surface (amber), where the field lines bend. The disk wind flows out from above this layer. With the first settings the picture is symmetric. In simulations this layer can form on one side only (Mori, Bai & Tomida 2025). The region where the Hall effect acts is not shown.' },
       star: { short: 'The star', title: 'Near the star',
         text: 'The pale blue loops are the magnetic field lines of the star. The disk is truncated at 0.05 au by the star’s magnetic field. From there, gas flows along the field lines in arcs (pink) and falls onto the star at about 400 km/s.' },
       afar: { short: 'Afar', title: 'From afar',
         text: 'From far away, the remains of the cloud that formed the disk (the envelope) can be seen around it. The gas rotates as it falls onto the disk. Starlight illuminates the walls of the cavity that opens along the axis.' },
       core: { short: 'Cloud core', title: 'The molecular cloud core around the disk',
-        text: 'A disk forms inside a dense clump of gas called a molecular cloud core, about 0.1 pc (20,000 au) across. In this picture, some of the gas of the core remains. Along the axis are the cavities opened by the disk wind and the jet, and starlight illuminates their walls. The gas of the core can fall onto the disk in a narrow flow, called a streamer. One about 10,000 au long has been observed (Pineda et al. 2020). The streamers here are schematic, based on the orbits of gas that falls under the gravity of the star alone.' },
+        text: 'A disk forms inside a dense clump of gas called a molecular cloud core, about 0.1 pc (20,000 au) across. In this picture, some of the gas of the core remains. Along the axis are the cavities opened by the disk wind and the jet, and starlight illuminates their walls. The gas of the core can fall onto the disk in a narrow flow, called a streamer. One about 10,000 au long has been observed (Pineda et al. 2020). The streamers here are schematic, based on the orbits of gas that falls under the gravity of the star alone. The motion along them is shown far faster than it really is.' },
       cloud: { short: 'Molecular cloud', title: 'The molecular cloud and its filaments',
-        text: 'The gas of a molecular cloud is concentrated in long structures called filaments. In nearby clouds, a filament is about 0.1 pc wide (Arzoumanian et al. 2011). Molecular cloud cores lie along the filaments, and stars and disks form inside them. The disk of Disk Lab is in the filament at the centre of the picture. 1 pc is about 200,000 au (3.3 light-years). The picture is a schematic of a molecular cloud without massive stars, such as the one in Taurus. The arrangement of the filaments and cores is not that of a real cloud.' },
+        text: 'The gas of a molecular cloud is concentrated in long structures called filaments. In a nearby cloud (IC 5146), the median width of the filaments was about 0.1 pc (Arzoumanian et al. 2011). Molecular cloud cores lie along the filaments, and stars and disks form inside them. The disk of Disk Lab is in the filament at the centre of the picture. 1 pc is about 200,000 au (3.3 light-years). The picture is a schematic of a molecular cloud without massive stars, such as the one in Taurus. The arrangement of the filaments and cores is not that of a real cloud.' },
       proplyd: { short: 'Proplyd', title: 'A proplyd',
-        text: 'This is a disk near a massive star. The strong ultraviolet light of the massive star drives gas off the disk. On the side of the star, the outflowing gas is ionized and shines at the ionization front, and a tail extends on the other side. Such an object is called a proplyd, and many have been found in the Orion Nebula. The radius of the ionization front is often about 40 to 90 au, and one of about 800 au lies near another massive star (Aru et al. 2024). Here it is calculated from the distance to the massive star and the rate at which the disk loses gas (Winter & Haworth 2022). From farther away, the star cluster and the ionized nebula around the massive star can be seen.' },
+        text: (n) => `This is a disk near a massive star. The strong ultraviolet light of the massive star drives gas off the disk. On the side of the star, the outflowing gas is ionized and shines at the ionization front, and a tail extends on the other side. Such an object is called a proplyd, and many have been found in the Orion Nebula. The radius of the ionization front is often about 40 to 90 au, and one of about 800 au lies near another massive star (Aru et al. 2024). Here it is calculated from the distance to the star and the rate at which the disk loses gas, assuming that the light of θ¹ Ori C in the Orion Nebula arrives unattenuated (Winter & Haworth 2022).${
+          n.front === false ? ' With the present settings the calculated front would lie inside the disk, so the front and the tail are not drawn.' : ''} From farther away, the star cluster ${n.cloud === false ? 'around the massive star can be seen (the ionized nebula appears when “Molecular cloud” is shown).' : 'and the ionized nebula around the massive star can be seen.'}` },
       near: { short: 'Near the Sun', title: 'Molecular clouds near the Sun',
-        text: 'These are the molecular clouds within several hundred parsecs of the Sun. The Solar System is at the centre of the picture. The disk of Disk Lab is assumed to be in the Taurus molecular cloud, about 140 pc from the Sun. The distances to the clouds are those measured by Zucker et al. (2020). The shapes and sizes of the clouds are schematic. The Sun is in a cavity with little gas and dust, called the Local Bubble, whose radius is about 165 pc. Almost all star-forming regions within about 200 pc of the Sun, such as Taurus and Ophiuchus, lie on its surface (Zucker et al. 2022). The orange colour is the submillimetre light of dense dust, laid over the picture in visible light.' },
+        text: 'These are the molecular clouds within about 1.2 kpc of the Sun. The Solar System is at the centre of the picture. The disk of Disk Lab is assumed to be in the Taurus molecular cloud, about 140 pc from the Sun. The distances to the clouds are approximate values based on the measurements of Zucker et al. (2020). The shapes and sizes of the clouds are schematic. The Sun is in a cavity with little gas and dust, called the Local Bubble, whose radius is about 165 pc. Almost all star-forming regions within about 200 pc of the Sun, such as Taurus and Ophiuchus, lie on its surface (Zucker et al. 2022). The orange colour is a schematic rendering of the submillimetre light of dense dust, laid over the picture in visible light.' },
       galaxy: { short: 'Milky Way', title: 'The Milky Way Galaxy',
         text: 'This is the Milky Way Galaxy seen obliquely from north of its plane. The Solar System is about 8.2 kpc (about 27,000 light-years) from the Galactic centre. Molecular clouds are mostly in the spiral arms, where many stars and disks are born. The dark lanes are dust, and the pink spots are ionized gas around massive stars. The positions of the spiral arms are schematic, based on observations (Reid et al. 2019). Select “Solar System” in the picture to move to the Solar System.' },
       solar: { short: 'Solar System', title: 'The Solar System',
@@ -630,11 +657,11 @@ export const WORDS = {
     },
     looks: {
       model: { label: 'Model', note: 'Fine grains that scatter starlight are drawn in warm colours in the inner disk and in cool colours in the outer disk. The temperature is shown under Cut.' },
-      ion: { label: 'Ionization', note: 'Each place is coloured by the source that ionizes its gas the most. Far ultraviolet and X-rays from the star enter through the surface, and cosmic rays enter from outside. Deep inside, short-lived radionuclides (such as ²⁶Al) are the main source. The hot inner region is ionized by heat alone. The reach of each source is determined by the column density, integrated from the gas density of the model (in the gap of a planet, X-rays go deeper). The brightness shows the electron fraction (the number of electrons per gas molecule), and the thin lines on the cut mark each factor of 100. The electron fraction is calculated from the density and temperature of each place, as the balance between the rate of ionization and the rate at which ions and small dust grains take up electrons. Without a cut, the layers are drawn over one another, starting from the one with the least gas above it. The surface therefore shows the colours of far ultraviolet and X-rays, and the side shows the colours of the layers inside. The short lines in various directions are cosmic rays, and the wavy arrows from the star are far ultraviolet and X-rays. The small waves that spread into the disk from where the arrows arrive are the part scattered by gas and dust (the ionization of the interior by X-rays is mainly due to this scattered light). The thin broken lines show roughly how deep each source reaches. From the top, they are far ultraviolet, X-rays and cosmic rays, and the amounts of gas above them are about 0.03, 1 and 96 g/cm². Below the line for X-rays, scattered X-rays ionize the gas more strongly than X-rays that arrive directly from the star. About 85% of the cosmic rays are stopped above the line for cosmic rays. These are not sharp boundaries. The sources weaken gradually around them. The small sparks are decays of ²⁶Al. The moving red pattern inside is hot gas, and the short lines from its flashes are electrons released from atoms by heat (the light and dark pattern is not a calculated quantity). Lines and arrows fade as the gas stops them (their number and speed are chosen for visibility). Assumed values: X-rays of 10³⁰ erg/s (Mori et al. 2019) at 3 keV (Bai & Goodman 2009), cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, far ultraviolet down to 0.03 g/cm² with an electron fraction of 3 × 10⁻⁵ there, and dust grains of 0.1 µm with a ten-thousandth of the gas’s mass (Okuzumi 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Two effects are not included: the star’s wind may block cosmic rays, and scattered far ultraviolet (especially Lyα) may reach deeper.' },
+      ion: { label: 'Ionization', note: 'Among X-rays, cosmic rays and radionuclides, each place has the colour of the one that ionizes its gas the fastest. The layer that far ultraviolet reaches is purple, and the hot inner region ionized by heat is red. Far ultraviolet and X-rays from the star enter through the surface, and cosmic rays enter from outside. Deep inside, short-lived radionuclides (such as ²⁶Al) are the main source. In the hot inner region, heat ionizes the gas (the region painted red is set by the temperature). The reach of each source is determined by the column density, integrated from the gas density of the model (in the gap of a planet, X-rays go deeper). The brightness shows the electron fraction (the number of electrons per gas molecule), and the thin lines on the cut mark each factor of 100. The electron fraction is calculated from the density and temperature of each place, as the balance between the rate of ionization and the rate at which ions and small dust grains take up electrons. Without a cut, the layers are drawn over one another, starting from the one with the least gas above it. The surface therefore shows the colours of far ultraviolet and X-rays, and the side shows the colours of the layers inside. The short lines in various directions are cosmic rays, and the wavy arrows from the star are far ultraviolet and X-rays. The small waves that spread into the disk from where the arrows arrive are the part scattered by gas and dust (the ionization of the interior by X-rays is mainly due to this scattered light). The thin broken lines show roughly how deep each source reaches. From the top, they are far ultraviolet, X-rays and cosmic rays, and the amounts of gas above them are at most 0.03 g/cm² for far ultraviolet and about 1 and 96 g/cm² for X-rays and cosmic rays. Below the line for X-rays, scattered X-rays ionize the gas more strongly than X-rays that arrive directly from the star. At the line for cosmic rays, the ionization rate by the cosmic rays that enter from one side has fallen by about 85%. These are not sharp boundaries. The sources weaken gradually around them. The small sparks are decays of ²⁶Al. The moving red pattern inside is hot gas, and the short lines from its flashes are electrons released from atoms by heat (the light and dark pattern is not a calculated quantity). Lines and arrows fade as the gas stops them (their number and speed are chosen for visibility). Assumed values: X-rays of 10³⁰ erg/s (Mori et al. 2019) at 3 keV (Bai & Goodman 2009), cosmic rays at 10⁻¹⁷ /s, ²⁶Al at 7.6 × 10⁻¹⁹ /s, far ultraviolet down to 0.03 g/cm² (1 g/cm² toward the star) with an electron fraction of 3 × 10⁻⁵ there, and dust grains of 0.1 µm with a ten-thousandth of the gas’s mass (Okuzumi 2009; Umebayashi & Nakano 2009; Perez-Becker & Chiang 2011; Mori et al. 2019). Two effects are not included: the star’s wind may block cosmic rays, and scattered far ultraviolet (especially Lyα) may reach deeper.' },
       optical: { label: 'Visible', note: 'Appearance in visible and near-infrared light. The starlight scattered by the surface and the wind is visible.' },
       mir: { label: 'Mid-IR', note: 'Appearance in the mid-infrared. The warm surface glows and is brighter closer to the star.' },
       mm: { label: 'Millimetre', note: 'Appearance at millimetre wavelengths. The thermal emission of the pebbles settled at the midplane is visible.' },
-      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape.' }
+      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape. This is a schematic calculation for a line like those of CO, with an assumed opacity. The line intensity follows from the temperature and the opacity of the gas (local thermodynamic equilibrium and the Rayleigh–Jeans approximation). The intensities cannot be compared directly with observations of a particular line.' }
     },
     beam: {
       title: 'Telescope resolution',
@@ -642,7 +669,7 @@ export const WORDS = {
       how: { zimpol: 'ZIMPOL', matisse: 'interferometer', long: '16 km baselines', long6: '16 km baselines', dsharp: 'DSHARP', taurus: 'Taurus survey', maps: 'MAPS' },
       soon: 'under construction',
       sep: ', ',
-      note: (pc) => `The picture is blurred to the resolution of the selected telescope. The sizes in au are for the distance of Taurus, ${pc} pc. Smaller structures cannot be distinguished. Only the blur changes: sensitivity and noise are not included.`,
+      note: (pc) => `The picture is blurred to the resolution of the selected telescope. The sizes in au are for the distance of Taurus, ${pc} pc, and hold at the centre of the view (nearer parts are blurred less, farther parts more). Smaller structures are hard to distinguish. Only the blur changes: sensitivity and noise are not included.`,
       wide: 'The field of view is less than twice the resolution, so everything blurs into one.',
       out: 'View from farther out',
       mark: 'Beam'
@@ -651,14 +678,14 @@ export const WORDS = {
       maps: 'Line map',
       modes: { chan: 'Channel', m1: 'Velocity', m0: 'Intensity' },
       notes: {
-        chan: 'Shows only gas with a line-of-sight velocity close to this value.',
-        m1: 'Mean line-of-sight velocity (moment 1). Red is receding gas, and blue is approaching gas.',
+        chan: 'Shows the line emission near this line-of-sight velocity.',
+        m1: 'Line-of-sight velocity averaged with the line intensity as weight (moment 1). Red is receding gas, and blue is approaching gas.',
         m0: 'Line intensity integrated over velocity (moment 0).'
       },
       keys: { chan: 'Line brightness temperature\u00a0(K)', m1: 'Mean line-of-sight velocity (km/s, red\u00a0receding)', m0: 'Line integrated intensity (K\u00a0km/s)' },
       auto: 'range: auto', fixed: 'range: fixed',
       velocity: 'Velocity',
-      none: 'There is almost no gas with this velocity in the current view.',
+      none: 'Almost nothing in the current view is bright at this velocity.',
       seek: (v) => `Show ${v}`
     },
     show: {
@@ -672,6 +699,7 @@ export const WORDS = {
       opacJet: 'The jet is drawn as light only, so a higher see-through makes it dimmer.',
       windGain: 'Brightness', windGainOf: 'Brightness of the wind in the model look', windGainReset: 'Wind: back to the default brightness',
       starsN: 'Number of stars', starsOf: 'Number of background stars (times the default)', starsReset: 'Stars: back to the default number',
+      starsFar: 'The number of stars cannot be changed this far from the disk. It can be changed closer to the disk.',
       off: {
         model: 'The envelope and the streamers are not shown for a disk near a massive star (this can be changed under Model, Surroundings).',
         optical: 'Field lines, streamers and the molecular cloud are not shown in visible light (the starlight scattered by grains at the disk’s surface is shown). These switches work in the Model look.',
@@ -695,22 +723,22 @@ export const WORDS = {
       noRoom: 'Too close to another planet. Choose a different orbit.',
       full: 'The maximum is four planets.', none: 'There are no planets.', busy: 'Calculating…',
       failed: 'Could not update the view. Change a setting or save again.',
-      note: (far) => `The orbital radius is 0.05 to ${far} au (the inner end is where the star’s magnetic field truncates the disk; the outer end moves out with the disk’s radius). The mass is 10 Earth masses to 3 Jupiter masses. Heavier planets open deeper and wider gaps, and a ring of pebbles forms above the pebble isolation mass. Neighbouring planets are kept at least four mutual Hill radii apart (closer orbits are unstable).`,
+      note: (far) => `The orbital radius is 0.05 to ${far} au (the inner end is where the star’s magnetic field truncates the disk; the outer end moves out with the disk’s radius). The mass is 10 Earth masses to 3 Jupiter masses. Heavier planets open deeper and wider gaps, and pebbles gather more readily outside them. Neighbouring planets are kept at least four mutual Hill radii apart (orbits that are too close are unstable).`,
       untested: (list) => (list.length === 1 ? `The gap of planet ${list[0]} is outside the range in which the formulas were tested against simulations. Its depth and width are rough guides.`
         : `The gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} are outside the range in which the formulas were tested against simulations. Their depths and widths are rough guides.`)
     },
     physics: {
-      notes: { disk: 'When a value is changed, the temperature, the ionization and the wind change according to the model’s equations. The defaults follow the literature. Changed values are included in links.', wind: 'These set the angular momentum carried by the wind and the height of its base. They change the accretion rate and the wind at each radius.' },
+      notes: { disk: 'When a value is changed, the temperature, the ionization and the wind change according to the model’s equations. The defaults follow the literature. Changed values are included in links.', wind: 'These set the angular momentum carried by the wind and the height of its base. λ changes the accretion rate and the mass loss by the wind at each radius. The height of the base changes the density there.' },
       groups: { disk: 'Size', heat: 'Luminosity and accretion', wind: 'Strength of the wind', planets: 'Gaps' },
       names: { lum: 'Luminosity L_*', rOut: 'Disk radius R_out', mdot: 'Accretion rate Ṁ (ionization boundary)', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
         lamTI: 'Lever arm λ (ionization boundary)', lamOut: 'Lever arm λ (disk edge)', chic: 'Wind base height χ_c', alphaGap: 'Gap viscosity α' },
-      windNote: 'Per unit mass, the wind carries λ times the angular momentum of the gas at its base. With a smaller λ, more gas flows out as wind for the same accretion rate. The model sets λ at two places, inner and outer, and interpolates between them.',
+      windNote: 'Per unit mass, the wind carries λ times the angular momentum of the gas at its base. With a smaller λ, more gas flows out as wind for the same accretion rate. The model sets λ at two places, the thermal ionization boundary and the disk’s edge, and interpolates between them (at the dust’s inner rim it is fixed at 4). This λ gives the accretion rate and the mass loss. The shape and the speed of the wind are drawn from solutions with λ of 1.8 to 4.',
       baseNote: 'At the base of the wind, the gas density is constant up to a certain height. χ_c is this height divided by the launch radius. A smaller χ_c increases the density at the base, but the total mass carried by the wind does not change.',
       asym: 'Unequal winds above and below the disk',
       def: 'Default', reset: (name) => `${name}: back to the default`, resetAll: 'Reset all to the defaults',
-      heat: (d) => `Thermal ionization boundary (${d.tTI} K) ${d.rTI} au; snow line ${d.snow} au; midplane at 1 au ${d.t1} K. The α of the dead zone and of the outer disk keep their ratios to the inner disk’s.`,
+      heat: (d) => `Thermal ionization boundary ${d.rTI} au (the radius at which viscous heating alone gives ${d.tTI} K); snow line ${d.snow} au; midplane at 1 au ${d.t1} K. The α of the dead zone and of the outer disk keep their ratios to the inner disk’s. The dust’s inner rim is fixed at 0.08 au.`,
       wind: (d) => `The wind removes gas, so the accretion rate is lower closer to the star.\nDisk edge (${d.rOut} au)   ${d.out} M☉/yr\nIonization boundary (${d.rTI} au)   ${d.mdot} M☉/yr\nOnto the star   ${d.star} M☉/yr`,
-      disk: (d) => `The gas mass is ${d.m} solar masses (the surface density at 1 au is fixed at 1700 g cm⁻², so a larger disk has more mass). The minimum of Toomre’s Q is ${d.Q} (at ${d.R} au). The closer Q is to 1, the more easily the gravity of the disk forms spiral arms.`
+      disk: (d) => `These values are for the disk without the planets’ gaps. The gas mass is ${d.m} solar masses (the surface density at 1 au is fixed at 1700 g cm⁻², so a larger disk has more mass). The minimum of Toomre’s Q is ${d.Q} (at ${d.R} au). The closer Q is to 1, the more easily the gravity of the disk forms spiral arms.`
     },
     around: {
       title: 'Around the disk', kinds: { cloud: 'Quiet cloud', massive: 'Near a massive star' },
@@ -745,8 +773,8 @@ export const WORDS = {
       presentHint: '→ for the next scene · Esc to end',
       last: 'This is the last scene.'
     },
-    scale: { title: 'Scale', span: 'Distance from the centre to the top of the view', star: 'Star', mag: 'Magnetosphere', rim: 'Dust rim', mri: 'Turbulent zone', snow: 'Snow line', planet: 'Planet', disk: 'Disk', env: 'Envelope', core: 'Cloud core', cloud: 'Molecular cloud', proplyd: 'Proplyd', cluster: 'Massive star and cluster', nebula: 'Ionized nebula', near: 'Near the Sun', galaxy: 'Milky Way' },
-    labels: { core: 'molecular cloud core', fil: 'filament', cloud: 'molecular cloud', stream: 'streamer', hot: 'massive star', front: 'ionization front', nebula: 'ionized nebula', rOut: 'disk radius', star: 'star', planet: 'planet', gap: 'gap', ring: 'pebble ring', snow: 'snow line', ice: 'snow line (160 K)', wind: 'wind', jet: 'jet', env: 'envelope', rim: 'dust rim', disk: 'disk', cavity: 'cavity', acc: 'infalling gas', edge: 'inner edge of the disk', dead: 'dead zone', fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'radionuclides', heat: 'heat',
+    scale: { title: 'Scale', span: 'Distance from the centre to the top of the view', star: 'Star', mag: 'Magnetosphere', rim: 'Dust rim', mri: 'Edge of the turbulent zone', snow: 'Snow line', planet: 'Planet', disk: 'Disk', env: 'Envelope', core: 'Cloud core', cloud: 'Molecular cloud', proplyd: 'Proplyd', cluster: 'Massive star and cluster', nebula: 'Ionized nebula', near: 'Near the Sun', galaxy: 'Milky Way' },
+    labels: { core: 'molecular cloud core', fil: 'filament', cloud: 'molecular cloud', stream: 'streamer', hot: 'massive star', front: 'ionization front', nebula: 'ionized nebula', rOut: 'disk radius', star: 'star', planet: 'planet', gap: 'gap', ring: 'pebble ring', snow: 'snow line', ice: 'snow line (160 K)', wind: 'wind', jet: 'jet', env: 'envelope', rim: 'dust rim', disk: 'disk', cavity: 'cavity', acc: 'infalling gas', edge: 'inner edge of the disk', dead: 'dead zone', fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'short-lived nuclides', heat: 'thermal ionization',
       sun: 'Solar System', sol: 'Sun', mercury: 'Mercury', venus: 'Venus', earth: 'Earth', mars: 'Mars', jupiter: 'Jupiter', saturn: 'Saturn', uranus: 'Uranus', neptune: 'Neptune',
       taurus: 'Taurus', perseus: 'Perseus', california: 'California', orion: 'Orion', oph: 'Ophiuchus', lupus: 'Lupus', cha: 'Chamaeleon', cra: 'Corona Australis', aquila: 'Aquila Rift', serpens: 'Serpens', cepheus: 'Cepheus Flare', cygnus: 'Cygnus X',
       gc: 'Galactic centre', per: 'Perseus Arm', sgr: 'Sagittarius–Carina Arm', cen: 'Scutum–Centaurus Arm', nor: 'Norma Arm', loc: 'Local Arm' },
@@ -802,11 +830,11 @@ export const WORDS = {
       stuck: 'the first frame was not completed in 30 s', worker: 'the model calculation did not finish', noPicture: 'the picture could not be read'
     },
     cut: { title: 'Cut', kinds: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', ion: 'Ionization', mhd: 'Non-ideal MHD', plain: 'No colour',
-      mhdNote: 'Each place is coloured by the strongest of the three effects that let the magnetic field slip through the gas. Their strengths are computed from the density, temperature and ionization of the model (Wardle 2007). The field is assumed to be constant with height, with a gas pressure at the midplane of 10,000 times the magnetic pressure. The surface that far ultraviolet reaches and the hot inner region ionized by heat are coloured red. In the hot region, the slip becomes smaller closer to the star, where it is hotter. The borders move with the assumed field strength.',
+      mhdNote: 'Each place is coloured by the strongest of the three effects that let the magnetic field slip through the gas. Their strengths are computed from the density, temperature and ionization of the model (Wardle 2007). The field is that for which the gas pressure at the midplane of a disk without gaps is 10,000 times the magnetic pressure, and is assumed to be constant with height. A planet’s gap leaves the field as it is, so that the field counts for more in the gap, where there is less gas. The surface that far ultraviolet reaches and the hot inner region ionized by heat are coloured red. Red marks what ionizes the gas there, not how large the slip is. The borders move with the assumed field strength.',
       shows: 'Colour of the cut', of: (q) => `Cut: ${q.toLowerCase()}`, face: 'Turn the cut to the front', seeOf: 'See-through of the cut’s colours (how much of what is behind shows)', seeReset: 'Cut: back to the default see-through',
-      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization (the strongest source)', keyMhd: 'Slip between field and gas (the strongest effect)', mhdKinds: { ohm: 'Ohmic dissipation', hall: 'Hall effect', ambi: 'Ambipolar diffusion', ideal: 'Ionized by heat or far UV' }, decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
-      src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'radionuclides (²⁶Al)', heat: 'heat' },
-      tau1: 'Starlight’s depth (τ* = 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
+      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization sources and hot gas', keyMhd: 'Slip between field and gas (the strongest effect)', mhdKinds: { ohm: 'Ohmic dissipation', hall: 'Hall effect', ambi: 'Ambipolar diffusion', ideal: 'Ionized by heat or far UV' }, decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a0≤\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
+      src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'short-lived nuclides (²⁶Al)', heat: 'thermal ionization' },
+      tau1: 'Starlight’s depth, roughly (τ* ≈ 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence',
         JET: 'jet', ENV: 'envelope (infalling gas)', MAG: 'magnetosphere', STREAM: 'infall onto the star' },
       note: 'The near part is cut away, and the cut face is coloured by the selected quantity. The cut is fixed to the disk and turns with it when you drag. A cut face seen at a slant is not coloured.' },
@@ -823,7 +851,7 @@ export const WORDS = {
         ['Colour', 'The Model look uses warm colours for the inner disk and cool colours for the outer disk. To see the temperature, choose Cut and then Temperature.'],
         ['Keyboard', '1–9 select places. The arrow keys move the view, and Shift with the arrow keys rotates it. + and − zoom, and Esc closes.']
       ],
-      text: 'Disk Lab is a model that describes, with equations, the structure, temperature, magnetic field, wind and surrounding gas of a disk around a young star, based on papers by Shoji Mori and colleagues. The picture is drawn by calculating the paths of light through the model. To make structures easier to distinguish, the disk is drawn thicker and with a smaller range of brightness than in reality. The gas and dust are also drawn much more transparent than in reality, so that the pebbles at the midplane are visible. The depth of the gaps, the position of the pebble ring, the gas density and the ionization are calculated for the thickness given by the temperature, not for the drawn one.'
+      text: 'Disk Lab is a model that describes, with equations, the structure, temperature, magnetic field, wind and surrounding gas of a disk around a young star, based on papers by Shoji Mori and colleagues. The picture is drawn by calculating the paths of light through the model. To make structures easier to distinguish, the disk is drawn thicker and with a smaller range of brightness than in reality. The gas and dust are also drawn much more transparent than in reality, so that the pebbles at the midplane are visible. The depth of the gaps, the position of the pebble ring, the gas density and the ionization are calculated for the thickness given by the temperature, not for the drawn one. The paths of starlight and ultraviolet light and the width of the ring of pebbles follow the thickness of the picture.'
     },
     news: { btn: 'What’s new', short: 'New', title: 'What’s new', ver: (v, d) => `Disk Lab v${v} (${d})`, old: 'Earlier versions, up to 1.14.3 (the first Disk Lab)' },
     units: { au: 'au' }

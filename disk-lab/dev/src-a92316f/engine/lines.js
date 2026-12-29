@@ -24,7 +24,7 @@
 // Close to the star, its own lines too (the old drawMag, L7033-7220): closed loops of its tilted dipole, and in the two curtains of
 // falling gas the lines it falls along, from the disk's inner edge to the star. They turn with the star.
 
-import { M, pebbleAll, planets, state, asymSm, asymS, tMidAt } from '../model/disk.js';
+import { M, pebbleAll, planets, state, asymSm, asymS, tMidCut } from '../model/disk.js';
 import { PEB_IN, pebInner } from './fields.js';
 
 const { MODEL, BP, ss, zBase, r0Of, diskHeights, chiS, bpOf, fieldRP, cutOut, xCrestJS, phaseWind, pebEdge, SigmaJS, sobol2, mriAmpJS, Hof } = M;
@@ -89,7 +89,7 @@ function sheetNow() {
   if (S.gen === M.parGen && S.planets === planets && S.lum === state.lum) return S;
   S.x0 = Math.log(PEB_IN[0] * MODEL.R_IN); S.k = (n - 1) / (Math.log(M.RB_JS) - S.x0);
   for (let i = 0; i < n; i++) {
-    const R = Math.exp(S.x0 + i / S.k), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, tMidAt(R));
+    const R = Math.exp(S.x0 + i / S.k), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, tMidCut(R));
     const tau = MODEL.K_D * MODEL.SD0 * SigmaJS(R) * pebEdge(R) * pebbleAll(R) * (0.5 + 0.5 * ice);
     S.t[i] = tau * pebInner(R, tau);
   }

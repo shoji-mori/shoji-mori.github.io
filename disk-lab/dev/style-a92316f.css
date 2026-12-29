@@ -289,6 +289,7 @@ html.lg-lens .lg.clear.lensed{backdrop-filter:var(--lg-lens) var(--clear-filter)
 .pal input[type=color]::-moz-color-swatch{border:0;border-radius:5px}
 .tune{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:2px 10px;padding:4px 0}
 .tune input{grid-column:1 / -1;width:100%;min-width:0;margin:2px 0 0;accent-color:var(--on);cursor:pointer}
+.tune input:disabled{opacity:.4;cursor:default}   /* (one that does nothing in this view: its row's title says why) */
 .tune output{text-align:right;font-size:14px;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
 #panel .pal .note{margin:4px 0 0}
 /* the sliders (the palettes', the model's, the view's, the gas line's velocity): a thin track, filled up to the value in --on (as

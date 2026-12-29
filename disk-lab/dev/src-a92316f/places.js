@@ -2,12 +2,14 @@
 
 import { FOV } from './engine/camera.js';
 import { sunAt } from './engine/where.js';
+import { AROUND_DEF, frontK } from './engine/surroundings.js';
 
 const TAN = Math.tan(FOV * Math.PI / 360);
 
 // view: the eye's direction (degrees) and distance (au) from the point looked at (t*; p: the planet's place is relative to the planet)
 // fitW: the half-width (au) kept across on a narrow stage; show: what the place needs drawn; disk: framed for the disk's radius (its
-// distance and fitW are for the old engine's 30 au, and go with the radius the model has: placeView's k); tall: on a stage held
+// distance and fitW are for the old engine's 30 au, and go with the radius the model has: placeView's k); front: for the front of the gas that
+// leaves the disk near a massive star, in the same way (99 au, and any larger one's: frontK); tall: on a stage held
 // upright, another point looked at and the half-width about it, for a subject that lies to one side of the star
 export const PLACES = [
   { id: 'whole', view: { el: 38.63, az: 0.61, d: 53.8 }, fitW: 20, look: 'model', field: 1, disk: 1 },
@@ -29,11 +31,12 @@ export const PLACES = [
   { id: 'heat', view: { el: 6, az: -65, d: 2.4 }, fitW: 1.3, look: 'model', cut: { kind: 'half', q: 'T' } },
   { id: 'deadzone', view: { el: 24, az: -65, d: 3.4 }, fitW: 1.6, tall: { tx: 0.8, ty: 0.28, fitW: 1.05 }, look: 'model', field: 1, cut: { kind: 'quarter', q: 'layers' } },
   { id: 'star', view: { el: 22, az: -65, d: 0.15 }, fitW: 0.07, look: 'model', field: 1 },
-  { id: 'afar', view: { el: 14, az: -65, d: 340 }, fitW: 100, look: 'model' },
-  // (farther out, what lies around the disk: engine/around.js; around: the surroundings that its words speak of)
+  // (around: the surroundings that its words speak of. Here the envelope, which a disk near a massive star does not have; farther out, what
+  // lies around the disk: engine/around.js)
+  { id: 'afar', view: { el: 14, az: -65, d: 340 }, fitW: 100, look: 'model', around: 'cloud' },
   { id: 'core', view: { el: 18, az: 20, d: 21000 }, fitW: 6000, look: 'model', around: 'cloud' },
   { id: 'cloud', view: { el: 16, az: 60, d: 1.3e6 }, fitW: 3.6e5, look: 'model', around: 'cloud' },
-  { id: 'proplyd', view: { el: 12, az: 158, d: 1150, tx: 18, ty: 41, tz: -50 }, fitW: 330, look: 'model', around: 'massive' },
+  { id: 'proplyd', view: { el: 12, az: 158, d: 1150, tx: 18, ty: 41, tz: -50 }, fitW: 330, look: 'model', around: 'massive', front: 1 },
   // (and beyond its cloud: the clouds near the Sun, the Galaxy, the Solar System; sun: the point looked at is the Sun. The planets'
   // orbits are seen from 52 degrees above the ecliptic, whose north pole lies 30 degrees above the Galaxy's plane)
   { id: 'near', view: { sun: 1, el: 32, az: 40, d: 2.9e8 }, fitW: 5.6e7, look: 'model', around: 'cloud' },
@@ -121,10 +124,10 @@ export const sideD = (aspect, disk = 1) => disk * fitDistance(SIDE, aspect);
 // (main.js diskK), which a place framed for the disk is scaled by.
 // (a view about the planet is the place's for one at 10 au, scaled with the planet's orbit as its Hill sphere, its own disk and its
 // gap are)
-// kind: the surroundings the picture has, for where the Sun is
-export function placeView(at0, aspect, planet = { x: 10, y: 0 }, waves = false, disk = 1, kind = 'cloud') {
-  const place = framed(at0, aspect), v = place.view, ph = v.p ? Math.atan2(planet.y, planet.x) : 0, c = Math.cos(ph), s = Math.sin(ph), k = v.p ? Math.hypot(planet.x, planet.y) / 10 : place.disk ? disk : 1;
-  const at = v.p ? [planet.x, planet.y, 0] : v.sun ? sunAt(place.around === 'any' ? kind : place.around) : [0, 0, 0], ox = k * (v.tx || 0), oy = k * (v.ty || 0), d = k * fitDistance(place, aspect) * (waves && place.wavesOut || 1);
+// around: the surroundings that the picture has ({ kind, dist, loss }), for where the Sun is and for how large the front is
+export function placeView(at0, aspect, planet = { x: 10, y: 0 }, waves = false, disk = 1, around = AROUND_DEF) {
+  const place = framed(at0, aspect), v = place.view, ph = v.p ? Math.atan2(planet.y, planet.x) : 0, c = Math.cos(ph), s = Math.sin(ph), k = v.p ? Math.hypot(planet.x, planet.y) / 10 : place.disk ? disk : place.front ? frontK(around) : 1;
+  const at = v.p ? [planet.x, planet.y, 0] : v.sun ? sunAt(place.around === 'any' ? around.kind : place.around) : [0, 0, 0], ox = k * (v.tx || 0), oy = k * (v.ty || 0), d = k * fitDistance(place, aspect) * (waves && place.wavesOut || 1);
   return { az: v.az + ph * 180 / Math.PI, el: v.el, d, tx: at[0] + c * ox - s * oy, ty: at[1] + s * ox + c * oy, tz: at[2] + k * (v.tz || 0), roll: 0 };
 }
 
@@ -133,7 +136,8 @@ export const scaleOf = (d) => d * TAN;
 export const distanceFor = (s) => s / TAN;
 
 // The rail's landmarks: a size (au) and, on a click, the view that frames it (the eye keeps its direction unless one is given); disk:
-// the disk's, whose size and view go with its radius (landmarkD, as placeView's disk). around: only in those surroundings.
+// the disk's, whose size and view go with its radius (landmarkD, as placeView's disk). around: only in those surroundings. The snow line, the edge
+// of the turbulent zone and a proplyd's front have the sizes and the views that they have with the page's first settings, and go with their own (main.js marksK).
 export const LANDMARKS = [
   { id: 'galaxy', size: 3e9, view: { el: 42, d: 1.25e10 }, far: 1 },
   { id: 'near', size: 8e7, view: { el: 32, d: 2.9e8 }, far: 1 },
@@ -151,19 +155,20 @@ export const LANDMARKS = [
   { id: 'mag', size: 0.05, view: { d: 0.15 } },
   { id: 'star', size: 0.0093, view: { d: 0.04 } }
 ];
-// a landmark's distance for the disk's radius over 30 au, disk (main.js diskK)
-export const landmarkD = (L, disk = 1) => L.view.d * (L.disk ? disk : 1);
+// a landmark's distance for the disk's radius over 30 au, disk (main.js diskK), and for what others are over their size here, by (marksK: by their id)
+export const landmarkD = (L, disk = 1, by = {}) => L.view.d * (L.disk ? disk : by[L.id] ?? 1);
 
-// whether a landmark is there: the surroundings' in their own (around: 'cloud', 'massive' or null), the envelope but by a massive star
-export const landmarkIn = (L, around) => (L.far ? around !== null : L.around ? L.around === around : L.id !== 'env' || around !== 'massive');
+// whether a landmark is there: the surroundings' in their own (around: 'cloud', 'massive' or null), the envelope but by a massive star; and not one
+// that has no size now (by: null)
+export const landmarkIn = (L, around, by = {}) => by[L.id] !== null && (L.far ? around !== null : L.around ? L.around === around : L.id !== 'env' || around !== 'massive');
 
 // At some scales two landmarks are closer than one line of text. Mark just
 // the nearest in logarithmic distance. The dots keep their exact positions.
-export function nearestLandmark(d, disk = 1, around = null) {
+export function nearestLandmark(d, disk = 1, around = null, by = {}) {
   let name = null, best = 0.18;
   for (const L of LANDMARKS) {
-    if (!landmarkIn(L, around)) continue;
-    const distance = Math.abs(Math.log10(landmarkD(L, disk) / d));
+    if (!landmarkIn(L, around, by)) continue;
+    const distance = Math.abs(Math.log10(landmarkD(L, disk, by) / d));
     if (distance < best) { name = L.id; best = distance; }
   }
   return name;

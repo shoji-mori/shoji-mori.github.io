@@ -13,6 +13,7 @@ import { LOOK_OF_MODE } from './beam.js';
 import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
 import { shiftOf } from './where.js';
 import { SKY_FROM } from './world.js';
+import { hasEnvelope } from './surroundings.js';
 import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
@@ -44,7 +45,7 @@ const apartFor = (id, see, cols, gas = true) => {
 // (a cut, a switch, a map of the gas line, the model): keepShown; or from one draft of the model to the next, about as long as they
 // take to come (draft); or the picture of one stage of "how planets form" to that of the next, while the eye is on its way (stage). HOLD_MS: how long it waits at most for what the change needs.
 const LET_GO = { look: 500, part: 280, draft: 180, stage: 1400 }, HOLD_MS = 700, GROW_MS = 900;
-const REST_MS = 150;   // the model left alone so long is made for good (rebuild), the drafts showing it until then
+const REST_MS = 150;   // the model left alone so long is made for good (rebuild), the drafts showing it until then; and the light about a massive star (aroundStep)
 const SPIN = 0.004;   // the eye's slow turn with the clock, rad a second of it (the old engine's opt.spin: turnStep)
 // The clock's seconds a second of the wall clock at the speed x1 where the view frames the whole disk (clockK 1): 1.2, the owner's
 // choice of 2026-12-08 ("time could run about 1.2 times faster"), so that a year at 1 au, 12 s of the clock, passes in 10 s. The
@@ -548,9 +549,9 @@ export class Engine {
     this.changed();
   }
 
-  // The gas line's components, as the show panel has them (the old uComp.x, uComp.w and uCoEnv): its look is baked again when they
-  // change (looks/co.js), at once if it is the one shown
-  coComp() { const o = this.r ? this.r.opt : null; return { gas: !o || o.show[0] > 0, wind: !o || o.show[2] > 0, env: !o || o.env !== 0 }; }
+  // The gas line's components, as the show panel has them and, the envelope, as the disk has it (the old uComp.x, uComp.w and uCoEnv): its look
+  // is baked again when they change (looks/co.js), at once if it is the one shown
+  coComp() { const o = this.r ? this.r.opt : null; return { gas: !o || o.show[0] > 0, wind: !o || o.show[2] > 0, env: !o || hasEnvelope(o.env, o.around) }; }
   showChanged(move = false) {
     this.bake(this.lookId);
     if (this.lookGo) this.bake(this.lookGo.id);
@@ -1075,16 +1076,23 @@ export class Engine {
     const k = JSON.stringify(o);
     if (!this.r || k === this.aroundKey) return;
     this.aroundKey = k;
+    this.aroundAt = this.tnow();
     this.r.opt.around = o;
+    this.bake(this.lookId);   // (the gas line's components may be others now: the envelope goes near a massive star, and comes back)
+    if (this.lookGo) this.bake(this.lookGo.id);
     this.changed(false, true);
   }
   // (the cloud is made a few slices a frame, from before the eye has come so far out that it shows; at once for a video. Where the eye is
-  // out there already when it is done, the cloud comes over GROW_MS: in the picture as it moves, over the picture that stands)
+  // out there already when it is done, the cloud comes over GROW_MS: in the picture as it moves, over the picture that stands. Where the
+  // massive star has been moved the cloud's light is made again as many slices a frame, begun once the surroundings have been left alone for
+  // REST_MS, so not at every step of the slider; the picture has the light it had until then, which dissolves into the new one)
   aroundStep(t) {
     const o = this.r.opt.around, a = this.r.around;
-    if (this.lookId !== 'model' || !a.wants(o, this.view.d) || a.ready(o.kind)) return false;
-    if (!a.bake(o.kind, this.manual ? Infinity : this.coarse ? 12 : 40, this.r.vao)) return true;
-    if (this.fast) { a.born = t; a.grown = 0; } else if (!this.manual) this.keepShown();
+    if (this.lookId !== 'model' || !a.wants(o, this.view.d) || a.lit(o)) return false;
+    const again = a.ready(o.kind);
+    if (again && !this.manual && t - this.aroundAt < REST_MS) return true;
+    if (!a.bake(o, this.manual ? Infinity : this.coarse ? 12 : 40, this.r.vao)) return true;
+    if (this.fast && !again) { a.born = t; a.grown = 0; } else if (!this.manual) this.keepShown();
     this.r.reset();
     return false;
   }
@@ -1106,12 +1114,12 @@ export class Engine {
   }
   // (and beforehand, while a finished picture stands: so that it is there when the eye goes out)
   aroundIdle() {
-    const ready = () => { const o = this.r?.opt.around; return !this.manual && !this.lost && !this.hidden && !this.raf && this.lookId === 'model' && o && o.cloud !== false && !this.r.around.ready(o.kind); };
+    const ready = () => { const o = this.r?.opt.around; return !this.manual && !this.lost && !this.hidden && !this.raf && this.lookId === 'model' && o && o.cloud !== false && !this.r.around.lit(o); };
     if (this.idleT || !ready()) return;
     const go = () => {
       this.idleT = 0;
       if (!ready()) return;
-      if (!this.r.around.bake(this.r.opt.around.kind, this.coarse ? 8 : 30, this.r.vao)) this.idleT = setTimeout(go, 20); else this.worldStep(true);
+      if (!this.r.around.bake(this.r.opt.around, this.coarse ? 8 : 30, this.r.vao)) this.idleT = setTimeout(go, 20); else this.worldStep(true);
     };
     this.idleT = setTimeout(go, 900);
   }

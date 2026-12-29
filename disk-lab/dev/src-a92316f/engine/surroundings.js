@@ -142,6 +142,16 @@ export const aroundClean = (o) => ({ kind: o?.kind === 'massive' ? 'massive' : '
 export const aroundToLink = (o) => { const a = aroundClean(o); return a.kind === 'massive' ? `massive:${a.dist}:${a.loss.toExponential().replace('.0e', 'e')}` : ''; };
 export const aroundFromLink = (v) => { const [kind, dist, loss] = String(v).split(':'); return aroundClean({ kind, dist, loss }); };
 export const frontOf = (dist, loss) => 1200 * Math.cbrt((loss / 1e-8 * dist) ** 2 / (PHI / 1e45));   // R_IF, au
+// How far this front stands apart from a disk of rOut au, 0 to 1: the equation is that of a flow that has left the disk, so from 1.5 to 1 times the
+// disk's radius the front goes out of the picture (around.js), and its name with it (names.js). Within the disk there is none, and the panel says so
+// (words.js around.inside). o: { dist, loss }
+export const frontApart = (o, rOut) => { const x = Math.min(1, Math.max(0, 2 * (frontOf(o.dist, o.loss) / rOut - 1))); return x * x * (3 - 2 * x); };
+// Its radius over the 99 au of the sliders' first values, where it is the larger: the proplyd's place and its mark on the rail are framed for it (places.js)
+export const frontK = (o) => Math.max(1, frontOf(o.dist, o.loss) / frontOf(DIST_SPEC.def, LOSS_SPEC.def));
+// Whether the disk has its envelope, in every look: where its switch is on (env, the renderer's opt.env: 0 off, null by the eye's distance, or what
+// a stage of "how planets form" sets), but not near a massive star (around, the renderer's opt.around, or null), where the gas about the disk is
+// what the star's light drives off it. The one answer for the picture (renderer.js sceneFor), its names (names.js) and the gas line (engine.js coComp).
+export const hasEnvelope = (env, around) => env !== 0 && around?.kind !== 'massive';
 
 // ---- streamers ----
 // Gas that falls in along a lane rather than from all sides. As they are observed: a bent ribbon, wide for its length and uneven along it,

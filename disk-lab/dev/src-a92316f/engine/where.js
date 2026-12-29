@@ -46,16 +46,18 @@ const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
 export const centred = (d) => ss(Math.log(1.45), Math.log(11.8), Math.log(d * TAN / KPC));
 export function shiftOf(d, t, kind) { const w = centred(d); return w > 0 ? add(centreAt(kind), t, -1).map((x) => x * w) : [0, 0, 0]; }
 
-// The dark clouds near the Sun, for the picture between some 10 pc and 1 kpc: Galactic longitude and latitude, the median of the distances
-// (pc) of Zucker et al. 2020 (A&A 633, A51, table A.1) for the cloud, and a radius (pc) that is this page's, about the cloud's extent on
+// The dark clouds near the Sun, for the picture between some 10 pc and 1 kpc: Galactic longitude and latitude, a distance (pc) that stands for
+// those of the cloud's sightlines in Zucker et al. 2020 (A&A 633, A51, table A.1; not their median: Taurus's ten have 148 pc, here 141), and a radius (pc) that is this page's, about the cloud's extent on
 // the sky. k: how much dust, the page's too. id: named in the picture (words.js)
+// (Cygnus X is the cloud at l = 80, 1214 pc: the table's CygnusX; the one at 84.5, 800 pc is the table's North America, unnamed here.
+// Until 2026-12-30 the name stood on the latter)
 export const NEAR = [
   ['taurus', 170.5, -15.5, 141, 13, 1], ['perseus', 159.5, -20, 285, 17, 1.2], ['california', 162.5, -8.8, 454, 26, 1.1],
   ['orion', 209.5, -19.4, 405, 20, 1.6], ['', 213.5, -18.6, 432, 20, 1.2], ['', 205.5, -14.8, 410, 20, 1.3], ['', 195.5, -12.0, 406, 24, 0.5],
   ['oph', 354.0, 16.0, 139, 12, 1.4], ['lupus', 341, 12, 160, 16, 0.8], ['cha', 300, -15.5, 190, 14, 0.8], ['cra', 0.5, -19.0, 155, 8, 0.8],
   ['', 301.5, 0, 188, 12, 1], ['aquila', 19, 12, 254, 30, 1], ['serpens', 29, 3.5, 480, 32, 1.5], ['cepheus', 110, 17, 346, 30, 1],
   ['', 125, 28, 343, 26, 0.5], ['', 150, 38, 352, 28, 0.4], ['', 97, -36, 257, 22, 0.4], ['', 38.5, -17, 133, 10, 0.4], ['', 44, 8.5, 223, 14, 0.5],
-  ['', 147, 17.5, 235, 16, 0.5], ['', 96, -11, 504, 22, 0.6], ['cygnus', 84.5, -1, 800, 46, 1.4], ['', 80, 1, 1214, 80, 1.8],
+  ['', 147, 17.5, 235, 16, 0.5], ['', 96, -11, 504, 22, 0.6], ['', 84.5, -1, 800, 46, 1.4], ['cygnus', 80, 1, 1214, 80, 1.8],
   ['', 108, 8, 900, 60, 1.2], ['', 265, 1.5, 931, 40, 1.3], ['', 317.5, -3.5, 683, 30, 0.8], ['', 214, -12.5, 850, 34, 1]
 ].map(([id, l, b, d, r, k]) => ({ id, g: add(SUN_G, lb(l, b), d / 1000), r, k, d }));
 // The Local Bubble, the space about the Sun that supernovae have emptied: its shell's radius 165 pc (Zucker et al. 2022, Nature 601, 334)

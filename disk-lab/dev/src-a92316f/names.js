@@ -7,7 +7,7 @@
 import { DISK_OFF } from './layout.js';
 import { PEB_L, PEB_N, ionAt } from './engine/face.js';
 import { RING } from './engine/lines.js';
-import { PC, MASSIVE_U, STREAMERS, AROUND_DEF, mainAt, onLane, frontOf } from './engine/surroundings.js';
+import { PC, MASSIVE_U, STREAMERS, AROUND_DEF, mainAt, onLane, frontOf, frontApart, hasEnvelope } from './engine/surroundings.js';
 import { NEAR, ARMS, LOCAL, KPC, sunAt, centreAt, toDisk, fromSolar, today } from './engine/where.js';
 
 const RAD = Math.PI / 180;
@@ -58,8 +58,10 @@ export function names(e, app) {
 
   // The gap: of the planet looked at, along its orbit toward the eye; else of the outermost in sight that clears half its gas, on the
   // side nearest the eye and a little above the midplane, as the light the eye sees there comes from (the millimetre's from the
-  // midplane, and what an eye in the gas sees: the lane between the pebbles' rings, which closes to one that looks along it)
-  const gapped = () => planets((p) => e.model.gapLnAll(p.a) < Math.log(0.5));
+  // midplane, and what an eye in the gas sees: the lane between the pebbles' rings, which closes to one that looks along it). Whether
+  // a planet has one, and a ring of pebbles outside it, is asked of the model, as the places' words ask it (model/disk.js gapOpen, ringLies);
+  // in the millimetre, whose gap is the lane in the pebbles, only where there are pebbles to show it (laneOpen)
+  const gapped = () => planets(mode() === 3 ? e.model.laneOpen : e.model.gapOpen);
   const gapAt = (v) => {
     const all = gapped(), near = lookedAt(all, v);
     if (near) return beside(near.i, near.p.a, 0.1, v);
@@ -71,9 +73,9 @@ export function names(e, app) {
   };
 
   // The ring of the pebbles that pile up outside a gap, at the pressure maximum there (the model's trap: only a planet above the
-  // pebble isolation mass makes one), in the looks that show the pebbles at the midplane: beyond the planet looked at; else on its far
-  // left, clear of the scale, the jet and the words
-  const ringed = () => planets((p) => p.trap.s > 0.5);
+  // pebble isolation mass makes one, where the pebbles reach), in the looks that show the pebbles at the midplane: beyond the planet
+  // looked at; else on its far left, clear of the scale, the jet and the words
+  const ringed = () => planets(e.model.ringLies);
   const ringAt = (v) => {
     const all = ringed(), near = lookedAt(all, v);
     if (near) return beside(near.i, near.p.trap.R, e.aspect < 0.8 ? -0.38 : -0.44, v);
@@ -134,6 +136,7 @@ export function names(e, app) {
   // What lies around the disk (engine/around.js), in the model look alone: { kind, cloud, stream, dist, loss }, or null
   const about = () => (e.lookId === 'model' && e.r.opt.around) || null, inCloud = () => { const o = about(); return !!o && o.kind === 'cloud' && o.cloud; }, inFlow = () => { const o = about(); return !!o && o.kind === 'cloud' && o.stream; };
   const byHot = () => about()?.kind === 'massive', along = (u, R) => u.map((x) => x * R);
+  const enveloped = () => hasEnvelope(e.r.opt.env, e.r.opt.around);   // (in every look)
   // (a place in the picture's own plane through the star, x to the right and y up, in halves of the picture's width and height)
   const at2 = (v, x, y) => { const cam = e.camera(v), a = x * wide(v), b = y * wide(v) / e.aspect; return cam.right.map((r, k) => r * a + cam.up[k] * b); };
 
@@ -178,19 +181,19 @@ export function names(e, app) {
     // (from afar: the disk, small at the centre, by the outer end of its lit surface; the envelope outside the walls that the star
     // lights, on the side away from the scale and within the stage on any shape of it; the cavity between them, clear of the jet)
     { id: 'disk', to: 'whole', at: (v) => { const R = Math.min(1.4 * e.model.MODEL.R_OUT, 0.6 * wide(v)); return on(R, v.az + 90, 0.25 * R); }, range: [220, 7e8], dx: 14, dy: 12, mark: 'line', shown: (v) => home(v) || v.d > 1e5 },
-    { id: 'env', to: 'afar', at: (v) => { const R = Math.min(Math.max(0.62 * wide(v), 1.2 * e.model.MODEL.R_OUT), 400); return on(R, v.az - 90, 0.25 * R); }, range: [220, 1600], dx: 0, dy: 0, needs: 'env', shown: () => !byHot() },
-    { id: 'cavity', to: 'afar', at: (v) => on(0.05 * v.d, v.az + 90, 0.2 * v.d), range: [220, 1600], dx: 0, dy: 0, needs: 'env', shown: () => !byHot() },
+    { id: 'env', to: 'afar', at: (v) => { const R = Math.min(Math.max(0.62 * wide(v), 1.2 * e.model.MODEL.R_OUT), 400); return on(R, v.az - 90, 0.25 * R); }, range: [220, 1600], dx: 0, dy: 0, needs: 'env', shown: enveloped },
+    { id: 'cavity', to: 'afar', at: (v) => on(0.05 * v.d, v.az + 90, 0.2 * v.d), range: [220, 1600], dx: 0, dy: 0, needs: 'env', shown: enveloped },
     // (farther out: the streamer on its lane, the core around the disk, the filament it lies on and the cloud; by a massive star the front of
     // the gas that leaves the disk, the star and the ionized gas about it)
     { id: 'stream', to: 'core', at: (v) => onLane(STREAMERS[0], e.model.MODEL.R_OUT * STREAMERS[0].land, Math.min(0.62 * span(v), 7500)), range: [900, 4e4], dx: 14, dy: 14, mark: 'dot', shown: inFlow },
     { id: 'core', to: 'core', at: (v) => at2(v, 0.45, 0.5), range: [7e3, 6e4], dx: 0, dy: 0, shown: (v) => inCloud() && home(v) },
     { id: 'fil', to: 'cloud', at: (v) => along(mainAt(-Math.min(0.55 * span(v) / PC, 1.6)), PC), range: [1.6e5, 6e6], dx: 14, dy: 14, mark: 'dot', shown: inCloud },
     { id: 'cloud', to: 'cloud', at: (v) => at2(v, -0.4, -0.5), range: [6e5, 2.4e7], dx: 0, dy: 0, shown: (v) => inCloud() && home(v) },
-    { id: 'front', to: 'proplyd', at: () => { const o = about() || AROUND_DEF; return along(MASSIVE_U, frontOf(o.dist, o.loss)); }, range: () => { const o = about() || AROUND_DEF, R = frontOf(o.dist, o.loss); return [2 * R, 60 * R]; }, dx: 14, dy: -14, mark: 'dot', shown: byHot },
+    { id: 'front', to: 'proplyd', at: () => { const o = about() || AROUND_DEF; return along(MASSIVE_U, frontOf(o.dist, o.loss)); }, range: () => { const o = about() || AROUND_DEF, R = frontOf(o.dist, o.loss); return [2 * R, 60 * R]; }, dx: 14, dy: -14, mark: 'dot', shown: byHot, dim: () => frontApart(about(), e.model.MODEL.R_OUT) },
     { id: 'hot', to: 'proplyd', at: () => along(MASSIVE_U, (about() || AROUND_DEF).dist * PC), range: [100, 1.5e6], dx: 16, dy: -14, mark: 'line', shown: byHot },
-    { id: 'nebula', to: 'proplyd', at: (v) => { const k = Math.min(1, 1.1e6 / v.d); return at2(v, -0.4 * k, -0.45 * k); }, range: [1.5e5, 3e7], dx: 0, dy: 0, shown: (v) => byHot() && home(v) },
+    { id: 'nebula', to: 'proplyd', at: (v) => { const k = Math.min(1, 1.1e6 / v.d); return at2(v, -0.4 * k, -0.45 * k); }, range: [1.5e5, 3e7], dx: 0, dy: 0, shown: (v) => byHot() && about().cloud !== false && home(v) },
     // (the dark clouds near the Sun; the Galaxy's centre and its arms)
-    ...NEAR.filter((c) => c.id).map((c) => ({ id: c.id, to: 'near', at: () => toDisk(c.g, kindOf()), range: [2.2 * c.d * PC / 5, 1.0e9], dx: 0, dy: 0, shown: () => far() && (about().cloud !== false || byHot()) && c.id !== (byHot() ? 'orion' : 'taurus') })),
+    ...NEAR.filter((c) => c.id).map((c) => ({ id: c.id, to: 'near', at: () => toDisk(c.g, kindOf()), range: [2.2 * c.d * PC / 5, 1.0e9], dx: 0, dy: 0, shown: () => far() && about().cloud !== false && c.id !== (byHot() ? 'orion' : 'taurus') })),
     { id: 'gc', to: 'galaxy', at: () => centreAt(kindOf()), range: [1.6e9, 4e10], dx: 16, dy: 16, mark: 'dot', shown: far },
     ...ARMS.map(({ id, g }) => ({ id, to: 'galaxy', at: () => toDisk(g, kindOf()), range: [2.2e9, 3e10], dx: 0, dy: 0, shown: far })),
     { id: 'loc', to: 'galaxy', at: () => toDisk(LOCAL, kindOf()), range: [1.6e9, 1e10], dx: 0, dy: 0, shown: far },

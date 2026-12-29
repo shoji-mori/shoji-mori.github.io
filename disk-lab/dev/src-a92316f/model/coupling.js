@@ -14,7 +14,7 @@
 // vertical field of beta_z = 1e5 at the midplane with an azimuthal field three times as strong (|B_z B_phi| = 0.3 B^2), its stress at both surfaces would drive
 // 2 R |B_z B_phi| / Omega = 1.9e-8 Msun a year at 1 au and 1.2e-8 at 5 au: a fifth to an eighth of the accretion rate that the model has by default, 1e-7.
 
-import { rhoMid, tMidAt } from './disk.js';
+import { M, rhoMid, state } from './disk.js';
 import { chargesOf, saha } from './ionize.js';
 
 const C = 2.99792e10, QE = 4.80320e-10, MH = 1.6726e-24, ME = 9.1094e-28, KB = 1.3807e-16, MU = 2.34, MI = 24, AU = 1.49598e13, GM = 1.32712e26;
@@ -39,10 +39,12 @@ export function diffusivities(B, rho, T, c, hot = 0) {
   const eO = c2 / (k * O);
   return { O: eO, H: c2 * H / S2, A: Math.max(c2 * P / S2 - eO, 0) };
 }
-// the midplane's density (g cm^-3) of the smooth disk, as thick as its temperature holds it up (disk.js, the gas of the calculations), and the field (G)
+// the midplane's density (g cm^-3) of the smooth disk, as thick as its temperature holds it up (disk.js, the gas of the calculations), and the field (G):
+// by the pressure of the disk without planets. A gap leaves it as it is: the field is not taken away with the gas, and simulations find its flux gathered in
+// the gaps (Zhu, Stone & Rafikov 2013; Aoyama & Bai 2023; Wafflard-Fernandez & Lesur 2023). In a gap the gas has then less than BETA0 times its pressure
 export { rhoMid };
 export const pressure = (rho, T) => rho * KB * T / (MU * MH);
-export const fieldAt = (R, beta = BETA0) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), tMidAt(R)) / beta);
+export const fieldAt = (R, beta = BETA0) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), M.tMidJS(R, state.lum)) / beta);
 // which of the three is the strongest, and how much stronger than the other two, for the cut's face (engine/face.js): log10 of Ohm's and of the ambipolar one
 // over Hall's
 export function against(eta) { const h = Math.max(Math.abs(eta.H), 1e-30); return [Math.log10(Math.max(eta.O, 1e-30) / h), Math.log10(Math.max(eta.A, 1e-30) / h)]; }

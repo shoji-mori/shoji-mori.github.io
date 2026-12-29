@@ -10,6 +10,7 @@ import { M, asymSm, Omega, snowLine } from '../model/disk.js';
 import { pebbleEnds, PEB_H } from './fields.js';
 import { Around } from './around.js';
 import { World, SKY_FROM } from './world.js';
+import { hasEnvelope } from './surroundings.js';
 import { sunAt } from './where.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -170,14 +171,14 @@ export class Renderer {
     if (this.faceT) for (const t of [this.faceT, this.layT, this.fluxT, this.midT, this.ionT, this.mhdT]) gl.deleteTexture(t.tex);
     this.faceT = this.layT = this.fluxT = this.midT = this.ionT = this.mhdT = this.faceU = null;
     if (!face) return;
-    // (with the one-sided wind lay and flux hold both sides of the midplane, the lower side's rows after the upper's: face.js; the
+    // (with the one-sided wind lay, flux, ion and mhd hold both sides of the midplane, the lower side's rows after the upper's: face.js; the
     // display pass's variant for them, showNow)
     const hs = face.h * (face.sides || 1);
     this.faceT = texture(gl, { w: face.w, h: face.h, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.data });
     this.layT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.lay });
     this.fluxT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.flux });
-    this.ionT = texture(gl, { w: face.w, h: face.h, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.ion });
-    this.mhdT = texture(gl, { w: face.w, h: face.h, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mhd });
+    this.ionT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.ion });
+    this.mhdT = texture(gl, { w: face.w, h: hs, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mhd });
     this.midT = texture(gl, { w: face.mid.length / 2, h: 1, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mid });
     this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, snow: face.snow, sides: face.sides || 1, low: face.low ?? 1e9, heat: face.heat };
   }
@@ -366,7 +367,7 @@ export class Renderer {
     const vis = within ? lit + within * Math.exp(-this.tauAt(p) / (1 + K)) : lit;
     const clear = within ? 0.15 * cam.d * within * (1 - ss(2, 4, Math.abs(p[2]) / (PEB_H * M.Hof(R)))) : 0;
     const dark = K ? (1 - lit) * ss(1, 3, d) : 0;
-    return { d, vis, within, clear, veil: dark * (1 - over), occ: (1 + K * dark) ** (1 - over), env: this.opt.around?.kind === 'massive' ? 0 : this.opt.env ?? ss(160, 330, d) };
+    return { d, vis, within, clear, veil: dark * (1 - over), occ: (1 + K * dark) ** (1 - over), env: hasEnvelope(this.opt.env, this.opt.around) ? this.opt.env ?? ss(160, 330, d) : 0 };
   }
   // whether a point is in the part cut away
   inCut(p) { return !!this.cut.kind && this.cutPlanes().every((n) => !n[3] || p[0] * n[0] + p[1] * n[1] > 0); }
@@ -557,9 +558,10 @@ export class Renderer {
     const o = this.opt.around, d = Math.hypot(...cam.pos), sun = o && sunAt(o.kind);
     const s = o && this.look && !this.look.mode && !this.look.own ? this.around.shows(o, d, M.MODEL.R_OUT, Math.hypot(...cam.pos.map((x, i) => x - sun[i]))) : null;
     if (!s) return null;
-    s.share *= this.around.ready(o.kind) ? this.around.grown ?? 1 : 0;   // (grown: engine.js aroundStep)
+    const up = this.around.ready(o.kind) ? this.around.grown ?? 1 : 0;   // (grown: engine.js aroundStep)
+    s.share *= up; s.hot *= up;
     s.world = this.world.ready ? ss(...SKY_FROM, d) : 0;
-    return s.share > 0 || s.stream > 0 || s.world > 0 ? s : null;
+    return s.share > 0 || s.hot > 0 || s.stream > 0 || s.world > 0 ? s : null;
   }
 
   // the uniforms of a pixel's display value (shade in the display pass), for the display and for the glow's source
@@ -743,7 +745,7 @@ export class Renderer {
     const gl = this.gl, o = this.opt, W = this.canvas.width, H = this.canvas.height;
     this.about = this.aboutOf(cam);
     if (this.about) {
-      if (this.about.world > 0) this.world.draw(cam, this.about.kind, W, H, { dpr: o.dpr || 1 });
+      if (this.about.world > 0) this.world.draw(cam, this.about.kind, W, H, { dpr: o.dpr || 1, stars: o.sky > 0 });
       this.around.layer(cam, this.about, W, H, { dpr: o.dpr || 1 });
     }
     const s = this.showNow();

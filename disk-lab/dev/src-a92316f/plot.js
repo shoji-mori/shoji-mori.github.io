@@ -15,6 +15,8 @@ export { H, W };
 
 // How long a body `d` cm across takes from 5 au to the disk's inner edge, as the words have it (yr; kept for the model's values as they are); 100 km across: BIG, below
 const fell = new Map(), fallsIn = (d) => { if (fell.gen !== M.parGen) { fell.clear(); fell.gen = M.parGen; } if (!fell.has(d)) fell.set(d, F.descent(d / 2, 5, undefined, 24).years); return fell.get(d); };
+// Where a row of values turns from rising to falling: the index of the highest such place (-1: nowhere in it)
+export const topOf = (v) => v.reduce((k, x, i) => (x > v[i - 1] && x >= v[i + 1] && !(x <= v[k]) ? i : k), -1);
 const SHEET = {
   // the speed of gas that falls in and keeps its spin, and that of an orbit: as one meets the other at the disk's edge, 30 au
   birth(w) {
@@ -67,11 +69,18 @@ const SHEET = {
   // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 5.2 au, and which way the pebbles go
   trap(w) {
     const a = 5.2, q = M.qOfM(1), p = (r) => F.gas(r) * F.thick(r) / (r * r * r) * r, at5 = p(5), gap = M.gapDepth({ a, q, amp: 1 }), fn = (r) => p(r) / at5 * Math.exp(M.gapLnJS(r, gap, a, q));
-    const f = new Frame({ lo: 1.5, hi: 17, at: [[2, '2'], [3, '3'], [5, '5'], [10, '10']] }, { lo: 1.5e-4, hi: 30, at: [[0.001, '0.001'], [0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10']] }, w.orbit, w.press);   // (the whole of the gap, and under its floor room for a word)
-    let top = a; for (let r = a; r < 1.8 * a; r += 0.01) if (fn(r) > fn(top)) top = r;
+    // outside the planet, by hundredths of an au to the frame's end: where the pressure turns from rising to falling (the highest such place, or none), and the gap's floor
+    const END = 17, rs = Array.from({ length: Math.round(100 * (END - a)) }, (_, i) => a + 0.01 * i), v = rs.map(fn), k = topOf(v), floor = Math.min(...v.slice(0, k < 0 ? v.length : k));
+    // (the whole of the gap, and under its floor room for a word: a deeper one takes the axis down by whole decades)
+    const LO = 1.5e-4, down = Math.max(0, Math.ceil(Math.log10(6 * LO / floor)));
+    const f = new Frame({ lo: 1.5, hi: END, at: [[2, '2'], [3, '3'], [5, '5'], [10, '10']] }, { lo: LO / 10 ** down, hi: 30, at: [...decades(-3 - down, -4), [0.001, '0.001'], [0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10']] }, w.orbit, w.press);
     f.curve((r) => p(r) / at5, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 }); f.say(f.X(3.4), f.Y(p(3.4) / at5) - 7, w.smooth, 'start', 'ref');
-    const y = f.Y(fn(top)), x = f.X(top), arrow = (x0, x1, yy) => `<path d="M${f1(x0)} ${f1(yy)}H${f1(x1)}m${x1 > x0 ? -4 : 4} -3l${x1 > x0 ? 4 : -4} 3l${x1 > x0 ? -4 : 4} 3" stroke="${SOLID}" stroke-width="1.6"/>`;
-    f.out.push(arrow(f.X(13.5), x + 9, y + 18), f.followed(top, fn(top), SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'), f.word(f.X(a), H - B - 5, w.planet, 'middle', 'ref'));
+    if (k >= 0) {
+      // (the pebbles' way: from farther out, inward)
+      const y = f.Y(v[k]), x = f.X(rs[k]), from = f.X(Math.max(13.5, Math.min(1.35 * rs[k], END)));
+      f.out.push(`<path d="M${f1(from)} ${f1(y + 18)}H${f1(x + 9)}m4 -3l-4 3l4 3" stroke="${SOLID}" stroke-width="1.6"/>`, f.followed(rs[k], v[k], SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'));
+    }
+    f.say(f.X(a), H - B - 5, w.planet, 'middle', 'ref');
     return f;
   },
   clump(w, o) {
@@ -130,10 +139,16 @@ const SHEET = {
     return f;
   },
   migrate(w) {
-    const f = new Frame({ lo: 1, hi: 1000, at: decades(0, 3) }, { lo: 1e3, hi: 1e7, at: decades(3, 7) }, w.mass, w.move);
-    f.life(w.life); f.curve((m) => F.arrival(m, 5.2, false), REF, { dash: true, w: 1.2, n: 40 }); f.curve((m) => F.arrival(m, 5.2), GAS, { n: 80 });
-    f.out.push(f.dot(10, F.arrival(10, 5.2)), f.followed(317.8, F.arrival(317.8, 5.2)));
-    f.say(f.X(14), f.Y(1.9e5), w.coreAt, 'middle'); f.say(f.X(317.8), f.Y(F.arrival(317.8, 5.2)) + 18, w.jupiter, 'middle'); f.say(f.X(48), f.Y(1.4e3), w.nogap, 'end', 'ref');
+    // (at a low viscosity a deep gap keeps the planet back, at the least Jupiter for some 100 million years: the axis goes up with it by whole decades. Which of the
+    // two that are marked takes longer than the gas lasts says what is read there: neither, Jupiter, or both; an Earth, at the axis's end, takes 1.9 million years at the most)
+    const time = (m) => F.arrival(m, 5.2), core = time(10), jupiter = time(317.8), late = jupiter > F.T_DISK, up = Math.max(7, Math.ceil(Math.log10(3 * jupiter)));
+    const f = new Frame({ lo: 1, hi: 1000, at: decades(0, 3) }, { lo: 1e3, hi: 10 ** up, at: decades(3, up) }, w.mass, w.move);
+    // (the lifetime's name where the curve leaves it room: at the left while it is Jupiter's end that comes near that line)
+    if (core < F.T_DISK && jupiter > 0.5 * F.T_DISK) f.life(w.life, L + 4, 'start'); else f.life(w.life);
+    f.curve((m) => F.arrival(m, 5.2, false), REF, { dash: true, w: 1.2, n: 40 }); f.curve(time, GAS, { n: 80 });
+    f.out.push(f.dot(10, core), f.followed(317.8, jupiter));
+    f.say(f.X(14), f.Y(core) - 12.4, w.coreAt, 'middle'); f.say(f.X(317.8), f.Y(jupiter) + (late ? -12 : 18), w.jupiter, 'middle'); f.say(f.X(48), f.Y(1.4e3), w.nogap, 'end', 'ref');
+    f.reads = core > F.T_DISK ? 2 : late ? 1 : 0;
     return f;
   },
   impact(w, o) {
@@ -184,8 +199,10 @@ const SHEET = {
   ...PHYSICS
 };
 
-// The graph of a stage: { svg, now(t, extra) }, `now` the moving part's own markup (null: nothing moves)
+// The graph of a stage: { svg, now(t, extra) }, `now` the moving part's own markup (null: nothing moves). Where what there is to read in it depends on the model's values
+// (w.reads, its sentences; f.reads, which of them is true), its one line, w.read, which ui.js writes under it, is put in the words as it is drawn
 export function plotOf(id, w, o) {
   const f = SHEET[id]({ ...w, ticks: o.ticks }, o), NOW = '<g class="now"></g>', said = f.out.filter((s) => s.startsWith('<text')), drawn = f.out.filter((s) => !s.startsWith('<text'));   // (over: its words above the line that says when)
+  if (w.reads) w.read = w.reads[f.reads];
   return { svg: `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title}">${f.under ? NOW : ''}${(f.over ? drawn : f.out).join('')}${f.under ? '' : NOW}${f.over ? said.join('') : ''}</svg>`, now: f.now ? (t, more = {}) => f.now({ ...clockOf(id, t), ...(id === 'moon' ? { years: MOON.years(t) } : {}), ...more }) : null };
 }

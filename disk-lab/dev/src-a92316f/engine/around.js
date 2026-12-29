@@ -10,7 +10,7 @@
 //   layer: the stars and the fronts, at the canvas's own size, over them.
 
 import { program, target, freeTarget, texture, bindTex, FULLSCREEN_VS } from './gl.js';
-import { PC, LEVELS, FIL_U, MASSIVE_U, LANE_N, STREAMERS, planOf, farCloud, laneTable, frontOf } from './surroundings.js';
+import { PC, LEVELS, FIL_U, MASSIVE_U, LANE_N, STREAMERS, planOf, farCloud, laneTable, frontOf, frontApart } from './surroundings.js';
 import { NEAR, BUBBLE, toDisk, sunAt, dirDisk } from './where.js';
 
 const HALF = (gl) => ({ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR });
@@ -150,7 +150,9 @@ void main() {
   rho += thin;
   if (uMassive > 0.5) {
     // (the cavity the hot stars have made in the cloud: its far wall under and behind the disk, open toward uO; the wall uneven, with
-    // ridges that stand into the cavity; from some 4 pc on the cloud it is the edge of, Orion A, drawn as the others are)
+    // ridges that stand into the cavity; from some 4 pc on the cloud it is the edge of, Orion A, drawn as the others are. It is centred on the
+    // disk (r, p0: from the disk's star), not on the hot star, whose direction alone it takes (uO): the gas is gone within 0.35 pc of the
+    // disk and the wall some 1 pc off, so that the star stands inside at any distance that can be set, 0.01 to 0.3 pc. Its light: LIGHT_FS)
     float n = fbm(p * 0.8 + 2.0), t = fbm(p0 * 2.7 + warp(p0 * 2.0) * 1.2);
     float open = dot(p0, uO), wall = 1.05 + 0.75 * smoothstep(-0.5, 1.4, open) + 2.3 * (fbm(p0 * 0.7 + 4.0) - 0.5) + 0.42 * (abs(fbm(p0 * 2.6) - 0.5) * 2.0 - 0.3) * smoothstep(0.3, 1.0, r);
     float sd = r - wall, body = smoothstep(-0.02, 0.10 + h, sd) * (1.0 - smoothstep(0.9, 2.3, open + 0.9 * (n - 0.5))), own = 1.0 - smoothstep(0.5, 1.5, sd + 0.8 * (n - 0.5));
@@ -198,7 +200,8 @@ void main() {
     blue = blue / (1.0 + blue);
   } else {
     // (what reaches the place of the hot star's light, and the gas it ionizes: bright where the cloud's surface faces the star, as the
-    // gas that streams off it is densest there, and a thin glow through the cavity)
+    // gas that streams off it is densest there, and a thin glow through the cavity. uHot: where the star stands, at the distance that the
+    // visitor has set, as its picture, its cluster and the fronts have it)
     vec3 q = uHot - p; float d = length(q), a = min(d, 1.5 * h);
     blue = exp(-1.4 * depth(p + q / d * a, q / d, max(1.2 * h, 0.012), max(d, 2.5 * h), 14));
     float skin = 0.0;
@@ -368,7 +371,7 @@ precision highp float; precision highp int; precision highp sampler3D;
 layout(location = 0) in vec4 aP;   // pc, light
 layout(location = 1) in vec2 aC;   // colour 0 (red) to 2 (blue-white); 1: of the hot group
 ${COMMON}${EYE}
-uniform float uD, uPx, uOn, uMassive;
+uniform float uD, uPx, uOn, uMassive, uDust;   // (uDust: 0 where the cloud is switched off)
 out vec2 vQ; out vec3 vC; flat out float vS;
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
@@ -378,7 +381,7 @@ void main() {
   float hot = aC.y, I = aP.w * uOn * (hot > 0.5 ? 1.0 : pow(clamp(uD / L, 0.0, 3.0), 1.4)), big = hot > 1.5 ? 1.0 : 0.0;
   vS = (hot > 1.5 ? 90.0 : 9.0 + 7.0 * min(I, 2.0)) * uPx;
   vec3 c = aC.x < 1.0 ? mix(vec3(1.0, 0.62, 0.36), vec3(1.0, 0.86, 0.66), aC.x) : mix(vec3(1.0, 0.86, 0.66), vec3(0.78, 0.88, 1.0), aC.x - 1.0);
-  vC = c * I * exp(-(uMassive > 0.5 ? 0.02 : 0.25) * T * vec3(0.7, 1.0, 1.4)) * (hot > 1.5 ? 1.5 : 0.22);
+  vC = c * I * exp(-(uMassive > 0.5 ? 0.02 : 0.25) * uDust * T * vec3(0.7, 1.0, 1.4)) * (hot > 1.5 ? 1.5 : 0.22);
   vQ = q * vS;
   gl_Position = s.z > 0.0 && max(max(vC.r, vC.g), vC.b) > 1e-4 ? vec4(s.xy + q * vS * 2.0 / uRes, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
 }`;
@@ -402,14 +405,14 @@ layout(location = 1) in vec4 aX;   // toward the hot star; what lies in it: 0 th
 layout(location = 2) in vec4 aN;   // that disk's axis, its radius over the front's
 ${EYE}
 out vec2 vP; flat out vec4 vA; flat out vec4 vU; flat out vec4 vN; flat out float vF;
-uniform float uD;
+uniform float uD, uApart;                // (uApart: how much of this disk's own there is)
 void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec3 c = aP.xyz - aX.xyz * 1.4 * aP.w; float R = 3.4 * aP.w;
   vec3 v = c - uCam; float z = dot(v, uBasis[2]), L = length(v);
   vA = aP; vU = aX; vN = aN;
   float px = aP.w / max(length(aP.xyz - uCam), 1e-6) / uTan.y * 0.5 * uRes.y;
-  vF = smoothstep(0.35, 1.6, px);
+  vF = smoothstep(0.35, 1.6, px) * (aX.w > 0.5 ? 1.0 : uApart);
   vec2 pos = q;
   if (z > 1.05 * R) { vec3 s = onto(c); pos = s.xy + q * 1.12 * R / sqrt(max(z * z - R * R, 1e-9)) / uTan; }
   else if (z < -R || L > 2e6) pos = vec2(3.0);
@@ -477,7 +480,7 @@ export class Around {
     this.N = small || most < 160 * NL ? 96 : 160;
     this.nN = small ? 64 : 128;   // (the noise's)
     this.steps = small ? 48 : 84;
-    this.atlas = {};            // the baked clouds: kind -> { dens, light, at (the slices done), done }
+    this.atlas = {};            // the baked clouds: kind -> { dens, light, dist (the massive star's when the light was made), at (the slices done), done }
     this.p = null;
     this.n = 0;                 // the frames averaged
     this.T = null; this.lay = null; this.layKey = '';
@@ -491,17 +494,19 @@ export class Around {
     });
   }
 
-  // how much of the surroundings a view shows: { kind, share (of the cloud), core, stream, front }, or null where there is nothing to draw
+  // how much of the surroundings a view shows: { kind, share (of the cloud), hot (of what belongs to the massive star, with the
+  // cloud or without it: itself, its cluster and the fronts of the disks about it), stream, front (of this disk's own) }, or null where there is
+  // nothing to draw
   // (the streamers from farther out around a larger disk, rOut au: near it their strands would be seen one by one)
   // d, sun: the eye's distance from the disk's star and from the Sun (au): beside the Sun the clouds are the sky's own dark lanes (world.js),
   // and from some kiloparsecs off the Galaxy's
   shows(o, d, rOut = 30, sun = 1e9) {
     if (!o) return null;
-    const wide = Math.max(1, rOut / 30) ** 0.7, massive = o.kind === 'massive', share = o.cloud === false ? 0 : (massive ? 1 : ss(...SHOWS, d)) * ss(8 * PC, 40 * PC, sun) * (1 - ss(2200 * PC, 5500 * PC, d)), stream = !massive && o.stream ? ss(420 * wide, 1700 * wide, d) * (1 - ss(6e4, 2.2e5, d)) : 0;
-    return { massive, kind: o.kind, share, stream, dist: o.dist, loss: o.loss };
+    const wide = Math.max(1, rOut / 30) ** 0.7, massive = o.kind === 'massive', near = ss(8 * PC, 40 * PC, sun) * (1 - ss(2200 * PC, 5500 * PC, d)), share = o.cloud === false ? 0 : (massive ? 1 : ss(...SHOWS, d)) * near, stream = !massive && o.stream ? ss(420 * wide, 1700 * wide, d) * (1 - ss(6e4, 2.2e5, d)) : 0;
+    return { massive, kind: o.kind, share, hot: massive ? near : 0, stream, front: massive ? frontApart(o, rOut) : 0, dist: o.dist, loss: o.loss };
   }
-  // whether a view will want the cloud soon: it is made beforehand
-  wants(o, d) { return !!o && o.cloud !== false && (o.kind === 'massive' || d > 90); }
+  // whether a view will want the cloud soon: it is made beforehand (about a massive star with the cloud switched off too: what stays comes in with it)
+  wants(o, d) { return !!o && (o.kind === 'massive' || (o.cloud !== false && d > 90)); }
 
   tex3(w, h, d, internal, format, data, wrap, filter) {
     const gl = this.gl, t = gl.createTexture();
@@ -525,18 +530,21 @@ export class Around {
     return t;
   }
 
-  // the clouds made, `most` of their slices at a time (the density's, then the light's, half as many cells a side); true when they are done
-  bake(kind, most, vao) {
-    const gl = this.gl, N = this.N, A = this.atlas[kind] || (this.atlas[kind] = { at: 0, done: false });
-    if (A.done) return true;
-    const p = this.programs(), plan = planOf(kind), massive = kind === 'massive';
+  // the clouds made, `most` of their slices at a time (the density's, then the light's, half as many cells a side); true when they are done.
+  // o: { kind, dist }, the surroundings as they are set. The light about a massive star is that star's at its distance: where that has changed
+  // the light alone is made again (next, of the star at `to`), and the cloud keeps the light it had until the new one is whole.
+  bake(o, most, vao) {
+    const gl = this.gl, N = this.N, { kind } = o, A = this.atlas[kind] || (this.atlas[kind] = { at: 0, done: false });
+    if (this.lit(o)) return true;
+    const p = this.programs(), plan = planOf(kind), massive = kind === 'massive', first = NL * N, total = first + NL * N / 2;
     gl.bindVertexArray(vao);
     gl.disable(gl.BLEND);
     if (!this.noise) this.noise = this.noiseTile();
+    if (A.to !== o.dist) { A.to = o.dist; A.at = Math.min(A.at, first); }
+    A.next ||= this.tex3(N / 2, N / 2, NL * N / 2, gl.RGBA8, gl.RGBA, null, gl.CLAMP_TO_EDGE, gl.LINEAR);
+    A.fbo ||= gl.createFramebuffer();
     if (!A.dens) {
       A.dens = this.tex3(N, N, NL * N, gl.R8, gl.RED, null, gl.CLAMP_TO_EDGE, gl.LINEAR);
-      A.light = this.tex3(N / 2, N / 2, NL * N / 2, gl.RGBA8, gl.RGBA, null, gl.CLAMP_TO_EDGE, gl.LINEAR);
-      A.fbo = gl.createFramebuffer();
       A.segs = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, A.segs);
       gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, SEGS, 3);
@@ -550,12 +558,11 @@ export class Around {
       A.sun = sunAt(kind).map((x) => x / PC);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, A.fbo);
-    const first = NL * N, total = first + NL * N / 2;
     for (let n = 0; n < most && A.at < total; n++, A.at++) {
       const second = A.at >= first, M = second ? N / 2 : N, i = second ? A.at - first : A.at, k = Math.floor(i / M), z = i % M, L = LEVELS[k], P = second ? p.light : p.dens;
       gl.viewport(0, 0, M, M);
       gl.useProgram(P.prog);
-      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, second ? A.light : A.dens, 0, i);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, second ? A.next : A.dens, 0, i);
       gl.uniform1f(P.u.uN, N);
       this.bind3(0, this.noise, P.u.uNoise);
       gl.uniform1i(P.u.uLevel, k);
@@ -582,7 +589,7 @@ export class Around {
         gl.uniform4fv(P.u.uStars, S.flatMap((s) => [...s.p, s.L]));
         gl.uniform1fv(P.u.uStarC, S.map((s) => s.c));
         gl.uniform1i(P.u.uStarsN, S.length);
-        gl.uniform3fv(P.u.uHot, MASSIVE_U.map((x) => 0.1 * x));
+        gl.uniform3fv(P.u.uHot, MASSIVE_U.map((x) => x * A.to));
         gl.uniform3fv(P.u.uKeyU, KEY);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -590,12 +597,18 @@ export class Around {
     this.bind3(2, null); this.bind3(0, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     if (A.at < total) return false;
-    gl.deleteTexture(A.segs); gl.deleteFramebuffer(A.fbo);
-    A.segs = A.fbo = A.list = null;
+    if (A.segs) gl.deleteTexture(A.segs);
+    if (A.light) gl.deleteTexture(A.light);
+    gl.deleteFramebuffer(A.fbo);
+    A.light = A.next; A.dist = A.to;
+    A.segs = A.fbo = A.list = A.next = null;
     this.n = 0; this.layKey = '';
     return (A.done = true);
   }
+  // whether there is a cloud to show; and whether its light is that of the surroundings as they are set (the quiet cloud's is the same always, and
+  // one that is switched off needs none)
   ready(kind) { return !!this.atlas[kind]?.done; }
+  lit(o) { return this.ready(o.kind) && (o.kind !== 'massive' || o.cloud === false || this.atlas.massive.dist === o.dist); }
 
   eye(P, cam, scale) {
     const gl = this.gl;
@@ -672,7 +685,7 @@ export class Around {
 
   // the stars and the fronts, for the canvas's size; drawn again when what it is drawn for changes
   layer(cam, s, w, h, { dpr = 1, seed = 0, key = '' }) {
-    const gl = this.gl, k = [w, h, dpr, s.kind, s.share, s.dist, s.loss, ...cam.pos, ...cam.basis, ...cam.at, key, this.ready(s.kind)].join();
+    const gl = this.gl, k = [w, h, dpr, s.kind, s.share, s.hot, s.front, s.dist, s.loss, ...cam.pos, ...cam.basis, ...cam.at, key, this.ready(s.kind)].join();
     if (k === this.layKey && this.lay) return;
     this.layKey = k;
     const p = this.programs();
@@ -682,7 +695,7 @@ export class Around {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const D = cam.d, begin = (P, scale) => { gl.useProgram(P.prog); this.eye(P, cam, scale); gl.uniform2f(P.u.uRes, w, h); if (P.u.uD) gl.uniform1f(P.u.uD, D * scale); if (P.u.uPx) gl.uniform1f(P.u.uPx, dpr); };
-    const on = (s.massive ? 1 : ss(7e3, 4.5e4, D)) * s.share * (1 - ss(5e6, 2.4e7, D));
+    const on = (s.massive ? s.hot : ss(7e3, 4.5e4, D) * s.share) * (1 - ss(5e6, 2.4e7, D));
     if (on > 0 && this.ready(s.kind)) {
       const kk = `${s.kind}${s.massive ? s.dist : ''}`;
       if (this.starKey !== kk) {
@@ -697,6 +710,7 @@ export class Around {
       gl.uniform1f(P.u.uN, this.N);
       gl.uniform1f(P.u.uOn, on);
       gl.uniform1f(P.u.uMassive, s.massive ? 1 : 0);
+      gl.uniform1f(P.u.uDust, s.share > 0 ? 1 : 0);
       gl.bindVertexArray(this.bStars.vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.bStars.n);
       this.bind3(0, null);
@@ -706,6 +720,7 @@ export class Around {
       if (this.frontKey !== kk) { this.frontKey = kk; this.buffer('bFront', this.fronts(s), [[4, 0], [4, 4], [4, 8]], 12); }
       const P = p.front; begin(P, 1);
       gl.uniform1f(P.u.uSeedF, seed);
+      gl.uniform1f(P.u.uApart, s.front);
       this.bind3(0, this.noise, P.u.uNoise);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.bindVertexArray(this.bFront.vao);

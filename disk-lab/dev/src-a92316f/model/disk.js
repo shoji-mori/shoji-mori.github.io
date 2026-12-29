@@ -176,11 +176,13 @@ export function gapLnAll(R) {
 //   the starlight, scattered and given off again by the lit surface, comes through the thinner gas and warms the midplane's grains: a
 //   share GAP_LIGHT of what a grain in plain sight of the star takes, less what the column above (tau, at the starlight's own opacity)
 //   still stops, and less what came through there without the gap: T^5 = T0^5 + GAP_LIGHT KDS5 L / R^2 (e^-tau_gap - e^-tau_0), in the
-//   terms tempJS puts the direct starlight in. The share is set by the radiative transfer of others: with 0.00125 the midplane gains
-//   16 K under a Jupiter at 10 au (Broome et al. 2023, up to 16 K where the starlight heats the disk) and 10 K under a third of the mass
-//   (Chen, Pinilla & Kama 2025, some 10 K). Under three Jupiters at 4 au it gains 17 K, within Chen et al.'s (2024) up to 40 K. (Until
-//   2026-12-30 0.005, for the shallower gaps of the disk as it is drawn: 16, 0 and 37 K. With gaps as deep as the temperature makes them
-//   it would be 33, 24 and 40 K, and no one share fits all three);
+//   terms tempJS puts the direct starlight in. The share is chosen to keep the default planet's gap as warm as it was: with 0.00125 the
+//   midplane under a Jupiter at 10 au is 16 K warmer than at the same radius without the planet, as it was with 0.005 while the gaps
+//   were shallower, by the disk as it is drawn (until 2026-12-30; in gaps as deep as the temperature makes them 0.005 would give 33 K). A
+//   third of that mass gains 11 K there, three Jupiters at 4 au 17 K. It is not calibrated on the radiative transfer of others, whose
+//   numbers are of the same size but are three different differences: Broome et al. (2023) compare with a disk without a gap, up to 16 K
+//   where the starlight heats it; Chen et al. (2024) have some 40 K between the shadowed edges and the centre of a gap, for 1 and 3
+//   Jupiter masses at 4 au; Chen, Pinilla & Kama (2025) some 10 K between two treatments of the dust, both with the planet;
 //   the heat of the inner disk's turbulence, held in by the gas over it, gets out: its T^4 goes with the column (tInt4JS's tv4), so a
 //   gap there is colder, as Broome et al. found it (up to 100 K) where accretion heats the disk.
 // The accretion layer's own heat, set free high up, is left as it is, and so are the few kelvins by which the walls and the ring outside
@@ -200,6 +202,8 @@ export function tempAt(R, zh, x, lum = state.lum) {
 }
 // the midplane's (as tMidJS, which leaves the direct starlight out)
 export const tMidAt = (R, lum = state.lum) => (gapLnAll(R) < 0 ? tempAt(R, 0, 20, lum) : M.tMidJS(R, lum));
+// and as the cut is painted, with the starlight that comes down to it where a gap is empty enough: by it there is ice at the midplane or none
+export const tMidCut = (R, lum = state.lum) => tempAt(R, 0, lnTauJS(R, 0), lum);
 
 export const pebbleAll = (R) => planets.reduce((f, p) => f * pebbleJS(R, p.d, p.a, p.trap, p.q), 1);
 
@@ -291,9 +295,36 @@ export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
     jetV: JET.V * KMS * (z < 0 ? 1 - (1 - 1 / JET.LOW) * asymSm() : 1), env: { R: ENV.R, thCav: ENV.TH_CAV, rc: ENV.RC } };
 }
 
-// (kept for the luminosity and the model's parameters: M.parGen moves on when they change, as the old snowNow's snowG, L7676)
+// The snow line (au), one: where the midplane passes 160 K on the cut (tMidCut), colder outside, with the planets' gaps. A gap over the smooth disk's line
+// is warmer there and moves it out (a Jupiter at 1.15 au: from 1.149 to 1.381); where none reaches it, it is that line to the bit. Where the midplane passes 160 K
+// more than once, the line is the passage that divides the disk best: the one with the least of the radii (in ln R) colder inside it or warmer outside it. A narrow
+// colder stretch inside a warm gap (a Jupiter at 1.5 au: from 1.149 to 1.189, the line at 1.377) is then not drawn, and neither is a thin warm strip at a gap's lit
+// wall (a Jupiter at 1.7 au: 0.009 au wide at 1.37, the line stays at 1.149; three Jupiters at 5 au at the least viscosity: one at 9.43 to 9.47 au beyond 8 au of
+// cold midplane, the line at 1.393. Until 2026-12-30 the outermost passage, which followed such strips).
+// (looked for by thousandths of the radius from inside the innermost gap, or the dust's inner rim, to outside the outermost: beyond them the midplane is the smooth disk's, warm inside its
+// line and cold outside. Kept for the luminosity, the model's parameters, which M.parGen moves on with, as the old snowNow's snowG, L7676, and the planets, whose
+// list setPlanets makes anew)
 let snowMemo = null;
-export const snowLine = () => (snowMemo && snowMemo.lum === state.lum && snowMemo.gen === M.parGen ? snowMemo.R : (snowMemo = { lum: state.lum, gen: M.parGen, R: M.snowR(state.lum) }).R);
+export const snowLine = () => {
+  if (snowMemo && snowMemo.lum === state.lum && snowMemo.gen === M.parGen && snowMemo.planets === planets) return snowMemo.R;
+  const own = M.snowR(state.lum), gaps = planets.filter((p) => p.d > 0), warm = (R) => tMidCut(R) > MODEL.TICE;
+  let R = own;
+  if (gaps.length) {
+    const lo = Math.max(Math.min(own, ...gaps.map((p) => p.a - p.gap.dR2)) / 1.002, MODEL.R_IN), hi = Math.max(own, ...gaps.map((p) => p.a + p.gap.dR2)) * 1.002, n = Math.ceil(Math.log(hi / lo) / 0.001);
+    const at = (i) => lo * Math.exp(i * Math.log(hi / lo) / n), w = Array.from({ length: n + 1 }, (_, i) => warm(at(i)));
+    // (wrong: the nodes colder than 160 K up to i and warmer beyond it; among equals the passage nearest the smooth disk's line)
+    let cold = 0, hot = w.reduce((s, x) => s + x, 0), best = -1, least = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (w[i]) hot--; else cold++;
+      if (!w[i] || w[i + 1]) continue;
+      const wrong = cold + hot;
+      if (wrong < least || (wrong === least && Math.abs(Math.log(at(i) / own)) < Math.abs(Math.log(at(best) / own)))) { least = wrong; best = i; }
+    }
+    if (best >= 0 && !(at(best) <= own && own < at(best + 1) && !(gapLnAll(own) < 0))) { let r = at(best), out = at(best + 1); for (let i = 0; i < 40; i++) { const m = 0.5 * (r + out); if (warm(m)) r = m; else out = m; } R = r; }
+  }
+  snowMemo = { lum: state.lum, gen: M.parGen, planets, R };
+  return R;
+};
 
 // ---- the planets' own disks, L7867-7898 (CPD, CK, radiusOf, cpdPhys: pure) and L7591, L7833, L7914-7931 (hillOf, glowOf, cpdState
 // with its memo keyed on the orbit and the mass alone: the page has no accretion-rate control yet; cpdFlare at its default, 1;
@@ -376,3 +407,50 @@ function cpdProbe(R, z, phi, t = 0) {
 }
 
 export { M, MODEL, NONIDEAL, MAG, ENV, JET, EXCL, PLANET, asymSm, accW, accK, asymS, windLow };
+
+// ---- what the picture has, for its names (names.js) and for the words of its places (main.js numbers) alike ----
+// A planet's gap is one that clears more than half of the gas at its orbit, where the disk has gas to clear: within the taper of the disk's edge
+// down to a tenth of the power law's (a planet may stand outside a small disk: about one of 10 au a planet at 20 au has 3e-4 of it around it).
+// gapOwn: and the planet's own depth does it, not a neighbour's gap that lies over its orbit (a twentieth of a Jupiter at 14 au beside a Jupiter
+// at 10 au: 0.39 of the gas is left there, 0.69 by the planet alone).
+export const gapOpen = (p) => gapLnAll(p.a) < Math.log(0.5) && M.cutOut(p.a) < Math.LN10;
+export const gapOwn = (p) => gapOpen(p) && p.d > 0.5;
+// In the millimetre the gap is the dark lane between the pebbles: only where the pebbles reach the orbit, down to a tenth of them as for the ring
+// below (about a disk of 10 au, whose pebbles end at 6.7 au, a Jupiter at 10 au has a gap in the gas and 3e-5 of the pebbles: nothing dark to see).
+export const laneOpen = (p) => gapOpen(p) && M.pebEdge(p.a) > 0.1;
+// The ring of pebbles outside it lies at the pressure maximum there, the trap, which only a planet above the pebble isolation mass makes
+// (trapOf), and only where the pebbles reach it, by their own outer edge as the fields have it (fields.js, pebEdge): down to a tenth of them
+// the crest of their millimetre light stands at the trap (in the page's disk of 30 au that of a Jupiter as far out as 15.5 au), at 0.04 no
+// more. In a disk of 10 au, whose pebbles end at 6.7 au, a Jupiter at 10 au has its trap at 13 au, with nothing in it.
+export const ringLies = (p) => p.trap.s > 0.5 && M.pebEdge(p.trap.R) > 0.1;
+// The planet's own disk: what is drawn around a planet goes from a round envelope (D 0) to a flat disk (D 1) with its thermal mass (cpdPhys), and
+// is a disk from the middle on, as the probe calls it.
+export const diskFlat = (p) => cpdState(p).D >= 0.5;
+
+// The outermost radius (au) at which the midplane is the hottest of its column, by the heat of accretion that the gas over it holds in: no height
+// up to six scale heights, well above the surface that the starlight heats, is hotter there (tempAt, with the planets' gaps, as the cut's face
+// shows it). Null where there is no such radius outside the dust's inner rim: with little accretion the surface is the hottest at every radius.
+// (R_TI is another radius, the one at which that heat alone would make T_TI. With 1e-9 solar masses a year it is 0.089 au, and there the
+// midplane is colder than the surface: 920 K under 1407 K at 0.085 au.) Sought from the disk's edge inward in steps of 1 %, each column from
+// its top down (nearly everywhere the first reading is hotter than the midplane), then by halves. Only where the midplane lies under the surface
+// that the starlight heats (tau* > 1 there): the column of a gap that the light crosses is at nearly one temperature, and which of its heights
+// is the hottest by a hundredth of a kelvin says nothing of the accretion's heat (three Jupiters at 15 au, the gap's viscosity 1e-5, 0.2 L_sun,
+// 1e-9 solar masses a year: 19.4 au without this).
+// The radius is the outermost such column's: inside it a planet's gap may have a colder midplane (a Jupiter at 0.5 au: 418 K under 774 K).
+let hotMemo = null;
+export function hotMidR() {
+  if (hotMemo && hotMemo.lum === state.lum && hotMemo.gen === M.parGen && hotMemo.planets === planets) return hotMemo.R;
+  const T = (R, zh) => tempAt(R, zh, lnTauJS(R, zh * Hof(R)));
+  const hottest = (R) => { if (!(lnTauJS(R, 0) > 0)) return false; const mid = T(R, 0); for (let i = 120; i > 0; i--) if (T(R, 0.05 * i) > mid) return false; return true; };
+  let R = MODEL.R_OUT;
+  while (R > MODEL.R_IN && !hottest(R)) R /= 1.01;
+  if (!(R > MODEL.R_IN)) R = null;
+  else for (let i = 0, hi = 1.01 * R; i < 12; i++) { const m = 0.5 * (R + hi); if (hottest(m)) R = m; else hi = m; }
+  return (hotMemo = { lum: state.lum, gen: M.parGen, planets, R }).R;
+}
+
+// The edge of the turbulent zone (au) as the picture has it: where the share of the turbulence that the MRI drives passes a half (mriAmpJS), at 0.95 of
+// R_TI; the thermally ionized region on a cut's face ends there (engine/face.js radii).
+export const turbEdge = () => 0.95 * NONIDEAL.R_TI;
+// This radius and the snow line's as the model has them to begin with, at the values that the scale's marks for them were framed at (main.js marksK)
+export const MARKS_DEF = { snow: snowLine(), mri: turbEdge() };

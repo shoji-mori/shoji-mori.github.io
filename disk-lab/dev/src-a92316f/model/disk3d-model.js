@@ -272,8 +272,10 @@ import { fluxTable, fluxAt } from './flux.js';
   })();
   // (Disk Lab v2) Several planets: up to MAX, each a Jupiter as above on its own orbit of radius a (au), within RANGE,
   // neighbours at least SPACING apart in the ratio of their radii. Everything above scales with a: the Hill radius
-  // RH = a (Q/3)^1/3, the planet's own disk 0.4 RH, h_p = H0 a^1/4; the gap's profile is gapK(a)'s (its width relative to
-  // a goes as h_p^-3/4, a^-3/16) and the starlight on it is traced for each a (see gapLight). RANGE: 1 to 20 au (with the
+  // RH = a (Q/3)^1/3, the planet's own disk 0.4 RH, h_p = H0 a^1/4 for the wakes, as the disk is drawn, and by the
+  // temperature, hGas, for the gaps (v2, 2026-12-30; where that is under the 1/30 of the profile's tests: see gapK); the gap's
+  // profile is gapK(a)'s (its width relative to a goes as h_p^-3/4: about a^-0.17 from 3 to 10 au, a^-3/16 with the wakes' h_p)
+  // and the starlight on it is traced for each a (see gapLight). RANGE: 1 to 20 au (with the
   // profile of round 6 a planet at 1 au clears 0.2 to 1.8 au, beyond the formula's tested h of 1/30 to 2/15 a little, and
   // one at 20 au reaches the disk's tapered edge with its outer wall: kept, and said so in the notes). SPACING 1.4: two
   // Jupiters closer than about 3.5 mutual Hill radii (a ratio of 1.3) are not stable (Gladman 1993); at 1.4 their gaps
@@ -294,8 +296,8 @@ import { fluxTable, fluxAt } from './flux.js';
   // thermal masses, up to 1; Jupiter at 3 au is 4.6 of them), the glow of the planet and its disk (as (m / M_J)^1/2 from 0.25
   // to 1.8, a display choice), and the pebbles' ring, which needs a pressure maximum outside the gap: only planets above the
   // pebble isolation mass make one (Lambrechts et al. 2014; Bitsch et al. 2018, eqs. 10-11 for alpha = 1e-3: M_iso = 25
-  // M_earth (h_p / 0.05)^3 (1 - (d ln P / d ln R + 2.5) / 6), with d ln P / d ln R = -2.75 - 2 (R / R_c)^2 here (round 18b, the
-  // Gaussian tail: cutSlope): 7.8 M_earth at 3 au, 18 at 10 au, 27 at 20 au (v2, 2026-12-30:
+  // M_earth (h_p / 0.05)^3 (1 - (d ln P / d ln R + 2.5) / 6), with d ln P / d ln R = -2.75 - 3 (R / R_c)^3 here (cutSlope, with
+  // the taper of round 19a): 7.8 M_earth at 3 au, 18 at 10 au, 27 at 20 au (v2, 2026-12-30:
   // h_p by the temperature, hGas; until then as the disk is drawn, 43, 109 and 205), the ring rising from 0.7 to 1.3 M_iso (just below it the pebbles only
   // slow, a traffic jam rather than a trap: Rosotti et al. 2016). The upper end, 3 M_J: above it the gap turns eccentric for
   // alpha <= 1e-3 (Kley & Dirksen 2006; Zhang et al. 2018), which the axisymmetric profile cannot show; Kanagawa et al.
@@ -1336,10 +1338,10 @@ void main(){
   // planets' gaps, others: [{ a, d }]), where they collect, a ring half a scale height wide. With this profile the maximum
   // lies at the outer wall's top, dR2 beyond the orbit (5.0 au for a Jupiter at 3 au); there is none where a neighbour's
   // gap joins this one (a common gap: the pebbles are not held between them). The trap's strength grows with the depth from
-  // 0.33 to 0.9. Remembered per depth (to 1e-3), radius and neighbours.
+  // 0.33 to 0.9. Remembered per depth, radius, mass and neighbours (v2: by the numbers themselves, as gapKMemo).
   const trapMemo = new Map();
   function trapOf(d, a = PLANET.A, others = [], q = PLANET.Q) {
-    const key = Math.round(d * 1000) + ':' + a.toFixed(3) + ':' + q.toPrecision(3) + others.map((o) => ':' + o.a.toFixed(3) + '/' + Math.round(o.d * 1000) + '/' + o.q.toPrecision(3)).join('');
+    const key = [d, a, q, ...others.flatMap((o) => [o.a, o.d, o.q])].join(':');
     let t = trapMemo.get(key);
     if (t) return t;
     const k = gapK(a, q), dR = 1e-3 * a / PLANET.A;
@@ -1373,8 +1375,8 @@ void main(){
   // gapLight(a)(d, out) fills out.
   const GL_LEVELS = [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.85, 0.92, 0.96, 0.98, 0.995];
   const gapLightMemo = new Map();
-  const gapLight = (aIn, q = PLANET.Q) => {
-    const a = +aIn.toPrecision(3), mk = a + ':' + q.toPrecision(3) + ':' + hGas(a);   // (v2: and by the thickness there, which the gap follows)
+  const gapLight = (a, q = PLANET.Q) => {
+    const mk = a + ':' + q + ':' + hGas(a);   // (v2: by the numbers themselves, and by the thickness there, which the gap follows)
     let fill = gapLightMemo.get(mk);
     if (fill) return fill;
     const sc = a / PLANET.A, R0 = 0.6 * sc, dR = 0.01 * sc, n = Math.round((9.6 - 0.6) / 0.01) + 1;

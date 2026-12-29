@@ -42,8 +42,11 @@ export class World {
       solar: 1 - ss(14.2, 15.3, Ls), orbits: 1 - ss(13.3, 14.3, Ls), dots: 1 - ss(13.0, 14.0, Ls) };
   }
 
-  draw(cam, kind, w, h, { dpr = 1 } = {}) {
-    const gl = this.gl, R = this.R, key = [w, h, dpr, kind, cam.d, ...cam.pos, ...cam.basis, cam.tanX, ...cam.at].join();
+  // stars: whether the stars are shown (the show panel's switch): those about the Sun, but the Sun itself, the first of them (opening/stars.js),
+  // and the grain of faint ones in the Milky Way's light. Without them the light of the Galaxy stays, from within it and from outside, where the
+  // points on its plane are of its own body; and the Sun, the planets and their orbits
+  draw(cam, kind, w, h, { dpr = 1, stars = true } = {}) {
+    const gl = this.gl, R = this.R, key = [w, h, dpr, stars, kind, cam.d, ...cam.pos, ...cam.basis, cam.tanX, ...cam.at].join();
     if (key === this.key && this.T) return this.T;
     this.key = key;
     if (!this.T || this.T.w !== w || this.T.h !== h) { freeTarget(gl, this.T); this.T = target(gl, w, h, [HALF(gl)]); }
@@ -98,7 +101,7 @@ export class World {
       const p = use(R.p.pano, G, g.pano);
       bindTex(gl, 0, R.panoT.tex[0].tex, p.u.uPano);
       gl.uniform1f(p.u.uGain, g.mw);
-      gl.uniform1f(p.u.uGrain, g.grain);
+      gl.uniform1f(p.u.uGrain, stars ? g.grain : 0);
       gl.uniform1f(p.u.uPix, pix);
       gl.uniform1f(p.u.uLod0, Math.log2(R.panoW / (2 * Math.PI)));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -111,7 +114,7 @@ export class World {
       gl.uniform4f(p.u.uCut, 0, 0, 1, 0);
       gl.uniform1f(p.u.uSide, 0);
       gl.uniform1f(p.u.uSunW, 1 - g.solar);
-      gl.drawArrays(gl.POINTS, 0, R.nStars);
+      gl.drawArrays(gl.POINTS, 0, stars ? R.nStars : 1);
       gl.bindVertexArray(R.vao);
     }
     // the Sun, the planets and their orbits

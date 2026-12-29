@@ -57,10 +57,12 @@ export const PER_TAU = ION.SIG1 / (Math.exp(M.MODEL.LNTAU1) * Math.sqrt(2 * Math
 export const perEnv = () => (exclOn ? Math.exp(envLnRho0) * ION.SIG1 : 0);
 
 // The rates at R and z: tauR, the starlight's optical depth there through the disk, envN, the envelope's column toward the star (both
-// fields.js's; the model's units). { cr, x, slr, sum, fuv (fuvDepth) }
+// fields.js's; the model's units). The X-rays' radius is the fit's, the distance from the axis (Bai & Goodman 2009, under their equation 21: "the
+// cylindrical radius to the central protostar"), at every height, not that from the star, which has the height of the picture in it.
+// { cr, x, slr, sum, fuv (fuvDepth) }
 export function ionization(R, z, tauR, envN, env = perEnv()) {
   const { up, down } = columns(R, z), along = tauR * PER_TAU + envN * env;
-  const cr = cosmicRays(up, down), x = xRays(Math.max(Math.hypot(R, z), 0.02), up, down, envN * env), slr = ION.SLR;
+  const cr = cosmicRays(up, down), x = xRays(Math.max(R, 0.02), up, down, envN * env), slr = ION.SLR;
   return { cr, x, slr, sum: cr + x + slr, fuv: fuvDepth(up, along), up, down, along };
 }
 

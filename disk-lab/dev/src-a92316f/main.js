@@ -9,7 +9,7 @@ import { defaults, fromHash, toHash, PLANETS_DEF, samePlanets, storeSet } from '
 import { UI } from './ui.js';
 import { FACE_MAPS } from './engine/face.js';
 import { CO_LOOK } from './engine/looks/co.js';
-import { moved, weighed, placed, removed, placePlanets, orbitMax } from './planets.js';
+import { moved, weighed, placed, removed, placePlanets, orbitMax, fmtM } from './planets.js';
 import { parClean, parToLink } from './params.js';
 import { colClean } from './palette.js';
 import { Talk } from './talk.js';
@@ -24,7 +24,7 @@ import { LensView } from './lensview.js';
 import { Story } from './story.js';
 import { Course } from './course.js';
 import { beamOf } from './engine/beam.js';
-import { aroundClean, aroundToLink } from './engine/surroundings.js';
+import { aroundClean, aroundToLink, hasEnvelope, frontK, frontApart } from './engine/surroundings.js';
 import { Film } from './film.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
@@ -49,13 +49,27 @@ const app = {
   get words() { return WORDS[this.state.lang] || WORDS.en; },
 
   // numbers the texts quote, from the model
-  // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTI are the numbers themselves)
+  // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTIR are the numbers themselves; heat: the radius inside which the
+  // midplane is the hottest part, or null; planets: those that are on, with what their places' words tell of them, by the conditions of
+  // the names in the picture: gap, a gap at its orbit; own, by the planet's own depth; lane, with pebbles there for the millimetre look to
+  // show it dark; planet: of these the one that the eye is on, else the first, or null; front: near a massive star, whether the front is drawn,
+  // else null; cloud: whether the cloud, and with it the nebula, is shown)
   numbers() {
-    const m = Model, approx = (v) => (v >= 10 ? String(Math.round(v)) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2));
-    return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), rOut: approx(m.MODEL.R_OUT), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI, rOutR: m.MODEL.R_OUT };
+    const m = Model, approx = (v) => (v >= 10 ? String(Math.round(v)) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2)), hot = m.hotMidR();
+    const told = (p) => p && { m: p.m, mass: fmtM(p.m), gap: m.gapOpen(p), own: m.gapOwn(p), lane: m.laneOpen(p), ring: m.ringLies(p), disk: m.diskFlat(p) }, on = m.planets.filter((p) => p.on && p.amp > 0), at = m.planets[this.engine?.follow];
+    return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), rOut: approx(m.MODEL.R_OUT), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI, rOutR: m.MODEL.R_OUT,
+      heat: hot && approx(hot), planets: on.map(told), planet: told(on.includes(at) ? at : on[0]) ?? null,
+      front: this.state.around?.kind === 'massive' ? frontApart(this.state.around, m.MODEL.R_OUT) > 0 : null, cloud: !!this.state.show?.cloud };
   },
   // the disk's radius over the old engine's 30 au: the places and the rail's mark framed for the disk follow it (places.js)
   diskK() { return Model.MODEL.R_OUT / Model.R_OUT_SPEC.def; },
+  // the same of the rail's marks that stand for something of a size of its own, by their id (places.js landmarkD): the snow line, the edge of the
+  // turbulent zone, a proplyd's front where it is a large one. null: there is no such mark, as where the turbulent zone would end within the dust's
+  // inner rim, and for the ionized nebula, which is the cloud's gas, with the cloud switched off
+  marksK() {
+    const m = Model, edge = m.turbEdge();
+    return { snow: m.snowLine() / m.MARKS_DEF.snow, mri: edge > m.MODEL.R_IN ? edge / m.MARKS_DEF.mri : null, proplyd: frontK(this.state.around), nebula: this.state.show.cloud ? 1 : null };
+  },
 
   // a planet where it is now (at the model's clock): the one in slot i, or the first that is on (the place and the rail's mark: at
   // 10 au where there is none); of the state's planets, or of a list about to be set (talk.js, the move to the planet): the model
@@ -127,6 +141,7 @@ const app = {
     this.state.around = next;
     this.applyAround();
     this.ui.aroundShown();
+    this.ui.recaption();   // (the open place's words say what is drawn of the surroundings: the proplyd's front, words.js)
     this.writeHash();
   },
   // (none in a stage of "how planets form", which has its own cloud, on the main screen of Learn, and until the opening is over)
@@ -188,7 +203,7 @@ const app = {
     else this.ui.hideCaption();
     this.placeShows(p);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const there = this.control.fly(placeView(p, this.engine.aspect, this.planetAt(), this.state.waves, this.diskK(), this.state.around.kind), reduce ? { duration: 1 } : { pace });
+    const there = this.control.fly(placeView(p, this.engine.aspect, this.planetAt(), this.state.waves, this.diskK(), this.state.around), reduce ? { duration: 1 } : { pace });
     this.writeHash();
     return there;
   },
@@ -336,6 +351,7 @@ const app = {
     Object.assign(this.state.show, o);
     if (this.story?.on) for (const k of Object.keys(o)) this.story.freed.add(k);
     this.applyShow();
+    if ('cloud' in o) this.ui.recaption();   // (the nebula goes with the cloud, and the proplyd's place says whether it is seen)
     this.writeHash();
   },
 
@@ -351,9 +367,9 @@ const app = {
     Object.assign(o, to, face);
     const tune = this.tuneNow();
     if (o.see[0] !== tune.see[0] || o.see[1] !== tune.see[1]) this.engine.setTune(tune);
+    this.applyAround();
     this.engine.showChanged();    // (the gas line's gas, wind and envelope: its look baked again)
     this.engine.lines.on = !!s.field;
-    this.applyAround();
     this.engine.marks.on = !!s.marks;
     const rail = document.getElementById('rail'), reveal = s.rail && rail.hidden;
     rail.hidden = !s.rail;
@@ -461,7 +477,7 @@ const app = {
     this.applyShow();
     e.setLook(st.look, { instant: this.reduce });
     const diskK = (st.par.rOut ?? Model.R_OUT_SPEC.def) / Model.R_OUT_SPEC.def;
-    const view = st.view || placeView(p || placeById('whole'), e.aspect, this.planetAt(-1, st.planets), st.waves, diskK, st.around.kind);
+    const view = st.view || placeView(p || placeById('whole'), e.aspect, this.planetAt(-1, st.planets), st.waves, diskK, st.around);
     view.d = Math.min(view.d, this.farthest());
     this.state.follow = st.view ? st.follow : !!(p && p.view.p);
     e.follow = this.state.follow ? st.planets.findIndex((x) => x[1]) : -1;
@@ -549,7 +565,7 @@ async function start() {
   try {
     app.engine = new Engine(canvas, { quality: app.state.quality, lines: document.getElementById('lines') });
     // (and the link's display settings, so that the first picture is drawn with them: engine.js init)
-    await app.engine.init({ look: app.state.look, comp: { gas: !!s.gas, wind: !!s.wind, env: !!s.env }, model: { planets: app.state.planets, par: app.state.par, asym: app.state.asym ? 1 : 0 }, tune: app.tuneNow() });
+    await app.engine.init({ look: app.state.look, comp: { gas: !!s.gas, wind: !!s.wind, env: hasEnvelope(s.env ? null : 0, app.state.around) }, model: { planets: app.state.planets, par: app.state.par, asym: app.state.asym ? 1 : 0 }, tune: app.tuneNow() });
   } catch (err) {
     console.error(err);
     if (app.opening) app.opening.stop();
@@ -579,7 +595,7 @@ async function start() {
   // the first view: the link's, or its place's, or the whole disk (the place's field lines unless the link hides them)
   app.applyShow();
   if (app.state.view) e.setView({ ...app.state.view, d: Math.min(app.state.view.d, app.farthest()) });
-  else e.setView(placeView(p || placeById('whole'), e.aspect, app.planetAt(), app.state.waves, app.diskK(), app.state.around.kind));
+  else e.setView(placeView(p || placeById('whole'), e.aspect, app.planetAt(), app.state.waves, app.diskK(), app.state.around));
   e.follow = (app.state.view ? app.state.follow : !!(p && p.view.p)) ? app.state.planets.findIndex((q) => q[1]) : -1;
   // (a link's place comes with its words; a plain visit's first view comes without: the owner, 2026-12-18, wanted no window of
   // explanation at the start. They are a press away, under Places, and come with every place gone to)
@@ -592,7 +608,8 @@ async function start() {
   // then shows the line)
   if (app.opening) app.opening.engineIn(); else app.ui.maybeIntro();
   e.on((kind) => {
-    if (kind === 'model') { app.ui.modelShown(true); app.writeHash(); }
+    // (the numbers that Learn's words quote are of the model now shown: its snow line goes with the planets, by which ui.js does not keep them)
+    if (kind === 'model') { app.ui.told = null; app.ui.modelShown(true); app.writeHash(); }
     else if (kind === 'rendererror') {
       app.ui.modelShown();
       if (!e.lookGo && app.state.look !== e.lookId) app.setLook(e.lookId);
