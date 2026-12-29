@@ -127,8 +127,10 @@ export const planOf = (kind) => made[kind] || (made[kind] = kind === 'massive' ?
 // arrive are all taken up by the gas flowing out, it is ionized and shines: the bright front of a proplyd. In ionization equilibrium
 //   Mdot / 1e-8 = (1/1200)^(3/2) (R_IF / au)^(3/2) (d / pc)^(-1) (Phi / 1e45 s^-1)^(1/2)
 // (Winter & Haworth 2022, EPJ Plus 137, 1132, equation 14; Johnstone et al. 1998). Phi: theta1 Orionis C's, 1.6e49 s^-1 (as in Aru et
-// al. 2024, A&A 687, A93). In Orion the fronts have radii of some 40 to 90 au, the largest 800 au, at projected distances of 0.009 to
-// 0.31 pc, with mass-loss rates of 1e-7 to 9e-6 solar masses a year (Aru et al. 2024).
+// al. 2024, A&A 687, A93). Of their twelve disks in Orion, eleven have fronts of 40 to 92 au in radius (four of these are lower limits), at
+// projected distances of 0.009 to 0.11 pc, with mass-loss rates of 1e-7 to 9e-7 solar masses a year. The twelfth, 244-440, has the largest
+// front, 800 au, and the largest rate, 9e-6, worked out for its 0.06 pc from theta2 Orionis A (1.08e49 s^-1). The farthest distance of the
+// sample, 0.31 pc, is the same disk's from theta1 Orionis C: this distance and that rate do not belong to the same massive star.
 export const PHI = 1.6e49;
 export const DIST_SPEC = { def: 0.1, min: 0.01, max: 0.3, log: true };        // the massive star's distance, pc
 export const LOSS_SPEC = { def: 3e-7, min: 1e-8, max: 1e-5, log: true };      // the disk's mass-loss rate, solar masses a year

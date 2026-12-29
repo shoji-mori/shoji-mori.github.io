@@ -771,6 +771,8 @@ export class UI {
     const full = on.length >= PL_MAX;
     body.append(list, h('div', { class: 'panelRow' },
       h('button', { type: 'button', class: 'chip', disabled: full, on: { click: () => this.setPlacing(true) } }, wm.place)),
+      // (which gaps are outside the tests of their formulas, while there are any: modelShown)
+      h('p', { class: 'note untested', role: 'status', hidden: true }),
       h('p', { class: 'note' }, full ? this.join(wm.full, note) : note));
   }
 
@@ -1149,6 +1151,14 @@ export class UI {
       rm.setAttribute('aria-valuetext', this.w.model.massValue(n, sub === 'J'));
       if (document.activeElement !== ra) ra.value = String(sliderOfA(p[0], orbitMax(st.par)));
       if (document.activeElement !== rm) rm.value = String(sliderOfM(p[2]));
+    }
+    // (the planets whose gaps are outside the range in which the formulas were tested, named as their rows are: with the state's planets, and the parameters
+    // of the model that the picture shows)
+    const untested = $('#panel .untested');
+    if (untested) {
+      const out = st.planets.flatMap((p, i) => (p[1] && this.e.model.gapBeyond(p[0], p[2]).length ? [i + 1] : [])), text = out.length ? this.w.model.untested(out) : '';
+      if (untested.textContent !== text) untested.textContent = text;
+      untested.hidden = !text;
     }
   }
 

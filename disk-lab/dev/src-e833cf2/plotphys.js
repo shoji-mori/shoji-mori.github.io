@@ -80,7 +80,7 @@ export const PHYSICS = {
   tied(w) {
     const [r] = AT.tied, f = new Frame({ lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, { lo: 1e-15, hi: 1e-4, at: decades(-15, -5, 2) }, w.height, w.share), g = (zh) => gasAt(r, zh), xe = (zh) => g(zh).xe;
     f.curve((zh) => { const q = g(zh); return leastXe(r, q.rho, q.T, q.B); }, REF, { dash: true, w: 1.4, n: 50 }); f.curve(xe, GAS, { n: 200 });
-    f.say(f.X(0.25), f.Y(1.2e-10), w.least, 'start', 'ref'); f.say(f.X(0.12), f.Y(xe(0)) + 19, w.slr); f.say(f.X(1.2), f.Y(xe(1.2)) + 15, w.cosmic); f.say(f.X(3.75), f.Y(3e-5) + 11, w.fuv, 'end'); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
+    w.least.split('\n').forEach((line, i, all) => f.say(f.X(0.25), f.Y(1.2e-10) - 11 * (all.length - 1 - i), line, 'start', 'ref')); f.say(f.X(0.2), f.Y(xe(0)) - 9, w.slr); f.say(f.X(1.2), f.Y(xe(1.2)) + 15, w.cosmic); f.say(f.X(3.75), f.Y(3e-5) + 11, w.fuv, 'end'); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
     f.out.push(f.followed(0, xe(0), SOLID));
     return f;
   },

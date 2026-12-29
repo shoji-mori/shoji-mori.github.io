@@ -31,6 +31,13 @@ export const heatT = () => ION.HEAT * M.PAR.tTI;
 
 const crOf = (S) => 0.5 * ION.CR * Math.exp(-S / ION.S_CR) * Math.pow(1 + Math.pow(S / ION.S_CR, 0.75), -4 / 3);
 export const cosmicRays = (up, down) => crOf(up) + crOf(down);
+// The radius (au) beyond which the cosmic rays ionize the midplane faster than the radionuclides do. Of the smooth disk, without a planet's gap: its column only falls outward, so
+// that there is one such place, found by bisection between 1 and 30 au, which are on either side of it at every radius that the disk can have
+export function raysBeyond() {
+  let lo = 1, hi = 30;
+  for (let i = 0; i < 40; i++) { const R = (lo + hi) / 2, S = 0.5 * ION.SIG1 * M.SigmaJS(R); if (cosmicRays(S, S) < ION.SLR) lo = R; else hi = R; }
+  return (lo + hi) / 2;
+}
 // (over: the gas between the star and the disk, the envelope's, before the direct part. The columns of the fit, 1.5e21 and 7e23 hydrogen
 // nuclei cm^-2, in g cm^-2 with 1.4 of their mass to each)
 export function xRays(r, up, down, over = 0) {

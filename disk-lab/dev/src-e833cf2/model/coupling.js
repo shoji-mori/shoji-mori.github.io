@@ -9,16 +9,18 @@
 // they matter is told by the Elsasser number, v_A^2 / (eta Omega): below 1 the field slips away before the gas's rotation can wind it up.
 //
 // The field: as strong all the way up as at the midplane, where the gas's pressure is BETA0 times the field's (the field that the wind and the rotation have
-// wound up, not the net vertical one alone, which is weaker). 0.2 G at 1 au, some three times what it takes at the least to drive 1e-8 Msun a year
-// (needed, below).
+// wound up, not the net vertical one alone, which is weaker): 0.16 G at 1 au. It is an example for the coupling of the particles, the same number as the beta
+// of 1e4 at the midplane that Mori, Bai & Tomida (2025) start with (there of the vertical field), and is not worked out from the accretion rate. Read as a
+// vertical field of beta_z = 1e5 at the midplane with an azimuthal field three times as strong (|B_z B_phi| = 0.3 B^2), its stress at both surfaces would drive
+// 2 R |B_z B_phi| / Omega = 1.9e-8 Msun a year at 1 au and 1.2e-8 at 5 au: a fifth to an eighth of the accretion rate that the model has by default, 1e-7.
 
-import { M, tMidAt } from './disk.js';
+import { rhoMid, tMidAt } from './disk.js';
 import { chargesOf, saha } from './ionize.js';
 
 const C = 2.99792e10, QE = 4.80320e-10, MH = 1.6726e-24, ME = 9.1094e-28, KB = 1.3807e-16, MU = 2.34, MI = 24, AU = 1.49598e13, GM = 1.32712e26;
 export const BETA0 = 1e4;
-// the rates (cm^3 s^-1) at which electrons and ions hand their momentum to the neutral gas (Draine, Roberge & Dalgarno 1983; Wardle & Ng 1999), and grains
-// of the radius a (cm), by their cross-section
+// the rates (cm^3 s^-1) at which electrons and ions hand their momentum to the neutral gas, and grains of the radius a (cm), by their cross-section: Wardle &
+// Ng (1999), their equations 19 to 21. (The ions' in Draine, Roberge & Dalgarno 1983 is 1.9e-9 at low speeds, not 1.6e-9)
 const SV_E = (T) => 1e-15 * Math.sqrt(128 * KB * T / (9 * Math.PI * ME)), SV_I = 1.6e-9;
 const GRAIN = { a: 1e-5, m: 4 / 3 * Math.PI * 1e-15 * 3 }, SV_G = (T) => Math.PI * GRAIN.a ** 2 * Math.sqrt(128 * KB * T / (9 * Math.PI * MU * MH));
 
@@ -37,8 +39,8 @@ export function diffusivities(B, rho, T, c, hot = 0) {
   const eO = c2 / (k * O);
   return { O: eO, H: c2 * H / S2, A: Math.max(c2 * P / S2 - eO, 0) };
 }
-// the midplane's density (g cm^-3) of the smooth disk, and the field (G)
-export const rhoMid = (R) => 1700 * M.SigmaJS(R) / (Math.sqrt(2 * Math.PI) * M.Hof(R) * AU);
+// the midplane's density (g cm^-3) of the smooth disk, as thick as its temperature holds it up (disk.js, the gas of the calculations), and the field (G)
+export { rhoMid };
 export const pressure = (rho, T) => rho * KB * T / (MU * MH);
 export const fieldAt = (R, beta = BETA0) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), tMidAt(R)) / beta);
 // which of the three is the strongest, and how much stronger than the other two, for the cut's face (engine/face.js): log10 of Ohm's and of the ambipolar one
@@ -51,6 +53,7 @@ export function couplingAt(R, rho, T, zeta, B = fieldAt(R)) {
   const law = eta.O >= Math.abs(eta.H) && eta.O >= eta.A ? 'ohm' : Math.abs(eta.H) >= eta.A ? 'hall' : 'ambi';
   return { ...hall(B, rho, T), eta, law, L: vA2 / (all * omega(R)), B, c };
 }
-// The least field (G) with which a wind takes the angular momentum out of gas that comes in at Mdot (Msun a year): sqrt(B_z B_phi) at
-// both faces, from Mdot Omega R / 2 = R^2 B_z B_phi (Wardle 2007, his equation 19)
+// What the field needs to have at both faces for a wind to take the angular momentum out of gas that comes in at mdot (Msun a year): sqrt(|B_z B_phi|) (G), from
+// Mdot Omega R / 2 = R^2 |B_z B_phi| (Wardle 2007, his equation 19). That is the geometric mean of the two components, not the strength of a field: the whole
+// field is at least sqrt(2) times as strong (where the two are alike), and 1.8 times with B_phi = 3 B_z
 export const needed = (R, mdot) => Math.sqrt(mdot * 1.98847e33 / 3.15576e7 * omega(R) / (2 * R * AU));

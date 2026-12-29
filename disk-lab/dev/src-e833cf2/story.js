@@ -8,7 +8,8 @@ import { placeById, placeView, STAGES, stageAt, TRACKS, trackOf } from './places
 import { clockOf, MOON, TIMES } from './engine/solids.js';
 import * as F from './model/form.js';
 import { COUNT } from './model/worlds.js';
-import { AT, gasAt, inTime, leastXe, lost } from './model/mhd.js';
+import { alphaFor, AT, gasAt, inTime, leastXe, lost } from './model/mhd.js';
+import { raysBeyond } from './model/ionize.js';
 import { M, Omega } from './model/disk.js';
 import { samePlanets } from './state.js';
 import { parToLink } from './params.js';
@@ -45,13 +46,14 @@ export function yearsAt(id, t, planets) {
 export const wordsOf = (w, track) => (track === 'disk' ? { ...w, ...w.disk } : w);
 
 // The numbers that the words of the disk's physics quote (wordsphys.js), from the model: where a stage looks, and the Hall parameters of an electron and an ion
-// there; how many electrons there are to 10^13 molecules at 5 au, and how many times fewer than where the Elsasser number of Ohm's dissipation is 1; how long turbulence takes
-// from 10 au
+// there; how many electrons there are to 10^14 molecules at 5 au, and how many times fewer than where the Elsasser number of Ohm's dissipation is 1; how long turbulence takes
+// from 10 au, and the alpha with which it alone takes in 1e-8 and 1e-7 solar masses a year there; and from where on (au) the cosmic rays ionize the midplane the most, whole
+// where it is within 0.2 of a whole number
 let physics = null;
 function physicsNumbers() {
   if (physics?.key === M.parGen) return physics.n;
-  const two = (x) => +x.toPrecision(x < 0.1 ? 1 : 2), at = Object.fromEntries(['ohm', 'hall', 'ambi'].map((id) => { const g = gasAt(...AT[id]); return [id, [AT[id][0], two(g.e), two(g.i)]]; })), g = gasAt(...AT.tied), { xe } = g;
-  const n = { lost: Math.round(100 * lost(10, 1)), quickIn: inTime(10, 1e-2), midIn: inTime(10, 1e-3), slowIn: inTime(10, 1e-4), few: +(xe * 1e13).toPrecision(1), short: +(leastXe(AT.tied[0], g.rho, g.T, g.B) / xe).toPrecision(1), at };
+  const two = (x) => +x.toPrecision(x < 0.1 ? 1 : 2), au = (x) => (Math.abs(x - Math.round(x)) <= 0.2 ? Math.round(x) : +x.toFixed(1)), at = Object.fromEntries(['ohm', 'hall', 'ambi'].map((id) => { const g = gasAt(...AT[id]); return [id, [AT[id][0], two(g.e), two(g.i)]]; })), g = gasAt(...AT.tied), { xe } = g;
+  const n = { lost: Math.round(100 * lost(10, 1)), quickIn: inTime(10, 1e-2), midIn: inTime(10, 1e-3), slowIn: inTime(10, 1e-4), need8: +alphaFor(10, 1e-8).toPrecision(2), need7: +alphaFor(10, 1e-7).toPrecision(2), crOut: au(raysBeyond()), few: +(xe * 1e14).toPrecision(1), short: +(leastXe(AT.tied[0], g.rho, g.T, g.B) / xe).toPrecision(1), at };
   physics = { key: M.parGen, n };
   return n;
 }

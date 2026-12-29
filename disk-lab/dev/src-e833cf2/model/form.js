@@ -17,25 +17,27 @@
 //   protoplanets     Kokubo & Ida (2012, a review; arXiv 1212.1558): ten Hill radii apart, their isolation mass (their equation 4.7) and
 //                    the time to grow (4.8)
 //   the gas giant    the envelope over a core of M contracts in 1e7 yr (M / 10 M_E)^-3 (their 6.9, whose power is 2.3 to 4, for grains as
-//                    in interstellar gas): the gas then runs away. The time goes with how much fine dust there is in the envelope (Ikoma
-//                    et al. 2000), and by then most of it has stuck together (the stage of that): a tenth is left here (GROWN, chosen)
+//                    in interstellar gas): the gas then runs away. The time goes with the opacity that the grains give the envelope (Ikoma
+//                    et al. 2000), which falls as they stick together and grow (the stage of that): here a tenth of what interstellar
+//                    grains give (GROWN, chosen)
 //   the migration    type I, (6.7), after Tanaka et al. (2002), with the gas as thick as its temperature makes it (thick, as everywhere
 //                    here); a gap thins the gas that pulls, and it takes 1 + 0.04 K times as long, K = q^2 (H / R)^-5 / alpha (Kanagawa
-//                    et al. 2018)
+//                    et al. 2018): over the depth of the gap as it is drawn, disk3d-model.js gapK
 //   the gas's end    the share of the stars that still have their disks falls as exp(-t / 2.5 Myr) (Mamajek 2009); of light stars nearby
 //                    half have theirs for 5 to 10 Myr (Pfalzner et al. 2022)
 //   the disk's birth gas that falls freely and keeps its spin: Ulrich (1976), parabolas that meet the plane at R_c sin^2 of the angle
 //                    they come from
 //   pebbles          onto a protoplanet at 2 (St / 0.1)^(2/3) R_H^2 Omega Sigma_p (Lambrechts et al. 2014; Drazkowska et al. 2023, their
-//                    equation 11), out of a stream of 100 Earth masses in a million years (as their figure 6), until it is 20 Earth masses
-//                    (H / R / 0.05)^3 and holds them off (Lambrechts et al. 2014; Bitsch et al. 2018)
+//                    equation 11), out of a stream of 100 Earth masses in a million years (as their figure 6), until it is so heavy that
+//                    it holds them off (Lambrechts et al. 2014): 25 Earth masses (H / R / 0.05)^3, with factors for the turbulence and for
+//                    the pressure's slope (Bitsch et al. 2018), the mass from which a planet in the picture has a ring: disk3d-model.js isoQ
 //   the disk's own gravity  Q = c_s Omega / (pi G Sigma) (Toomre 1964; Kratter & Lodato 2016): under about 1.5 it gathers into arms
 //                    (Durisen et al. 2007, their section 2.1; at 1 it would into rings too), and where it falls to about 1 these
 //                    break into clumps, but only if they cool within about a turn, beyond some 50 to 100 au (their section 5): a disk
 //                    twice as dense as this model's and 100 au large, HEAVY, for this model's ends at 30
 // All of these are estimates good to a factor of a few.
 
-import { M, MODEL } from './disk.js';
+import { hGas, M, MODEL, rhoMid } from './disk.js';
 
 const { PROBE, ss } = M;
 const AU = PROBE.au, YR = 3.156e7, MSUN = 1.989e33, ME = 5.972e27, G = 6.674e-8, S_H2 = 2e-15;   // (cgs; the hydrogen molecule's cross-section)
@@ -73,10 +75,9 @@ export const solid = (R) => gas(R) * MODEL.SD0 * (0.5 + 0.5 * icy(R));
 export const year = (R) => Math.pow(R, 1.5);                              // (an orbit, yr)
 const Om = (R) => 2 * Math.PI / (year(R) * YR), vK = (R) => PROBE.vK1 * 1e5 / Math.sqrt(R);
 const cs = (R) => Math.sqrt(PROBE.k * temp(R) / (PROBE.mu * PROBE.mH));
-export const thick = (R) => cs(R) / vK(R);                                // (the gas's scale height over R, by its temperature)
-const rhoG = (R) => gas(R) / (Math.sqrt(2 * Math.PI) * thick(R) * R * AU);
+export const thick = hGas;                                                // (the gas's scale height over R, by its temperature: c_s / v_K)
 // (the pressure's slope over a tenth of the radius either way: the model's temperature steps where the inner disk's turbulence ends)
-const lnP = (R) => Math.log(rhoG(R) * cs(R) ** 2);
+const lnP = (R) => Math.log(rhoMid(R) * cs(R) ** 2);
 export const eta = (R) => -0.5 * thick(R) ** 2 * (lnP(1.1 * R) - lnP(R / 1.1)) / (2 * Math.log(1.1));
 export const headwind = (R) => eta(R) * vK(R) / 100;                       // (m s^-1)
 export const grain = (R) => 3 - 2 * icy(R);                               // (g cm^-3: rock 3, ice 1)
@@ -86,7 +87,7 @@ export const grain = (R) => 3 - 2 * icy(R);                               // (g 
 // (rs: what it is made of, g cm^-3; dust and pebbles are of ice too where that freezes)
 export const ROCK = 3;
 export function stokes(size, R, rs = grain(R)) {
-  const rho = rhoG(R), vth = Math.sqrt(8 / Math.PI) * cs(R), lam = PROBE.mu * PROBE.mH / (S_H2 * rho), w = Math.max(eta(R), 0) * vK(R), om = Om(R);
+  const rho = rhoMid(R), vth = Math.sqrt(8 / Math.PI) * cs(R), lam = PROBE.mu * PROBE.mH / (S_H2 * rho), w = Math.max(eta(R), 0) * vK(R), om = Om(R);
   const soft = rs * size / (rho * vth) * Math.max(1, 4 * size / (9 * lam));   // (Epstein, then Stokes)
   const wake = (St) => {
     const v = w * Math.hypot(2 * St, St * St) / (1 + St * St), Re = 2 * size * v / (0.5 * vth * lam);
@@ -133,7 +134,8 @@ export function embryos(from, to, s = solid) {
 }
 
 // The gas on a core of m0 Earth masses: the mass at t (yr) after the core is there, dM/dt = M / t_c, up to `top`; and when it runs away.
-// grains: how much fine dust its envelope holds, as a share of interstellar gas's
+// grains: the opacity that the grains give its envelope, over that of interstellar grains (GROWN: of grains that have grown; not the share of
+// the dust that is left)
 const T_ENV = 1e7;
 export const GROWN = 0.1;
 export const runaway = (m0 = CORE, grains = GROWN) => T_ENV * grains / 3 * Math.pow(m0 / 10, -3);
@@ -142,7 +144,7 @@ export const giant = (t, m0 = CORE, top = 317.8, grains = GROWN) => (t >= runawa
 // The share of pebbles: the mass (Earth masses) at the time t (yr) of a protoplanet that grows on planetesimals alone up to m0 (seeded:
 // when), for lighter ones hardly catch any (Drazkowska et al. 2023, their section 4), and from then on eats pebbles out of a stream of
 // `flux` Earth masses a year, till it holds them off (hold). In closed form: dM/dt goes as M^(2/3)
-export const hold = (R) => 20 * Math.pow(thick(R) / 0.05, 3);
+export const hold = (R) => M.isoQ(R) / M.MASS.ME;
 export const seeded = (R = 5.2, m0 = 0.01) => oneEarth(R) * Math.cbrt(m0);
 export function onPebbles(time, R = 5.2, { St = 0.05, flux = 1e-4, m0 = 0.01 } = {}) {
   const t = time - seeded(R, m0);
@@ -205,9 +207,10 @@ export const giantAt = (id, years) => SOLAR[id][0] + (GIANTS[id] - SOLAR[id][0])
 export const moonAt = (years) => { const u = (a, b) => ss(Math.log(a), Math.log(b), Math.log(years)); return 0.4 * u(0.01, 0.4) + 0.6 * u(8, 100); };
 
 // The pace at which the gas moves a planet of m Earth masses at R towards the star, R / |dR/dt| (yr); gap false: as if it opened none
+// (1 / smin is the 1 + 0.04 K)
 export function migration(m, R, gap = true) {
   const h = thick(R), q = m * M_EARTH, one = 0.23 / q * MSUN / (gas(R) * (R * AU) ** 2) * h * h / Om(R) / YR;
-  return one * (gap ? 1 + 0.04 * q * q * Math.pow(h, -5) / M.PAR.alphaGap : 1);
+  return one / (gap ? M.gapK(R, q).smin : 1);
 }
 
 // How long it takes from R to the disk's inner edge (yr). The rate above is R / |dR/dt| where the planet is, the time in which its orbit

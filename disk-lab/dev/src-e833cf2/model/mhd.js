@@ -14,11 +14,11 @@
 //   the field's slip  coupling.js
 
 import { M, lnTauJS, tempAt } from './disk.js';
-import { thick } from './form.js';
+import { gas, thick } from './form.js';
 import { heatT, ION, ionization, saha } from './ionize.js';
 import { BETA0, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
 
-const AU = 1.49598e13, YR = 3.15576e7;
+const AU = 1.49598e13, YR = 3.15576e7, MSUN = 1.98847e33;
 
 // The angular momentum of a unit of mass at R over that at 1 au; the share of it that gas has to lose on its way from a to b
 export const spin = (R) => Math.sqrt(R);
@@ -45,6 +45,10 @@ export function pair(turns, K = FASTEST.K, start = [1, -1, 0.75, -0.75]) {
 
 // How long the gas at R (au) takes to go in, by a turbulence of the strength alpha: R^2 / (alpha H^2 W), yr (H as the gas's own temperature has it: form.js thick)
 export const inTime = (R, alpha) => 1 / (thick(R) ** 2 * alpha * omega(R)) / YR;
+// The alpha with which turbulence alone takes in mdot (solar masses a year) at R (au): mdot = 3 pi nu Sigma with nu = alpha c_s H, so alpha = mdot / (3 pi Sigma c_s H), by the
+// smooth disk's surface density and, for c_s H = H^2 W, its midplane's temperature there (form.js gas, thick). A local estimate: of a steady disk, far outside its inner edge,
+// without a wind that would take out a part of the angular momentum
+export const alphaFor = (R, mdot) => mdot * MSUN / YR / (3 * Math.PI * gas(R) * (thick(R) * R * AU) ** 2 * omega(R));
 
 // The energy (over v_K^2 at its foot) of gas held on a straight line that leans by the angle a (rad) from the axis and goes round as its foot does, s along
 // it from the foot over its radius: gravity's and the centrifugal one's (Blandford & Payne 1982, their section 1 and Figure 1)
@@ -63,7 +67,8 @@ export const SPREAD = { R0: 30, alpha: 1e-3 };
 export const spreadTime = ({ R0, alpha } = SPREAD) => inTime(R0, alpha) / 3;
 export const sizeAt = (t, turbulent) => (turbulent ? 1 + t / spreadTime() : 1);
 
-// The gas at R (au) and zh scale heights over the midplane, as the cut's tables have it (engine/face.js): { rho (g cm^-3), T (K), q: ionize.js, xe: the electrons for each
+// The gas at R (au) and zh scale heights over the midplane, as the cut's tables have it (engine/face.js), drawn at zh Hof(R) and as dense as the thickness that its
+// temperature gives makes it (disk.js, the gas of the calculations): { rho (g cm^-3), T (K), q: ionize.js, xe: the electrons for each
 // molecule, all of them, by: 'fuv' or 'heat' where the cut has the colour of these (shaders.js mhdFace), ...couplingAt }. The smooth disk's, without a planet's gap.
 // (lnTauJS, as there: the local formula alone let the starlight onto the midplane beyond the disk's edge, 114 K at 60 au for the cut's 10, while the field was worked out for 10)
 export function gasAt(R, zh, B = fieldAt(R)) {
@@ -71,7 +76,9 @@ export function gasAt(R, zh, B = fieldAt(R)) {
   return { rho, T, q, by, xe: by === 'fuv' ? ION.XE_FUV : of.c.ne / of.c.n + saha(Math.max(rho, 1e-26), T), ...of };
 }
 // The least share of electrons (for each molecule) with which Ohm's dissipation leaves the MRI alone: where the field's Elsasser number is 1
-// (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). (That of Ohm alone: Hall's and the ambipolar one ask for more of it)
+// (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). Ohm's alone, and with the whole field's Alfven speed: with the vertical field's alone the share would
+// be ten times larger for B_phi = 3 B_z. Ambipolar diffusion adds its own condition (Bai & Stone 2011), and Hall's effect changes the outcome with the field's
+// direction (Bai 2014)
 export const leastXe = (R, rho, T, B = fieldAt(R)) => 234 * Math.sqrt(T) * omega(R) * 4 * Math.PI * rho / (B * B);
 
 // The places that the three stages on non-ideal MHD follow, [R (au), z (scale heights)], each where that effect is the strongest: engine/processes.js

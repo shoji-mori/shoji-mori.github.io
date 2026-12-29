@@ -67,11 +67,11 @@ const SHEET = {
   // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 5.2 au, and which way the pebbles go
   trap(w) {
     const a = 5.2, q = M.qOfM(1), p = (r) => F.gas(r) * F.thick(r) / (r * r * r) * r, at5 = p(5), gap = M.gapDepth({ a, q, amp: 1 }), fn = (r) => p(r) / at5 * Math.exp(M.gapLnJS(r, gap, a, q));
-    const f = new Frame({ lo: 2.6, hi: 12, at: [[3, '3'], [5, '5'], [7, '7'], [10, '10']] }, { lo: 0.004, hi: 6, at: [[0.01, '0.01'], [0.1, '0.1'], [1, '1']] }, w.orbit, w.press);
+    const f = new Frame({ lo: 1.5, hi: 17, at: [[2, '2'], [3, '3'], [5, '5'], [10, '10']] }, { lo: 1.5e-4, hi: 30, at: [[0.001, '0.001'], [0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10']] }, w.orbit, w.press);   // (the whole of the gap, and under its floor room for a word)
     let top = a; for (let r = a; r < 1.8 * a; r += 0.01) if (fn(r) > fn(top)) top = r;
-    f.curve((r) => p(r) / at5, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 }); f.say(f.X(5.5), f.Y(p(5.5) / at5) - 7, w.smooth, 'start', 'ref');
+    f.curve((r) => p(r) / at5, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 }); f.say(f.X(3.4), f.Y(p(3.4) / at5) - 7, w.smooth, 'start', 'ref');
     const y = f.Y(fn(top)), x = f.X(top), arrow = (x0, x1, yy) => `<path d="M${f1(x0)} ${f1(yy)}H${f1(x1)}m${x1 > x0 ? -4 : 4} -3l${x1 > x0 ? 4 : -4} 3l${x1 > x0 ? -4 : 4} 3" stroke="${SOLID}" stroke-width="1.6"/>`;
-    f.out.push(arrow(f.X(11.3), x + 9, y + 18), f.followed(top, fn(top), SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'), f.word(f.X(a), H - B - 5, w.planet, 'middle', 'ref'));
+    f.out.push(arrow(f.X(13.5), x + 9, y + 18), f.followed(top, fn(top), SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'), f.word(f.X(a), H - B - 5, w.planet, 'middle', 'ref'));
     return f;
   },
   clump(w, o) {
@@ -108,7 +108,7 @@ const SHEET = {
     const f = new Frame({ lo: 0, hi: 4, at: [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4']], log: false }, { lo: 2, hi: 600, at: [[10, '10'], [100, '100']] }, w.myr, w.mass), x = f.X((F.T_DISK - F.heldAt()) / 1e6);   // (the disk's gas counts from the disk's beginning, the core's from when it was there: the stage before)
     f.out.push(`<rect x="${f1(x)}" y="${T}" width="${f1(W - R - x)}" height="${H - T - B}" class="late"/>`, f.word(W - R - 3, H - B - 6, w.late, 'end', 'ref'), f.word(W - R - 3, f.Y(317.8) - 3, w.jupiter, 'end', 'ref'));
     f.out.push(`<path d="M${L} ${f1(f.Y(317.8))}H${W - R}" stroke="${REF}" stroke-width="1" stroke-dasharray="2 3"/>`);
-    // (the core of the stage; one half as heavy; and one as heavy whose envelope has all the dust of interstellar gas)
+    // (the core of the stage; one half as heavy; and one as heavy whose envelope has the opacity that interstellar grains give)
     for (const [m, grains, col, dash] of [[10, F.GROWN, GAS, false], [5, F.GROWN, GAS, true], [10, 1, REF, true]]) {
       const end = F.runaway(m, grains) / 1e6, pts = Array.from({ length: 200 }, (_, i) => { const u = 1 - Math.pow(1 - i / 199, 3), t = end * u; return [t, F.giant(t * 1e6, m, 317.8, grains)]; });
       // (the estimate is of how fast the envelope cools and shrinks: beyond some times the core's mass it is the disk that sets how much comes: dotted)

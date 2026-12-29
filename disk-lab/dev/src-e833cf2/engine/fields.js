@@ -2,7 +2,8 @@
 // latitude, column i of ln r). Every number comes from the old engine's own model (model/disk.js), in its own definitions:
 //
 //   rho    the gas with its small grains as the picture draws it (g cm^-3): Sigma (with its inner dust edge R_IN and the planets'
-//          gaps) spread as a Gaussian of the drawn H = H0 R^1.25
+//          gaps) spread as a Gaussian of the drawn H = H0 R^1.25. Where something is worked out from a density it is denser(R) times
+//          that (model/disk.js, the gas of the calculations: face.js, looks/ion.js)
 //   x      ln tau*, the starlight's optical depth from the star (lnTauJS: the local formula, behind a gap's inner rim at least
 //          the rim's, beyond the crest of the lit surface at least the crest's); tau = e^x
 //   temp   the temperature (K), tempAt (the model's tempJS, with the gaps') at that depth
