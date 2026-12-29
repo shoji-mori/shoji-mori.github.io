@@ -718,7 +718,7 @@ export class UI {
     $('.t', key).textContent = spec.title;
     $('.bar', key).hidden = lay; $('.ticks', key).hidden = lay; $('.sw', key).hidden = !lay;
     if (ion || mhd) {
-      spec.sw = ion ? SOURCES.map((k) => [ION_COLORS[k], w.src[k]]) : Object.entries(MHD).map(([k, col]) => [col, w.mhd[k]]);
+      spec.sw = ion ? SOURCES.map((k) => [ION_COLORS[k], w.src[k]]) : Object.entries(MHD).map(([k, col]) => [col, w.mhdKinds[k]]);
       $('.sw', key).replaceChildren(...spec.sw.map(([col, name]) => h('div', {}, h('i', { style: `background:${col}` }), name)));
     } else if (lay) {
       const names = ['MRI', 'DEAD', 'ACC', 'BASE', 'WIND', 'WEAK'].concat(this.app.state.show.jet ? ['JET'] : [], ['ENV'], this.keyMag ? ['MAG', 'STREAM'] : []);

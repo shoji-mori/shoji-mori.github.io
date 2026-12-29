@@ -35,7 +35,7 @@ const layGLSL = () => {
     `const float PEB_N = ${G(PEB_N)}, PEB_L0 = ${G(+PEB_L[0].toFixed(6))}, PEB_SPAN = ${G(+PEB_L[1].toFixed(6))};`,
     `const float EXCL_W = ${G(M.EXCL.W)};`,
     `const float FL_L0 = ${G(+Math.log(0.12).toFixed(6))}, FL_DL = ${G(+(Math.log(25 / 0.12) / 11).toFixed(6))};   // the field lines in the plane: 12 feet from 0.12 to 25 au`,
-    `const float FL_AXIS = ${G(FOOT_AXIS)};`,
+    `const float FL_AXIS = ${G(FOOT_AXIS)}, FL_END = ${G(M.BP.CHIMAX)};   // (and where the wind's solution ends: height over the radius that a line leaves the disk at)`,
     `const vec2 ENV_CAV = vec2(${G(+c.toFixed(7))}, ${G(+(1 - c * c).toFixed(7))});`,
     'uniform float uEnvRc;   // (and its r_c, the disk\'s radius: the face\'s, renderer.js)',
     // (how much of the disk is left at R on a cut's face: face.js diskShare)
@@ -1204,9 +1204,12 @@ vec2 tangle(float R, float z, float above, float px) {   // above: z/H less the 
   for (int i = 0; i < 6; i++) s += sin(dot(TANG[i].xy, X) + TANG[i].z + TANG[i].w * uTime) / pow(length(TANG[i].xy), 0.7);
   return vec2(1.1 * H / R * s, 1.0) * w;
 }
-float footLine(vec2 g, vec2 q, float t, vec2 w) {
+// (A line fades out toward where the wind's solution ends, as those in space do, lines.js: beyond it the table holds each line at its
+// last radius, and the feet that lie close together there, near the axis, fell between the grid's rows: the lines wavered. h: the
+// height; b: ln of the radius at which the line leaves the disk.)
+float footLine(vec2 g, vec2 q, float t, vec2 w, float h, float b) {
   float f = t + footRef(q) + w.x, fx = (f - FL_L0) / FL_DL, fd = (fract(fx + 0.5) - 0.5) * FL_DL;
-  float k = px(abs(fd) / max(fwidth(f), 1e-6), 0.8) * step(-0.5, fx) * step(fx, 11.5);
+  float k = px(abs(fd) / max(fwidth(f), 1e-6), 0.8) * step(-0.5, fx) * step(fx, 11.5) * (1.0 - smoothstep(0.6, 1.0, abs(h) / FL_END * exp(-b)));
   // (and between these, loops of the tangle that no line of the wind leads to)
   if (w.y > 1e-3) k = max(k, 0.8 * w.y * px(abs(fract(3.0 * fx + 0.5) - 0.5) / 3.0 * FL_DL / max(fwidth(f), 1e-6), 0.8));
   vec2 df = vec2(dFdx(f), dFdy(f)), gx = dFdx(g), gy = dFdy(g), qx = dFdx(q), qy = dFdy(q);
@@ -1304,7 +1307,7 @@ vec4 faceSide(float R, float az, vec4 f, vec4 n, vec2 m, vec2 gs, vec2 q0, float
   vec4 l = texture(uLay, gs), fl = texture(uFlux, gs);
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
   float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
-  kfl = footLine(gs, q0, fl.r, tangle(R, zp, l.r, pxF));
+  kfl = footLine(gs, q0, fl.r, tangle(R, zp, l.r, pxF), zp, fl.b);
   if (uCutQ == 3) return layersFace(R, az, f, l, ex, ldw, la, low > 0.5 ? uLayLow : uLayR.y) * hole;
   if (uCutQ == 4) return ionFace(R, f, l, n, la, hole, inner);
   if (uCutQ == 5) return mhdFace(R, f, l, n, m, la, hole, inner);
@@ -1377,7 +1380,7 @@ vec4 face(vec3 rd) {
 #ifdef ASYM
   pc = mix(pc, vec4(0.812, 0.890, 1.0, 1.0), 0.5 * uLinesF * mix(kfD, kfU, up) * hole);
 #else
-  pc = mix(pc, vec4(0.812, 0.890, 1.0, 1.0), 0.5 * uLinesF * footLine(g, q0, fl.r, tangle(R, p.z, l.r, pxF)) * hole);
+  pc = mix(pc, vec4(0.812, 0.890, 1.0, 1.0), 0.5 * uLinesF * footLine(g, q0, fl.r, tangle(R, p.z, l.r, pxF), p.z, fl.b) * hole);
 #endif
   float xc = R > uCrest.x ? uCrest.y - 0.5 * (az / R) * (az / R) / (uCrest.z * uCrest.z) : -1e3, xt = max(f.g * LN10, xc);
   // (thin and faint on the ionization's face, where it is no source's own depth and stood out over those, marks.js depthLine: the owner,

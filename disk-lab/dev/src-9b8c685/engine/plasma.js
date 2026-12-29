@@ -108,6 +108,7 @@ export const PLASMA = {
     // (the line: straight far up and down, and through both parcels)
     const bend = (z) => (Math.abs(z) < h ? Math.sin(Math.PI / 2 * z / h) : Math.sign(z) * Math.cos(Math.PI / 2 * Math.min(1, (Math.abs(z) - h) / (1.5 * h))) ** 2), pt = (z) => at(1 + d * bend(z), -d * bend(z), z), all = Array.from({ length: 61 }, (_, j) => pt(1.5 * W * (j / 30 - 1) * 1.5));
     b.beam(all, 0.0095, FIELD, fade, 1.5);
+    const said = [], held = [];
     for (const [g, ink, name] of [[1, GAS, 'forward'], [-1, FLOW, 'back2']]) {
       const P = pt(g * h), on = ss(0.12, 0.4, a) * fade;
       parcel(b, P, 0.13, ink, fade, 5 + 2 * g);
@@ -117,8 +118,16 @@ export const PLASMA = {
       // (the words beyond the arrows' points)
       const x = far[0] - P[0], y = far[1] - P[1], l = Math.hypot(x, y) || 1, m = P.map((v, i) => v + 0.95 * (pull[i] - v)), X = pull[0] - P[0], Y = pull[1] - P[1], L = Math.hypot(X, Y) || 1, off = (y * X - x * Y > 0 ? -1 : 1) * (0.07 + 0.13 * Math.abs(Y) / L);
       const wx = far[0] + x / l * (0.07 + 0.11 * Math.abs(x) / l), wy = far[1] + y / l * 0.075, out = Math.min(1, 0.86 / Math.hypot(wx, wy));   // (its name within the glass, from wherever it is seen)
-      b.say(wx * out, wy * out, name, null, on * ss(0.3, 0.5, a)); b.say(m[0] - off * Y / L, m[1] + off * X / L, g > 0 ? 'ahead1' : 'back1', null, on * ss(0.3, 0.5, a));   // (beyond the one arrow's point, and beside the other's, away from the first)
+      said.push([wx * out, wy * out, name, on * ss(0.3, 0.5, a), ink], [m[0] - off * Y / L, m[1] + off * X / L, g > 0 ? 'ahead1' : 'back1', on * ss(0.3, 0.5, a), ink]); held.push(P);   // (beyond the one arrow's point, and beside the other's, away from the first)
     }
+    // (where two of the four would lie over each other, or one over a parcel, as from some sides, they go up and down from each other by what a line of words is high; each with
+    // a dot in the colour of the gas that it speaks of. From a parcel near the rim, toward the middle)
+    const part = (p, q, w, h, both) => {
+      const dy = p[1] - q[1], up = !both && Math.abs(q[1]) > 0.68 ? -Math.sign(q[1]) : dy < 0 ? -1 : 1, k = Math.abs(p[0] - q[0]) < w && Math.abs(dy) < h ? h * up - dy : 0;
+      p[1] += both ? k / 2 : k; if (both) q[1] -= k / 2;
+    };
+    for (let n = 0; n < 24; n++) for (let i = 0; i < 4; i++) { for (const P of held) part(said[i], P, 0.34, 0.14, false); for (let j = 0; j < i; j++) part(said[i], said[j], 0.62, 0.135, true); }
+    for (const [x, y, name, on, ink] of said) b.say(x, y, name, null, on, ink);
   },
   // the tangle that it comes to: lines that bend and wind and are torn along, and the gas about them
   eddy(b, t, o) {
