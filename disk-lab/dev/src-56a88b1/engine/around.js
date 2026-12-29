@@ -729,12 +729,12 @@ export class Around {
     return new Float32Array(out);
   }
 
-  // what the display pass reads (shaders.js AROUND)
+  // what the display pass reads (shaders.js AROUND); units: which texture unit each has (renderer.js UNIT)
   uniforms(P, s, units) {
     const gl = this.gl, cloud = (s.share > 0 || s.stream > 0) && this.T && this.n > 0;
-    bindTex(gl, units[0], cloud ? this.T.tex[0].tex : null, P.u.uBack);
-    bindTex(gl, units[1], cloud ? this.T.tex[1].tex : null, P.u.uFront);
-    bindTex(gl, units[2], this.lay ? this.lay.tex[0].tex : null, P.u.uOver);
+    bindTex(gl, units.uBack, cloud ? this.T.tex[0].tex : null, P.u.uBack);
+    bindTex(gl, units.uFront, cloud ? this.T.tex[1].tex : null, P.u.uFront);
+    bindTex(gl, units.uOver, this.lay ? this.lay.tex[0].tex : null, P.u.uOver);
     gl.uniform4f(P.u.uAro, cloud ? 1 : 0, cloud ? 1 / this.T.w : 0, cloud ? 1 / this.T.h : 0, s.share);
   }
 }
