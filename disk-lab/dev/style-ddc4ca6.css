@@ -622,6 +622,8 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #key .lines i.peb{height:2px;border:none;background:linear-gradient(90deg,#b07a52 0 50%,#e3f1ff 50% 100%);box-shadow:0 0 0 1px rgba(10,13,24,.45)}
 #key .lines i.dec{height:9px;border:none;background:linear-gradient(90deg,#74c98a 0 10px,#4e8a5e 10px 11.5px,#74c98a 11.5px)}
 #key .lines i.fl{border-top:1px solid rgba(207,227,255,.6)}
+#key .lines i.mag{height:9px;border:none;background:linear-gradient(90deg,#686868 0 50%,#a0a0a0 50% 100%)}
+#key .lines div:has(i.mag):lang(ja){word-break:auto-phrase}
 
 /* names in the picture */
 .lbl{position:absolute;left:0;top:0;transform:translate(-50%,-50%);will-change:transform,opacity;font-size:12px;letter-spacing:.02em;color:rgba(245,248,254,.96);

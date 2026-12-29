@@ -59,6 +59,9 @@ const M = D.M, AU = 1.496e13, SIG1 = 1700, RHO_U = SIG1 / AU;   // the model's u
 export const MODEL_UNITS = { AU, SIG1, RHO_U };
 const ss = M.ss;
 export const PEB_H = 0.1;                           // the pebbles' layer: H_peb / H (the old PEB_H)
+// the radius (au) that all the pebbles lie within: the wind's cylinder's, the old RB, or for a disk of more than some 100 au where their
+// own edge (pebEdge: e^-(R / R_PEB)^6 with the gas's) leaves e^-86 of them, the least a float holds; the planets' rings are inside it
+export const pebReach = () => Math.max(M.RB_JS, 2.1 * M.MODEL.R_PEB);
 // the old ENV_RHO: the envelope's density as drawn, per e^envLnRho (the old engine's product with r_c, so that it follows ENV.RC,
 // the disk's radius: model/disk.js)
 export const envRhoDrawn = () => 3.21e-3 / M.ENV.RC;
@@ -83,7 +86,7 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
     wvR: new Float32Array(N), wvP: new Float32Array(N), wvZ: new Float32Array(N)
   };
   const { MODEL } = M, H0 = MODEL.H0, rhoK = RHO_U / (Math.sqrt(2 * Math.PI) * H0);
-  const snow = D.snowLine();
+  const snow = D.snowLine(), rPeb = pebReach();
   // (the wind's lines: the upper side's for the asymmetry's share, 0 with the symmetric wind; the lower side's below, lowerFields)
   const sA = D.asymS(), aA = sA / M.ASYM_F_JS;
   const { fine = 1 } = grid, W = windLines(sA, aA, 1, 0, fine);
@@ -99,8 +102,8 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
       F.x[k] = x;
       F.tau[k] = Math.exp(Math.min(x, 40));
       F.temp[k] = R > 0.01 && zh < 30 ? D.tempAt(R, zh, x, lum) : 0;
-      // the pebbles (as the old pebLayer, to RB; from where the looks begin to draw them, pebInner)
-      if (zh < 6 * PEB_H && R > PEB_IN[0] * MODEL.R_IN && R < M.RB_JS) pebbles(F, k, R, z, H, snow);
+      // the pebbles (as the old pebLayer; from where the looks begin to draw them, pebInner)
+      if (zh < 6 * PEB_H && R > PEB_IN[0] * MODEL.R_IN && R < rPeb) pebbles(F, k, R, z, H, snow);
       // the wind and the envelope
       const w = W.at(R, Math.abs(z), r[i]);
       F.wind[k] = w.rho * RHO_U;

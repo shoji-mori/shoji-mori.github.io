@@ -5,7 +5,7 @@
 import { PLACES, LANDMARKS, placeById, placeView, looksAside, scaleOf, landmarkD, landmarkIn, nearestLandmark, sideD } from './places.js';
 import { D_MIN } from './view.js';
 import { PC, DIST_SPEC, LOSS_SPEC, frontOf, lengthText } from './engine/surroundings.js';
-import { diskMass, toomreLeast } from './model/form.js';
+import { diskMass, edgeInflow, toomreLeast } from './model/form.js';
 import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
 import { LAYERS, MHD, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
@@ -603,7 +603,8 @@ export class UI {
   // are shut). Drawn again when what it says changes (onFrame: the automatic range, moment 1's range for the view).
   coKey(key = $('#key')) {
     const st = this.app.state, w = this.w.co, o = this.e.r.opt.co, mode = st.co.mode, ja = st.lang === 'ja';
-    const rng = mode === 'm1' ? Math.round(this.e.r.coRange(this.e.camera())) : 0, top = (mode === 'm0' ? CO_LOOK.m0 : CO_LOOK.tb) * o.k;
+    // (moment 1's ends as drawn, to a tenth of a km/s below 10)
+    const span = mode === 'm1' ? this.e.r.coRange(this.e.camera()) : 0, rng = span < 9.95 ? span.toFixed(1) : String(Math.round(span)), top = (mode === 'm0' ? CO_LOOK.m0 : CO_LOOK.tb) * o.k;
     const ticks = mode === 'm1' ? [[0, `\u2212${rng}`], [0.5, '0'], [1, `+${rng}`]] : coTicks(top, mode === 'm0' ? [1 / 9, 4 / 9, 1] : [25 / 220, 100 / 220, 1]);
     const sig = [st.lang, mode, o.hold, ...ticks.flat()].join('|');
     key.hidden = false;
@@ -737,15 +738,18 @@ export class UI {
       const m = maps[c.q === 'rho' ? 'rho' : 'T'], at = (x) => (x - m.lo) / (m.hi - m.lo) * 100;
       $('.bar', key).style.background = `linear-gradient(to right, ${m.stops.map(([x, col]) => `${col} ${Math.min(Math.max(at(x), 0), 100).toFixed(1)}%`).join(', ')})`;
       const sup = (v) => { const e = Math.round(Math.log10(v)); return `10${String(e).replace('-', '\u207b').replace(/\d/g, (d) => '\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079'[d])}`; };
-      $('.ticks', key).replaceChildren(...m.ticks.map((v) => tickOf(at(Math.log10(v)) / 100, c.q === 'rho' ? (v === 1 ? '1' : sup(v)) : String(v))));
+      // (a tick at the scale's low end stands for all that is less, which has the end's colour: the temperature's 30 K)
+      spec.ticks = m.ticks.map((v) => [at(Math.log10(v)) / 100, (Math.log10(v) > m.lo ? '' : '\u2264 ') + (c.q === 'rho' ? (v === 1 ? '1' : sup(v)) : v)]);
+      $('.ticks', key).replaceChildren(...spec.ticks.map(([u, t]) => tickOf(u, t)));
       spec.stops = m.stops.map(([x, col]) => [at(x) / 100, col]);
-      spec.ticks = m.ticks.map((v) => [at(Math.log10(v)) / 100, c.q === 'rho' ? (v === 1 ? '1' : sup(v)) : String(v)]);
     }
     // (the field lines' entry while they are drawn: not once their see-through leaves under 5 % of them, the old lineDrawn, disk3d.js L8488)
     // (the snow line's entry on the temperature's face alone, where it is drawn: shaders.js face)
     const sh = this.app.state.show, fl = sh.field && this.app.state.op[5] > 0.05 && this.app.state.look !== 'ion';
     const peb = !ion && !mhd && sh.pebbles && this.app.state.op[1] > 0.05;
-    if (face) spec.lines = [...(ion ? [['dec', w.decade], ...(sh.marks ? [['deep', w.deep]] : [])] : []), ...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ...(peb ? [['peb', w.peb]] : [])] : []), ...(fl ? [['fl', w.field]] : [])];
+    // (the greys of what stands close to the star, on a quantity's face, as the regions' key has their two: onFrame)
+    const mag = this.keyMag && c.q !== 'layers';
+    if (face) spec.lines = [...(ion ? [['dec', w.decade], ...(sh.marks ? [['deep', w.deep]] : [])] : []), ...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ...(peb ? [['peb', w.peb]] : [])] : []), ...(fl ? [['fl', w.field]] : []), ...(mag ? [['mag', w.mag]] : [])];
     $('.lines', key).replaceChildren(...spec.lines.map(([k, txt]) => h('div', {}, h('i', k === 'tau' ? {} : { class: k }), txt)));
     key.hidden = false;
   }
@@ -918,7 +922,8 @@ export class UI {
         // (the name, the value and the chip on a line, the slider the panel's width under them)
         return h('div', { class: 'param phys', 'data-k': k }, h('span', { class: 'name' }, subs(nm)), h('output', {}),
           h('button', { type: 'button', class: 'chip small', 'aria-label': wp.reset(spokenOf(nm)), on: { click: () => { this.app.setParam(k, parDef(k)); if (k === 'rOut') this.app.edgeAt(parDef(k)); } } }, wp.def), input);
-      }), g === 'wind' ? h('p', { class: 'note about' }, subs(wp.baseNote)) : null, h('p', { class: 'derived', 'data-g': g })));
+      }), g === 'wind' ? h('p', { class: 'note about' }, subs(wp.baseNote)) : null, h('p', { class: 'derived', 'data-g': g }),
+      g === 'wind' ? h('p', { class: 'note tooFast', role: 'status', hidden: true }) : null));
     }
     if (note && tab === 'disk') body.append(note);
     if (note) body.append(h('div', { class: 'panelRow' }, h('button', { type: 'button', class: 'chip resetAll', on: { click: () => this.app.setParams({}, false) } }, wp.resetAll)));
@@ -1129,11 +1134,18 @@ export class UI {
       for (const p of document.querySelectorAll('#panel .derived[data-g]')) {
         const g = p.dataset.g;
         const Q = g === 'disk' && toomreLeast();
-        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(this.e.model.snowLine()), t1: String(Math.round(d.tMid1)), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
+        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(this.e.model.snowLine()), t1: String(Math.round(this.e.model.tMidCut(1))), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
           : g === 'wind' && d.mdotStar != null ? wp.wind({ star: sci(d.mdotStar), mdot: sci(this.e.model.M.PAR.mdot), out: sci(d.mdotOut), rTI: au(d.rTI), rOut: this.app.numbers().rOut })
           : '';
         p.hidden = !p.textContent;
       }
+    }
+    // (the wind's group: values with which the gas at the disk's edge would have to come in faster than sound are no disk; the numbers stay as they are)
+    const fast = $('#panel .tooFast');
+    if (fast) {
+      const text = edgeInflow().mach > 1 ? wp.tooFast : '';
+      if (fast.textContent !== text) fast.textContent = text;
+      fast.hidden = !text;
     }
     if (made) {
       this.recaption();

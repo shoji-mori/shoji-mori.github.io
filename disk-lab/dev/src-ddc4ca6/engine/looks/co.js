@@ -6,8 +6,8 @@
 // intensity is the temperature where the line's optical depth along the ray, at the velocity looked at, reaches about one, high in
 // the disk. What emits, at each node (the old coGas):
 //   - the disk's gas down to the magnetosphere's edge (ss(0.95, 1.08 MAG_RT), not the dust's R_IN), with the planets' gaps, Keplerian
-//     at its height and slowed by the pressure gradient (d ln P / d ln R: the surface density's slope, the outer taper's and the
-//     gaps', and -7/4), flowing inward in the accretion layers (the mass budget's thin sheets, MFLUX: 1e-3 to 1e-2 of K c_s at their
+//     at its height and slowed by the pressure gradient, or sped up by it at a gap's outer wall (rotation, model/disk.js: with the gas's
+//     own thickness), flowing inward in the accretion layers (the mass budget's thin sheets, MFLUX: 1e-3 to 1e-2 of K c_s at their
 //     centres), at the model's temperature;
 //   - the wind's gas, CO_WIND of it (the CO partly dissociated by the starlight), moving along its field lines (the solution's
 //     velocity, fields.js wvR, wvP, wvZ), at the superheated grains' temperature in full starlight (tSurf);
@@ -17,7 +17,10 @@
 // the velocity and the temperature their density-weighted means, the wind's and the envelope's mixed in where they are more than
 // 1e-3 of the disk's. CO is dissociated where the gas is thin (ln rho, the model's units, from -7 down to -10: the disk's CO surface
 // at z/R 0.15-0.2 and its outer edge near 35 au), and the whole is faded over an ellipsoid inside the old observed looks' cylinder,
-// (R / 40)^2 + (z / 30)^2 from 0.75 to 0.98. The line's width sigma^2 = kT / m_CO + alpha_t c_s^2 (CO_TH2, CO_CS2; alpha_t the
+// (R / 40)^2 + (z / 30)^2 from 0.75 to 0.98. For a disk of more than 30 au the ellipsoid's axes are longer in proportion (reachK), and
+// past the old one's end the two densities fall as the disk's thickness rises: what shields the CO is the column of gas over it (at
+// ln rho -8.5 it is 0.08 g cm^-2 at 10 au, 0.4 at 30 and would be 2.8 at 90). With them as they are nearer in, a disk of 300 au was
+// opaque in the line to 0.6 of its radius, where the default's is to 1.3. The line's width sigma^2 = kT / m_CO + alpha_t c_s^2 (CO_TH2, CO_CS2; alpha_t the
 // model's own turbulence by region, coAlphaJS). The profile normalized by its area: K_CO is the line-centre opacity (per au, per
 // unit of the model's density) of a line CO_WREF wide, a line sigma wide has K_CO CO_WREF / sigma at its centre. The pebbles at the
 // midplane absorb the line from behind them as a sheet (the old's in this look: K_MM, the millimetre look's opacity, continuum
@@ -44,14 +47,14 @@
 // place those of the side. The body and vel tables then hold both sides, the lower side's rows after the upper's (sides: 2),
 // which the march reads by the sign of the point's height (shaders.js ASYM).
 
-import { M, state, gapLnAll, envLnRho0, asymSm, accW, accK } from '../../model/disk.js';
+import { M, state, gapLnAll, rotation, envLnRho0, asymSm, accW, accK, reachK } from '../../model/disk.js';
 import { MODEL_UNITS, envRhoDrawn } from '../fields.js';
 
 const { AU, SIG1, RHO_U } = MODEL_UNITS;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const K_CO = 6000, CO_WIND = 0.3, CO_WREF = 0.251, CO_TH2 = 2.9684e-4, CO_CS2 = 3.5255e-3;
-const CO_SH = [-7, -10];                  // ln rho (the model's units): the CO shielded above the first, dissociated below the second
-const OBS = [40, 30];                     // the old observed looks' cylinder (RB_OBS, ZB_OBS): the ellipsoid's axes
+const CO_SH = [-7, -10], CO_END = 39.2;   // ln rho (the model's units): the CO shielded above the first, dissociated below the second; the radius (au) they were set out to
+const OBS = [40, 30];                     // the old observed looks' cylinder (RB_OBS, ZB_OBS): the ellipsoid's axes, times reachK
 const K_MM = 40;                          // the pebbles' millimetre opacity (the model's units, as looks/mm.js)
 const SQ2PI = Math.sqrt(2 * Math.PI);
 
@@ -66,18 +69,17 @@ export const CO_LOOK = {
   m0: 730,          // CO_M0_JS: moment 0's, K km/s
   vmax: 24,         // the farthest channel, km/s either way (the page's slider spans half of it until a faster one is looked at)
   mask: 0.02,       // CO_MASK: moment 1 left out where moment 0 is under this share of its base
-  rmax: 50,         // the sphere marched: the ellipsoid of the line's gas lies inside it
+  rmax: 50,         // the sphere marched (times reachK): the ellipsoid of the line's gas lies inside it
   draws: ['gas', 'wind', 'env']   // the show panel's switches that act in this look: the line's components
 };
 
 // the superheated grains' temperature in full starlight (the old tSurf)
 const tSurf = (r) => M.subCapJS(Math.pow(M.THERMO.KDS5 * state.lum / (r * r), 0.2));
-// d ln Sigma / d ln R of the planets' gaps (the old gapT's slope; here from the factor itself, the walls being linear in R)
-const gapSlope = (R) => { const e = 1e-4; return (gapLnAll(R * Math.exp(e)) - gapLnAll(R * Math.exp(-e))) / (2 * e); };
 
 export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, env: true }) {
   const t0 = performance.now();
   const { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV, S = F.low ? 2 : 1;
+  const reach = reachK(), [aR, aZ] = OBS.map((x) => x * reach);
   const body = new Float32Array(4 * N * S), vel = new Float32Array(4 * N * S), sheet = new Float32Array(4 * NR);
   // (the accretion layers' weights times their inflow, upper and lower, and their sum: the old uAcc, uAccV and ks, L4230; 2, 2
   // and 4 with the symmetric wind, 0, 4 and 4 with the asymmetry; fA, the asymmetry's share, the old asymF())
@@ -87,21 +89,23 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   const envK = Math.exp(envLnRho0) / envRhoDrawn() / RHO_U;   // F.env (g cm^-3, as drawn) to the infall rate's density (the model's units)
   const lnEnvTop = envLnRho0 + Math.log(20) + 6.9;              // the disk's gas under 1e3 x 20 rho0 (r / r_c)^-3/2: the envelope's gas counts
   // What depends on the cylinder's radius alone, in a table over ln R (4096 nodes 0.3 % apart, read linearly): the gaps' ln factor,
-  // the outer taper's, the pressure gradient's share of v_phi (the old coGas: 1 + h^2 (d ln Sigma / d ln R - 7/4) / 2), the
+  // the outer taper's, the gas's speed over Kepler's by the pressure gradient (rotation, model/disk.js), the
   // accretion layers' strength and heights (z/H) and their sheets (MFLUX, P-B': Sigma_s over the gas's density there, its
   // density applied per node), the gas's inner edge at the magnetosphere, and the radial parts of the model's turbulence by
-  // region (coAlphaJS: the thermally ionized share, the dead zone's top and the disk's base in H, the outer disk's turbulence)
+  // region (coAlphaJS: the thermally ionized share, the dead zone's top and the disk's base in H, the outer disk's turbulence), and by how
+  // much ln rho may be lower for the CO to be shielded as well as at the old ellipsoid's end (for a disk whose line goes on beyond it)
   const NQ = 4096, Q0 = Math.log(0.004), Q1 = Math.log(2500), dQ = (Q1 - Q0) / (NQ - 1);
   const tab = {};
-  for (const n of ['gl', 'cut', 'pg', 'acc', 'zu', 'zl', 'sheet', 'edge', 'm', 'zk', 'zb', 'ot']) tab[n] = new Float64Array(NQ);
+  for (const n of ['gl', 'cut', 'pg', 'acc', 'zu', 'zl', 'sheet', 'edge', 'm', 'zk', 'zb', 'ot', 'thick']) tab[n] = new Float64Array(NQ);
   for (let q = 0; q < NQ; q++) {
     const R = Math.exp(Q0 + q * dQ), H = M.Hof(R), h = H / R;
     tab.gl[q] = gapLnAll(R); tab.cut[q] = M.cutOut(R);
-    tab.pg[q] = 1 + 0.5 * h * h * (-1 - M.cutSlope(R) + gapSlope(R) - 1.75);
+    tab.pg[q] = rotation(R);
     tab.acc[q] = M.accAmpJS(R); tab.zu[q] = M.zAccHJS(R); tab.zl[q] = M.zAccLowJS(R, fA);
     tab.sheet[q] = MF.on ? MFLUX.K * M.mdotAccJS(R) / (39.478418 * Math.max(ks, 1e-3) * h * Math.sqrt(R)) / (2.5066 * ACC.W * H) : 0;
     tab.edge[q] = ss(0.95 * RT, 1.08 * RT, R);
     tab.m[q] = M.mriAmpJS(R); tab.zk[q] = M.zKinkHJS(R); tab.zb[q] = M.zBase(R) / H; tab.ot[q] = ss(NONIDEAL.R_OT[0], NONIDEAL.R_OT[1], R);
+    tab.thick[q] = reach > 1 ? Math.max(0, Math.log(H / M.Hof(CO_END))) : 0;
   }
   let q0 = 0, qf = 0;
   const at = (a) => a[q0] + (a[q0 + 1] - a[q0]) * qf;
@@ -110,7 +114,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
     q0 = x | 0; qf = x - q0;
     const lnR = Math.log(R), H = M.Hof(R), h = H / R, vk = 29.78 / Math.sqrt(R);
     return { lnR, H, h, vk, cs: h * vk, gl: at(tab.gl), cut: at(tab.cut), pg: at(tab.pg), acc: at(tab.acc), zu: at(tab.zu), zl: at(tab.zl),
-      sheet: at(tab.sheet), edge: at(tab.edge), m: at(tab.m), zk: at(tab.zk), zb: at(tab.zb), ot: at(tab.ot) };
+      sheet: at(tab.sheet), edge: at(tab.edge), m: at(tab.m), zk: at(tab.zk), zb: at(tab.zb), ot: at(tab.ot), thick: at(tab.thick) };
   };
   // alpha_t at z/H zh (coAlphaJS's: the inner disk's where the MRI stirs the whole column; elsewhere the dead zone's below its top
   // and the outer disk's above it; none in the accretion layers nor above the disk's base)
@@ -130,7 +134,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
         const c = perR(R), zh = z / c.H, zs = low ? -zh : zh;
         // the disk's gas (the model's units) and its CO
         const rhoD = zh < 40 ? Math.exp(-c.lnR - c.cut + c.gl - 0.5 * zh * zh) / (SQ2PI * c.H) * c.edge : 0;
-        const rD = comp.gas && rhoD > 0 ? rhoD * ss(CO_SH[1], CO_SH[0], Math.log(rhoD)) : 0;
+        const rD = comp.gas && rhoD > 0 ? rhoD * ss(CO_SH[1], CO_SH[0], Math.log(rhoD) + c.thick) : 0;
         // the wind's
         const rhoW = F.wind[k] / RHO_U;
         const rW = comp.wind && rhoW > 0 ? CO_WIND * rhoW * ss(CO_SH[1], CO_SH[0], Math.log(rhoW)) : 0;
@@ -164,7 +168,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
         }
         // the line's width, and the line-centre opacity of the CO (faded over the ellipsoid; none inside 0.9 MAG_RT of the axis)
         const w = Math.sqrt((CO_TH2 + CO_CS2 * alphaOf(c, zs)) * Math.max(T, 5));
-        const fE = R > 0.9 * RT ? 1 - ss(0.75, 0.98, Math.hypot(R / OBS[0], z / OBS[1])) : 0;
+        const fE = R > 0.9 * RT ? 1 - ss(0.75, 0.98, Math.hypot(R / aR, z / aZ)) : 0;
         const rS = rD + rW + rE, kL = K_CO * fE * CO_WREF / w * rS;
         body[k4] = kL > 1e-35 ? Math.log(kL) : -80;
         body[k4 + 1] = T;
@@ -191,7 +195,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
       skin: { data: sheet, norm: [0, 0, 0, 0], w: NR, h: 1 },
       flow: { data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 } },   // (none: the renderer binds a table to every slot)
     uniforms: { mode: 4, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: [1, 1, 1], occK: 0,
-      star: 0, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax },
+      star: 0, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax * reach, reach },
     comp,
     ...(S === 2 ? { sides: 2 } : {}),
     ms: Math.round(performance.now() - t0)

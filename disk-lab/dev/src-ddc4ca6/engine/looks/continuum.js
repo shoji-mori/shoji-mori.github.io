@@ -24,6 +24,9 @@
 // white, and nearly black from afar. The table is set from the exposures at which the picture is well filled at its distance with its
 // bright parts not yet white, measured at elevations of 14 to 45 degrees with the default star; around the whole disk (54 to 100 au) it
 // is the old gain. With it goes 0.6 of the finish, where the old engine kept a plain stretch: the waves and the gaps read better.
+// In visible light a disk larger than the default one is exposed as the default one at the same share of its radius (reach; engine.js
+// gain): its skin's light at 0.3 to 1 of its radius is 0.5 to 1.3 times the default disk's there (the old Eabs falls slowly beyond 6 au).
+// The mid-infrared's light is where the default disk's is, whatever the radius, and keeps the table as it is.
 //
 // The tables (the march's, shaders.js). Visible light, body a: the extinction (the gas, the wind, the pebbles); skin r, g: the
 // single and the diffuse scattered light (the phase function and SCAT_COL the march's), a: the same extinction (what dims the star,
@@ -42,7 +45,7 @@
 import { makeTable } from '../tables.js';
 import { skinColumns } from './model.js';
 import { eabs } from '../fields.js';
-import { M, state, R_OUT_SPEC } from '../../model/disk.js';
+import { M, state, R_OUT_SPEC, reachK } from '../../model/disk.js';
 
 const AU = 1.496e13, SIG1 = 1700;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -89,9 +92,10 @@ const tSurf = (R) => M.subCapJS(Math.pow(M.THERMO.KDS5 * state.lum / (R * R), 0.
 const mirPlanck = (T) => { const b = (Math.exp(1439 / 300) - 1) / (Math.exp(1439 / Math.max(T, 20)) - 1); return b / (1 + b / 6); };
 const mirColor = (T) => { const u = ss(150, 700, T); return [0.85 + 0.15 * u, 0.16 + 0.48 * u, 0.06 + 0.20 * u]; };
 // the cylinder for the disk's radius: the lit tail it was fitted to is the taper's, whose shape goes with R_c = R_OUT (model/disk.js),
-// so in proportion to R_OUT over the old engine's 30 au, within the old page's own range for it (its ?obscyl=, OBS_CT_DEF: from 30
-// by 20 au to the wind's cylinder); at 30 au the old's
-const obsCt = () => OBS_CT.map((x, i) => Math.min(Math.max(x * M.MODEL.R_OUT / R_OUT_SPEC.def, M.OBS_CT_DEF.MIN[i]), M.OBS_CT_DEF.MAX[i]));
+// so in proportion to R_OUT over the old engine's 30 au, not under the least the old page allowed (its ?obscyl=, OBS_CT_DEF: 30 by 20
+// au); at 30 au the old's. (Until 2026-12-30 not over the old page's most either, the wind's cylinder of 136 by 102 au, which cut off
+// the outer part of a disk of more than 64 au)
+const obsCt = () => OBS_CT.map((x, i) => Math.max(x * M.MODEL.R_OUT / R_OUT_SPEC.def, M.OBS_CT_DEF.MIN[i]));
 const fade = (R, z, ct) => (1 - ss(OBS_FADE * ct[0], ct[0], R)) * (1 - ss(OBS_FADE * ct[1], ct[1], Math.abs(z)));
 const empty = () => ({ data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 });
 
@@ -148,7 +152,7 @@ export function bakeContinuumLook(F, look, comp = null, apart = false) {
   if (low) nodes(F.low, ...low, N);
   const uniforms = vis
     ? { mode: 1, lit: look.lit, g: look.g, envCol: look.envCol, windCol: look.windCol, jetCol: look.jetCol, ext: EXT, occK: 0,
-      star: look.star, expo: look.expo, jet: look.jet, haze: 0, finish: look.finish }
+      star: look.star, expo: look.expo, reach: reachK(), jet: look.jet, haze: 0, finish: look.finish }
     : { mode: 2, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: EXT, occK: 0,
       star: look.star, expo: look.expo, jet: look.jet, haze: 0, finish: look.finish };
   return {

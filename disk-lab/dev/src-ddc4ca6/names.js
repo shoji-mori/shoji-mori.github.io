@@ -5,7 +5,7 @@
 // (engine.js seen).
 
 import { DISK_OFF } from './layout.js';
-import { PEB_L, PEB_N, ionAt } from './engine/face.js';
+import { PEB_L, PEB_N, pebSpan, ionAt } from './engine/face.js';
 import { RING } from './engine/lines.js';
 import { PC, MASSIVE_U, STREAMERS, AROUND_DEF, mainAt, onLane, frontOf, frontApart, hasEnvelope } from './engine/surroundings.js';
 import { NEAR, ARMS, LOCAL, KPC, sunAt, centreAt, toDisk, fromSolar, today } from './engine/where.js';
@@ -59,8 +59,9 @@ export function names(e, app) {
   // The gap: of the planet looked at, along its orbit toward the eye; else of the outermost in sight that clears half its gas, on the
   // side nearest the eye and a little above the midplane, as the light the eye sees there comes from (the millimetre's from the
   // midplane, and what an eye in the gas sees: the lane between the pebbles' rings, which closes to one that looks along it). Whether
-  // a planet has one, and a ring of pebbles outside it, is asked of the model, as the places' words ask it (model/disk.js gapOpen, ringLies)
-  const gapped = () => planets(e.model.gapOpen);
+  // a planet has one, and a ring of pebbles outside it, is asked of the model, as the places' words ask it (model/disk.js gapOpen, ringLies);
+  // in the millimetre, whose gap is the lane in the pebbles, only where there are pebbles to show it (laneOpen)
+  const gapped = () => planets(mode() === 3 ? e.model.laneOpen : e.model.gapOpen);
   const gapAt = (v) => {
     const all = gapped(), near = lookedAt(all, v);
     if (near) return beside(near.i, near.p.a, 0.1, v);
@@ -91,7 +92,7 @@ export function names(e, app) {
     const { snow, mid } = e.face, f = 0.5 * span(v) / snow.r;
     if (f < 1.6) return on(snow.r, side(v), snow.top * (0.6 + 0.4 * Math.max(0, (f - 1) / 0.6)));
     const R = Math.min(snow.r * f / 1.6, 0.9 * snow.last[0], 1.1 * e.model.MODEL.R_OUT);
-    const u = (Math.log(R) - PEB_L[0]) / PEB_L[1] * (PEB_N - 1), i = Math.floor(u);
+    const u = (Math.log(R) - PEB_L[0]) / pebSpan(e.face.rc) * (PEB_N - 1), i = Math.floor(u);
     return on(R, side(v), mid[2 * i + 1] + (mid[2 * i + 3] - mid[2 * i + 1]) * (u - i));
   };
 

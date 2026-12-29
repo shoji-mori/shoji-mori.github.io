@@ -8,7 +8,7 @@ import { makeGrid } from './grid.js';
 import { MODEL_LOOK } from './looks/model.js';
 import { LOOKS, isModelLook } from './looks/index.js';
 import { Renderer, CUT_QS } from './renderer.js';
-import { faceAlpha, FACE_OPACITY } from './face.js';
+import { faceAlpha, faceReach, FACE_OPACITY } from './face.js';
 import { LOOK_OF_MODE } from './beam.js';
 import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
 import { shiftOf } from './where.js';
@@ -607,7 +607,7 @@ export class Engine {
     for (let i = 0; i < n; i++) { if (L[i] > T) over++; if (L[i] > 0.05) lit++; }
     // (hardly any gas in the picture moves at the channel's velocity, on less than 3 % of it, or of the disk where that is small in it:
     // the key says so, ui.js coKey)
-    co.none = co.mode === 'chan' && lit < 0.03 * n * Math.min(1, (30 / (this.view.d * Math.tan(FOV * Math.PI / 360))) ** 2);
+    co.none = co.mode === 'chan' && lit < 0.03 * n * Math.min(1, (30 * Model.reachK() / (this.view.d * Math.tan(FOV * Math.PI / 360))) ** 2);
     let goal = 1;
     if (over / n > 0.02) { const s = Float32Array.from(L).sort(); goal = Math.min(250, Math.max(1, s[Math.min(n - 1, Math.floor(0.99 * n))] / T)); }
     if (Math.abs(goal / co.goal - 1) < 0.02) return false;
@@ -645,7 +645,13 @@ export class Engine {
   gain(cam) {
     const T = this.r.look && this.r.look.expo;
     if (!T) return 1;
-    const R = Math.hypot(...cam.pos.map((x, i) => x + cam.d * cam.fwd[i])), d = Math.hypot(cam.d * Math.min(1, cam.tanX / cam.tanY), 5 * R);
+    const R = Math.hypot(...cam.pos.map((x, i) => x + cam.d * cam.fwd[i])), far = Math.hypot(cam.d * Math.min(1, cam.tanX / cam.tanY), 5 * R);
+    // (A look whose light goes on to the edge of a disk larger than the default one, visible light's (reach: the disk's radius over the
+    // default's, looks/continuum.js): the table is the default disk's, which fills the picture from 54 au and is small in it from
+    // farther, where the table rises for the faint light about it. A disk k times as large fills the picture to k times that distance:
+    // the exposure stays the one at 54 au until there, and from there on is the default's from k times nearer. With the table alone a
+    // disk of 300 au, seen whole, had 7 times the default disk's exposure.)
+    const k = this.r.look.reach || 1, d = Math.min(far, Math.max(54, far / k));
     const x = Math.log(Math.min(Math.max(d, T[0][0]), T[T.length - 1][0]));
     let i = 1;
     while (i < T.length - 1 && x > Math.log(T[i][0])) i++;
@@ -1213,7 +1219,7 @@ export class Engine {
   }
   // the face's quantity as the display pass numbers it (0: the cut alone) and what else its opacity takes (faceAlpha's o)
   faceQ(cut = this.r.cut) { return CUT_QS[cut.q] ?? 1; }
-  faceOpt() { const o = this.r.opt; return { magVis: this.r.magVis || 0, faceR: o.faceR ?? 80, jet: o.show[3] > 0 && o.jet > 0 }; }
+  faceOpt() { const o = this.r.opt; return { magVis: this.r.magVis || 0, faceR: o.faceR ?? faceReach(this.face?.rc), jet: o.show[3] > 0 && o.jet > 0 }; }
 
   // The automatic exposure, the old engine's rule (its AE: TARGET 0.46, BLOWN 0.02, PEAK 0.6, UP 8, MIN 0.01): the look is made
   // for an exposure of 1, which a view keeps unless the picture is too bright, its mean display level over 0.46 or more than 2%

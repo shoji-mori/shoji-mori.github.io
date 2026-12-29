@@ -44,7 +44,7 @@
 //   b  ln of the radius (au) where that line leaves the disk's base (fields.js: r0): the disk's inner edge there, ss(0.8 R_IN,
 //      1.3 R_IN), goes with the line's gas and its pressure (the old wind map's; the march's grains, none inside 2.5 R_IN, are
 //      not the face's)
-// mid: on PEB_N points even in ln R from 0.05 to 100 au, the pebbles along the midplane relative to the smooth disk's, with their
+// mid: on PEB_N points even in ln R from 0.05 to 100 au (farther for a disk of more than 30 au: pebSpan), the pebbles along the midplane relative to the smooth disk's, with their
 // own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock inside the snow line, ice outside, thick where they pile up,
 // where this is above 0.3 and inside 31 au), and the snow surface's height (au; the old zIce, held at its ends beyond them): the
 // snow line is drawn where it equals |z|, smooth between the points, where the temperature's own contour, steep across the grid's
@@ -54,14 +54,14 @@
 // (mriAmp > 0.5), the accretion layer where its weight on the upper side times accAmp passes 0.5, the weak turbulence beyond the
 // middle of R_OT (outerAmp > 0.5).
 
-import { M as MODEL_M } from '../model/disk.js';
+import { M as MODEL_M, reachK } from '../model/disk.js';
 import { MODEL_UNITS, envRhoDrawn, surfaceIceRadius } from './fields.js';
 import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
 import { against, diffusivities, fieldAt } from '../model/coupling.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
-const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
+const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, WIND: [M.RB_JS, M.ZB_JS], JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
 
 // what flux's red has taken off (the display pass's footRef, shaders.js, adds it back): lnr, a node's ln r, and v, its row from 0 at
 // the midplane to 1 on the axis, where the feet of the lines that pass are near half an au
@@ -87,8 +87,8 @@ export function buildFace(F, D) {
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
   const ion = new Float32Array(4 * N * S), mhd = new Float32Array(2 * N * S), env1 = perEnv(), fields = new Map();
-  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio)
-  const fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), 200))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), 1e-6)); return B; };
+  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio; the same beyond where no gas is left)
+  const rGas = 200 * reachK(M.ENV.RC), fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), rGas))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), 1e-6)); return B; };
   const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
@@ -152,7 +152,7 @@ export function buildFace(F, D) {
   // another, hardly above the midplane) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
   // rIceS, where even the lit surface is colder. The display pass draws the straight parts as segments and the surface as the
   // contour of its height, so that no steep ramp between the table's points stands in for a straight part (its ends overshot)
-  const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = surfaceIceRadius(lum);
+  const mid = new Float32Array(2 * PEB_N), span = pebSpan(M.ENV.RC), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = surfaceIceRadius(lum);
   const zIce = (R) => {
     const top = D.zOfTau(R, -4.6), H = M.Hof(R), f = (zz) => D.tempAt(R, zz / H, D.lnTauJS(R, zz), lum) - TICE;
     if (isNaN(top) || f(0) >= 0 || f(top) < 0) return NaN;
@@ -170,7 +170,7 @@ export function buildFace(F, D) {
   const ends = (R) => D.zOfTau(R, -4.6) || 0;
   const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, ends(rSn)] } : { r: rSn, top: z1, last, end: [rIceS, ends(rIceS)] };
   for (let i = 0; i < PEB_N; i++) {
-    const R = Math.exp(PEB_L[0] + PEB_L[1] * i / (PEB_N - 1));
+    const R = Math.exp(PEB_L[0] + span * i / (PEB_N - 1));
     mid[2 * i] = D.pebbleAll(R) * M.pebEdge(R);
     mid[2 * i + 1] = R <= R1 ? snow.top : R >= snow.last[0] ? snow.last[1] : zIce(R);
   }
@@ -186,8 +186,11 @@ export function buildFace(F, D) {
   return { data, lay, flux, ion, mhd, heat: Math.log10(heatT() / 160), mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
 }
 // The snow surface can reach 70.2 au at 20 solar luminosities. Preserve at least
-// the previous log resolution of the pebble channel (512 nodes up to 40 au).
-export const PEB_N = 1024, PEB_L = [Math.log(0.05), Math.log(100 / 0.05)];
+// the previous log resolution of the pebble channel (512 nodes up to 40 au). The points' span in ln R goes with the radius rc of a disk of
+// more than 30 au (1000 au for 300: 1 % of the radius between two points, in place of 0.7).
+export const PEB_N = 1024, PEB_L = [Math.log(0.05), Math.log(100 / 0.05)], pebSpan = (rc) => PEB_L[1] + Math.log(reachK(rc));
+// The radius (au) that the face of a disk of the radius rc is painted to.
+export const faceReach = (rc) => 80 * reachK(rc);
 
 // How much of the disk is left at R (au) on the cut's face, for a disk of radius rc: its gas ends in a steep cutoff, exp -(R/rc)^3, and
 // from about 1.3 rc on the envelope's falling gas is the denser. The temperature's face and the regions' had no such end: they went on
@@ -211,18 +214,20 @@ export function faceAlpha(face, grid, q, C, o) {
   const lsum = (x, y) => Math.max(x, y) + Math.log10(1 + Math.pow(10, -Math.abs(x - y)));
   const inner = sm(0.8 * R_IN, 1.3 * R_IN, Math.exp(at(face.flux, 2))), ex = at(face.lay, 3) + Math.log(Math.max(inner, 1e-30));
   const shW = sm(-FACE_K.EXCL_W, FACE_K.EXCL_W, ex), ldw = lsum(at(face.data, 3), at(face.flux, 1) + Math.log10(Math.max(inner * shW, 1e-30)));
-  const la = lsum(ldw, at(face.data, 2) + Math.log10(Math.max(1 - shW * inner, 1e-30)));
-  if (q === 2) return sm(-10.5, -9.5, la) * reach;
+  const le = at(face.data, 2) + Math.log10(Math.max(1 - shW * inner, 1e-30)), la = lsum(ldw, le);
+  // (the wind's part toward the end of its cylinder: windEnd in shaders.js)
+  const lo = q === 2 ? -10.5 : -11.5, k = (1 - sm(0.85, 1, az / FACE_K.WIND[1])) * (1 - sm(0.85, 1, R / FACE_K.WIND[0])), kw = k + (1 - k) * sm(lo, lo + 1, lsum(at(face.data, 3), le)) / Math.max(sm(lo, lo + 1, la), 1e-6);
+  if (q === 2) return sm(-10.5, -9.5, la) * kw * reach;
   const xl = at(face.data, 1) * Math.LN10;
   const left = diskShare(R, face.rc ?? MODEL_M.ENV.RC);
   // (what ionizes the gas: the whole disk, and the wind and the envelope over it as thinly as on the regions' face)
-  if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la); return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin + (out - thin) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
+  if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la) * kw; return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin * kw + (out - thin * kw) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
   if (q !== 3) return left * sm(-6, -4.5, xl) * Math.max(hole, o.magVis * sm(FACE_K.MAG_RT * 0.95, FACE_K.MAG_RT * 1.08, R)) * reach;
   let al = LAYERS.A.ENV + (1 - LAYERS.A.ENV) * left;
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
   else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
-    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
-    al = env + (LAYERS.A.WIND - env) * (ex > 0 ? sm(-11.5, -10.5, ldw) : 0);
+    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la) * kw;
+    al = env + (LAYERS.A.WIND * kw - env) * (ex > 0 ? sm(-11.5, -10.5, ldw) : 0);
   }
   return al * hole * reach;
 }
@@ -255,6 +260,11 @@ export const LAYERS = {
   MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#ff6a9a',
   A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9, ION: 0.26, MHD: 0.1 }
 };
+// ... and where a cut shows a quantity: it is computed neither for the magnetosphere nor for the gas falling to the star, which have two greys there, no
+// colour of any quantity's (at least 7.8 from every one in OKLab x 100, 19 from each other). As opaque as the quantity's own colours: through the
+// regions' see-through ones the curtains' pink and the closed region's purple behind the face would give the greys a hue. (Until 2026-12-30
+// they were in the regions' colours, whose purple is all but Ohm's below)
+export const GREYS = { MAG: '#686868', STREAM: '#a0a0a0' };
 // the ways the field slips through the gas (q 5), by which particles it holds: neither (Ohm's), the electrons (Hall's), the ions too (ambipolar); and where there
 // are so many of them that it hardly slips (ideal). (Told apart by colour-blind eyes too: 10 at the least in OKLab)
 export const MHD = { ohm: '#6b5bb5', hall: '#2fa3bf', ambi: '#d9a83c', ideal: '#d2563f' };

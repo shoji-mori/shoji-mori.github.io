@@ -30,6 +30,20 @@ export const GOLDEN = Math.PI * (3 - Math.sqrt(5));   // the angle from a plane'
 // 60 au with R_c 30 au, past the half float's 65504 beyond some 3 R_c (at 10 au the map reaches 6 R_c, a down to -213), infinite in
 // the map and not a number in the march, the whole picture black. (With R_c from 30 au up, 2 R_c is at the map's edge or past it:
 // nothing changes.)
+// Where a is small but positive the law fails in the same way, and in a gap too: the gap's ln is in its a. A depth along a ray can only grow outward, and the law's does for
+// a > 2.5 alone (d ln tau* / d ln R = a / 2 - 1.25 at the place itself). Below, more gas in front let more light through: at 1 au in the
+// gap of 3 Jupiter masses at 1.15 au, its viscosity 1e-5 (a = -6.5), e^41 times as much, white lumps where nothing is but 4e-7 of the
+// gas. The light there has come over the disk inside the gap, or straight from the star, and what the gap itself holds on the last half
+// of the way can take from it no more than its own depth. So where a is under 2.5 the ray looked along is not lower than the lowest one
+// that the law is for, theta^2 = 2 h^2 2.5, with the depth that the gas leaves on it, e^(a - 2.5) in place of 1: the light at most e^0.16
+// of the smooth gas's, and in a deep gap the same whatever the eddies, as it comes out integrated through the model's gas
+// (tools/looks.test.mjs).
+//   The disk's own thin outer part is such a place too, past some 1.1 R_c (33 au with R_c 30 au): there the eddies' shadows had the law's
+// wrong sign, and its growth: at 45 au gas 1.5 times as dense in front doubled the light and half as dense halved it, where along the rays
+// through the model's gas they change it by a tenth, the other way. Held as in a gap, the shadows are on the right side and fade out as
+// the gas thins (at 45 au a hundredth of the light, less than the rays' tenth). The wind's place, seen from the side, changed by up to 22
+// levels at the disk's rim; the first page and the planet's place by none.
+// (Left out: the shadows that the gas at a gap's inner wall casts on it, 0.6 to 1.3 of the light just past that wall.)
 const swapOnce = (src, a, b) => {
   const i = src.indexOf(a);
   if (i < 0 || src.indexOf(a, i + 1) >= 0) throw new GLError('disk map: the shader text to change is not there once: ' + a);
@@ -81,8 +95,10 @@ function source() {
   src = swapOnce(src, 'const vec4 CREST_V = CREST;', '#define CREST_V uCrest');
   // (the map's outer end goes with the disk's: mapSpan)
   src = swapOnce(src, ', LNR_SPAN = ' + G(Math.log(60 / 0.05)) + ';', ';\nuniform float uSpan;\n#define LNR_SPAN uSpan\n');
+  src = swapOnce(src, 'float aR = LNTAU1 - 1.25 * lnR - cutOut(R) + gapLn(R);',
+    'float a0 = LNTAU1 - 1.25 * lnR - cutOut(R), aG = a0 + gapLn(R), aR = max(aG, 2.5);');
   src = swapOnce(src, 'float dtau = 0.0, rPrev = 1.0;\n  for (int k = 1; k <= 5; k++) {',
-    'float dtau = 0.0, rPrev = 1.0, shade = 1.0 - smoothstep(uEdge.z - 0.02 * LNR_SPAN, uEdge.z, lnR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
+    'float dtau = 0.0, rPrev = 1.0, shade = (1.0 - smoothstep(uEdge.z - 0.02 * LNR_SPAN, uEdge.z, lnR)) * exp(aG - aR);\n  if (shade > 0.0) for (int k = 1; k <= 5; k++) {');
   src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
   // (the second layer: in place of the accretion layers' streaks, which the old march drew only with ?acclayer=1 and this one does not)
   src = swapOnce(src, 'void main(){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;\n  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;',

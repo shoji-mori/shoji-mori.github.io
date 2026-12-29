@@ -46,8 +46,8 @@ const ss = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a)));
 export const centred = (d) => ss(Math.log(1.45), Math.log(11.8), Math.log(d * TAN / KPC));
 export function shiftOf(d, t, kind) { const w = centred(d); return w > 0 ? add(centreAt(kind), t, -1).map((x) => x * w) : [0, 0, 0]; }
 
-// The dark clouds near the Sun, for the picture between some 10 pc and 1 kpc: Galactic longitude and latitude, the median of the distances
-// (pc) of Zucker et al. 2020 (A&A 633, A51, table A.1) for the cloud, and a radius (pc) that is this page's, about the cloud's extent on
+// The dark clouds near the Sun, for the picture between some 10 pc and 1 kpc: Galactic longitude and latitude, a distance (pc) that stands for
+// those of the cloud's sightlines in Zucker et al. 2020 (A&A 633, A51, table A.1; not their median: Taurus's ten have 148 pc, here 141), and a radius (pc) that is this page's, about the cloud's extent on
 // the sky. k: how much dust, the page's too. id: named in the picture (words.js)
 // (Cygnus X is the cloud at l = 80, 1214 pc: the table's CygnusX; the one at 84.5, 800 pc is the table's North America, unnamed here.
 // Until 2026-12-30 the name stood on the latter)

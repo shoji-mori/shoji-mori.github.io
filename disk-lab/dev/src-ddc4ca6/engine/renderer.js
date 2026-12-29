@@ -3,7 +3,7 @@
 import { program, made, FULLSCREEN_VS, texture, target, drawable, freeTarget, bindTex, GLError } from './gl.js';
 import { marchFS, showFS, LIVE_FS, KEPT_FS, METER_FS, CO_METER_FS, BLUR_FS, BEAM_FS } from './shaders.js';
 import { beamAu, FWHM_SIGMA, LOOK_OF_MODE } from './beam.js';
-import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
+import { FACE_MAPS, mapTexels, FACE_OPACITY, pebSpan, faceReach } from './face.js';
 import { DiskMap, mapSpan } from './diskmap.js';
 import { Exposure } from './expose.js';
 import { M, asymSm, Omega, snowLine } from '../model/disk.js';
@@ -448,6 +448,7 @@ export class Renderer {
     gl.uniform1f(m.u.uRmax, lk.rmax ?? o.rmax);
     gl.uniform1i(m.u.uCoMode, o.co.mode === 'chan' ? 0 : 1);
     gl.uniform1f(m.u.uCoV, o.co.v);
+    gl.uniform1f(m.u.uCoR, lk.reach ?? 1);
     gl.uniform1f(m.u.uCoDith, (CO_SPREAD[i % 16] + 0.5) / 16 - 0.5);
     gl.uniform4fv(m.u.uCoMarch, o.coMarch);
     gl.uniform1f(m.u.uTmax, o.far * cam.d);
@@ -774,7 +775,7 @@ export class Renderer {
     gl.uniform1i(s.u.uCutQ, q);
     gl.uniform2fv(s.u.uCutK, this.cutPaint(cam));
     gl.uniform1f(s.u.uFaceA, o.faceA ?? FACE_OPACITY);
-    gl.uniform1f(s.u.uFaceR, o.faceR ?? 80);
+    gl.uniform1f(s.u.uFaceR, o.faceR ?? faceReach(this.faceU?.rc));
     if (this.faceT) {
       give(gl, s, 'uFace', this.faceT.tex);
       give(gl, s, 'uLay', this.layT.tex);
@@ -789,6 +790,7 @@ export class Renderer {
       if (s.u.uLayLow) gl.uniform1f(s.u.uLayLow, this.faceU.low);   // (the lower side's, in the variant for the one-sided wind)
       gl.uniform3fv(s.u.uCrest, this.faceU.crest);
       gl.uniform1f(s.u.uEnvRc, this.faceU.rc);   // (the envelope's cavity: Ulrich's r_c, the disk's radius, of the face's model)
+      gl.uniform1f(s.u.uPebSpan, +pebSpan(this.faceU.rc).toFixed(6));
     }
     gl.uniform1f(s.u.uJetF, o.show[3] > 0 && o.jet > 0 ? 1 : 0);
     gl.uniform1f(s.u.uLinesF, this.look && this.look.own ? 0 : o.flines ?? 1);   // (own: a look without the field lines, looks/ion.js)

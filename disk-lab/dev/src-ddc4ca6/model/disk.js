@@ -30,6 +30,10 @@ M.setWindExtent(M.WIND_EXT.NEW);
 // wind's lines have their feet inside 136 au: a larger disk drives its wind from its inner part alone. The gas stays at 1700 g cm^-2 at
 // 1 au, falling as 1/R, so that the disk's mass goes with its radius: massOf and toomreMin, form.js, which the page shows beside it.
 export const R_OUT_SPEC = { def: MODEL.R_OUT, min: 10, max: 300, log: true };
+// How many times farther out than for the default disk the looks and the cut's face go for a disk of the radius rOut (au): as far as the
+// default's in units of the radius, for the taper's shape goes with it (cutOut). A smaller disk keeps the default's reach, for the wind and
+// the envelope about it.
+export const reachK = (rOut = MODEL.R_OUT) => Math.max(1, rOut / R_OUT_SPEC.def);
 // (the planets' orbits go out with it: the page holds them within the pebbles' edge, two thirds of the radius (planets.js orbitMax), 200 au
 // of 300. The gap's profile there is within the h_p of 1/30 to 2/15 of Kanagawa et al.'s tests: 0.098 at 200 au, by its temperature)
 PLANETS.RANGE[1] = R_OUT_SPEC.max / 1.5;
@@ -170,6 +174,32 @@ export function gapLnAll(R) {
     if (y < k.dR2) s += Math.log(1 - p.d * (y <= k.dR1 ? 1 : (1.32 - 4 * y / (p.a * k.k4)) / (1 - k.smin)));
   }
   return s;
+}
+// ---- the gas's rotation ----
+// How fast the gas goes round the star at the midplane, over Kepler's speed: a circle in the star's pull less what the pressure takes off it, or
+// with what it adds,
+//   v_phi^2 = v_K^2 (1 + h^2 dlnP/dlnR)     (Teague, Bae, Bergin, Birnstiel & Foreman-Mackey 2018, arXiv:1805.10290, on HD 163296: equation 1, at the midplane)
+// with the gas's own thickness, h = c_s / v_K (hGas), and its pressure with the gaps in it: P = rho c_s^2, rho ~ Sigma / (h R) and c_s^2 ~ h^2 / R, so
+// P ~ Sigma h / R^2, Sigma ~ e^(gaps - cutOut) / R. (Until 2026-12-30: 1 + h^2 (-1 - cutSlope + the gaps' slope - 1.75) / 2 with h as the disk is
+// drawn, 1.7 to 2.3 times the gas's from 1 to 40 au. The -1 is Sigma's 1/R; the -1.75 is the drawn disk's temperature, R^-1/2, with its h ~ R^1/4:
+// -1.25 for 1 / (h R), -0.5 for T. By the gas's temperature it is -1.5 + (dlnT/dlnR) / 2: -1.81 at 10 au, -2.28 at 40.) Without a planet it is
+// the headwind of how planets form, 1 - eta (form.js; there over a tenth of the radius): 0.9972 at 10 au.
+// The slope is taken over one scale height of the gas to each side, R e^-h to R e^h: a step of pressure narrower than its own thickness the gas cannot
+// keep in the balance of an orbit. The gaps' profile (gapK), straight lines in R, has corners, where its slope at a point is 578 (the default
+// planet's outer wall): with it the picture's gas went at 0.43 to 2.53 times Kepler's speed there, and backwards, -0.46 times, by three Jupiters at
+// 15 au. Now it is 0.959 to 1.041 about the default planet and 0.941 to 1.061 about that one. Gas a few per cent slower at a gap's inner wall and
+// faster at its outer one is what is measured in such lines (the same paper, figures 1 and 2).
+// (Left as the profile has it: at the two ends of each wall, where the slope's window passes a corner, the gas's angular momentum falls outward
+// over 0.3 to 0.4 of a scale height, by 1.3 to 1.5 % about the default planet and 3 % about three Jupiters at 15 au. A real gap's walls have
+// no such corners.)
+// And the root itself, not 1 + h^2 dlnP/dlnR / 2: only the square is the balance. Where that is negative, the pressure is more than the star's pull, there is
+// no circular orbit and the gas would flow off: no rotation, 0. That is nowhere that a planet's gap has gas left to show (the least found is
+// 0.65 with one planet and 0.47 with four, over the page's masses, orbits, viscosities, stars and accretion rates), but only far out in the
+// disk's own taper, whose slope goes on steepening: beyond 122 au with a disk of 30 au, where e^-67 of the gas is left, and 671 au with one of 300.
+const lnPress = (R) => Math.log(hGas(R)) - 3 * Math.log(R) - cutOut(R) + gapLnAll(R);
+export function rotation(R) {
+  const h = hGas(R), slope = (lnPress(R * Math.exp(h)) - lnPress(R * Math.exp(-h))) / (2 * h);
+  return Math.sqrt(Math.max(1 + h * h * slope, 0));
 }
 // The temperature with the planets' gaps. The model's law (tInt4JS, tempJS) is of the radius and the height alone, and left a gap as
 // cold as the disk beside it. Two things change in one, each by the gas that is gone:
@@ -409,8 +439,15 @@ function cpdProbe(R, z, phi, t = 0) {
 export { M, MODEL, NONIDEAL, MAG, ENV, JET, EXCL, PLANET, asymSm, accW, accK, asymS, windLow };
 
 // ---- what the picture has, for its names (names.js) and for the words of its places (main.js numbers) alike ----
-// A planet's gap is one that clears half of its gas and more.
-export const gapOpen = (p) => gapLnAll(p.a) < Math.log(0.5);
+// A planet's gap is one that clears more than half of the gas at its orbit, where the disk has gas to clear: within the taper of the disk's edge
+// down to a tenth of the power law's (a planet may stand outside a small disk: about one of 10 au a planet at 20 au has 3e-4 of it around it).
+// gapOwn: and the planet's own depth does it, not a neighbour's gap that lies over its orbit (a twentieth of a Jupiter at 14 au beside a Jupiter
+// at 10 au: 0.39 of the gas is left there, 0.69 by the planet alone).
+export const gapOpen = (p) => gapLnAll(p.a) < Math.log(0.5) && M.cutOut(p.a) < Math.LN10;
+export const gapOwn = (p) => gapOpen(p) && p.d > 0.5;
+// In the millimetre the gap is the dark lane between the pebbles: only where the pebbles reach the orbit, down to a tenth of them as for the ring
+// below (about a disk of 10 au, whose pebbles end at 6.7 au, a Jupiter at 10 au has a gap in the gas and 3e-5 of the pebbles: nothing dark to see).
+export const laneOpen = (p) => gapOpen(p) && M.pebEdge(p.a) > 0.1;
 // The ring of pebbles outside it lies at the pressure maximum there, the trap, which only a planet above the pebble isolation mass makes
 // (trapOf), and only where the pebbles reach it, by their own outer edge as the fields have it (fields.js, pebEdge): down to a tenth of them
 // the crest of their millimetre light stands at the trap (in the page's disk of 30 au that of a Jupiter as far out as 15.5 au), at 0.04 no
@@ -425,12 +462,16 @@ export const diskFlat = (p) => cpdState(p).D >= 0.5;
 // shows it). Null where there is no such radius outside the dust's inner rim: with little accretion the surface is the hottest at every radius.
 // (R_TI is another radius, the one at which that heat alone would make T_TI. With 1e-9 solar masses a year it is 0.089 au, and there the
 // midplane is colder than the surface: 920 K under 1407 K at 0.085 au.) Sought from the disk's edge inward in steps of 1 %, each column from
-// its top down (nearly everywhere the first reading is hotter than the midplane), then by halves.
+// its top down (nearly everywhere the first reading is hotter than the midplane), then by halves. Only where the midplane lies under the surface
+// that the starlight heats (tau* > 1 there): the column of a gap that the light crosses is at nearly one temperature, and which of its heights
+// is the hottest by a hundredth of a kelvin says nothing of the accretion's heat (three Jupiters at 15 au, the gap's viscosity 1e-5, 0.2 L_sun,
+// 1e-9 solar masses a year: 19.4 au without this).
+// The radius is the outermost such column's: inside it a planet's gap may have a colder midplane (a Jupiter at 0.5 au: 418 K under 774 K).
 let hotMemo = null;
 export function hotMidR() {
   if (hotMemo && hotMemo.lum === state.lum && hotMemo.gen === M.parGen && hotMemo.planets === planets) return hotMemo.R;
   const T = (R, zh) => tempAt(R, zh, lnTauJS(R, zh * Hof(R)));
-  const hottest = (R) => { const mid = T(R, 0); for (let i = 120; i > 0; i--) if (T(R, 0.05 * i) > mid) return false; return true; };
+  const hottest = (R) => { if (!(lnTauJS(R, 0) > 0)) return false; const mid = T(R, 0); for (let i = 120; i > 0; i--) if (T(R, 0.05 * i) > mid) return false; return true; };
   let R = MODEL.R_OUT;
   while (R > MODEL.R_IN && !hottest(R)) R /= 1.01;
   if (!(R > MODEL.R_IN)) R = null;

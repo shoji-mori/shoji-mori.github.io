@@ -24,7 +24,7 @@ import { LensView } from './lensview.js';
 import { Story } from './story.js';
 import { Course } from './course.js';
 import { beamOf } from './engine/beam.js';
-import { aroundClean, aroundToLink, hasEnvelope, frontK } from './engine/surroundings.js';
+import { aroundClean, aroundToLink, hasEnvelope, frontK, frontApart } from './engine/surroundings.js';
 import { Film } from './film.js';
 
 // Only a link that names a place asks for its caption. A language or a set of
@@ -51,12 +51,15 @@ const app = {
   // numbers the texts quote, from the model
   // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTIR are the numbers themselves; heat: the radius inside which the
   // midplane is the hottest part, or null; planets: those that are on, with what their places' words tell of them, by the conditions of
-  // the names in the picture; planet: of these the one that the eye is on, else the first, or null)
+  // the names in the picture: gap, a gap at its orbit; own, by the planet's own depth; lane, with pebbles there for the millimetre look to
+  // show it dark; planet: of these the one that the eye is on, else the first, or null; front: near a massive star, whether the front is drawn,
+  // else null; cloud: whether the cloud, and with it the nebula, is shown)
   numbers() {
     const m = Model, approx = (v) => (v >= 10 ? String(Math.round(v)) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2)), hot = m.hotMidR();
-    const told = (p) => p && { m: p.m, mass: fmtM(p.m), gap: m.gapOpen(p), ring: m.ringLies(p), disk: m.diskFlat(p) }, on = m.planets.filter((p) => p.on && p.amp > 0), at = m.planets[this.engine?.follow];
+    const told = (p) => p && { m: p.m, mass: fmtM(p.m), gap: m.gapOpen(p), own: m.gapOwn(p), lane: m.laneOpen(p), ring: m.ringLies(p), disk: m.diskFlat(p) }, on = m.planets.filter((p) => p.on && p.amp > 0), at = m.planets[this.engine?.follow];
     return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), rOut: approx(m.MODEL.R_OUT), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI, rOutR: m.MODEL.R_OUT,
-      heat: hot && approx(hot), planets: on.map(told), planet: told(on.includes(at) ? at : on[0]) ?? null };
+      heat: hot && approx(hot), planets: on.map(told), planet: told(on.includes(at) ? at : on[0]) ?? null,
+      front: this.state.around?.kind === 'massive' ? frontApart(this.state.around, m.MODEL.R_OUT) > 0 : null, cloud: !!this.state.show?.cloud };
   },
   // the disk's radius over the old engine's 30 au: the places and the rail's mark framed for the disk follow it (places.js)
   diskK() { return Model.MODEL.R_OUT / Model.R_OUT_SPEC.def; },
@@ -138,6 +141,7 @@ const app = {
     this.state.around = next;
     this.applyAround();
     this.ui.aroundShown();
+    this.ui.recaption();   // (the open place's words say what is drawn of the surroundings: the proplyd's front, words.js)
     this.writeHash();
   },
   // (none in a stage of "how planets form", which has its own cloud, on the main screen of Learn, and until the opening is over)
@@ -347,6 +351,7 @@ const app = {
     Object.assign(this.state.show, o);
     if (this.story?.on) for (const k of Object.keys(o)) this.story.freed.add(k);
     this.applyShow();
+    if ('cloud' in o) this.ui.recaption();   // (the nebula goes with the cloud, and the proplyd's place says whether it is seen)
     this.writeHash();
   },
 
