@@ -17,6 +17,7 @@ import * as Model from '../model/disk.js';
 import { FieldLines, RING } from './lines.js';
 import { IonMarks } from './marks.js';
 import { Dust } from './dust.js';
+import { SLIP, VEIL } from './processes.js';
 import { LIGHTS, Solids, stirOf, stirGoes, iceOf } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
@@ -479,7 +480,7 @@ export class Engine {
     this.r.reset();
   }
 
-  // The cut: kind null, 'half' or 'quarter'; q, what its face shows: 'T', 'rho', 'layers', 'ion', or 'none' for the cut alone; az, the
+  // The cut: kind null, 'half' or 'quarter'; q, what its face shows: 'T', 'rho', 'layers', 'ion', 'mhd', or 'none' for the cut alone; az, the
   // azimuth it faces in the disk's frame (degrees; renderer.js cutPlanes): the one given (a place's, a link's, a scene's), else the
   // one it has while a cut stays open (another quantity of the same cut, or another kind of a cut turned away), else toward the eye
   // (cutAz), as a cut is opened. From then on a drag about the axis turns the disk with its cut (the owner: "in the cut's mode too,
@@ -1115,7 +1116,8 @@ export class Engine {
     this.idleT = setTimeout(go, 900);
   }
   // The bodies of a stage of "how planets form" (solids.js), moving over the picture as the marks do; from its beginning, or none (null)
-  setSolids(stage, data) { this.solids.set(stage, data); this.marksT = 0; this.linesKey = ''; this.request(); this.marksTick(); }
+  // (slip, veil: what the cut's face brings out, where the stage tells of one of the ways in which the field slips, and how much it paints of the wind)
+  setSolids(stage, data) { this.solids.set(stage, data); if (this.r) { this.r.opt.slip = SLIP[stage] || null; this.r.opt.veil = VEIL[stage] ?? 1; } this.marksT = 0; this.linesKey = ''; this.request(); this.marksTick(); }
   solidsOf() {
     if (!this.solids?.stage || this.lookId !== 'model') return null;
     const cut = this.r.cut, [a] = this.r.cutPlanes(cut);

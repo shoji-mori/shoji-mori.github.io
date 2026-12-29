@@ -4,11 +4,12 @@
 // it leaves of the picture, what moves over it (engine/solids.js), a close-up (engine/closeups.js, in the magnifier), a small graph
 // (plot.js) and its words (words.js story). It is told in the caption's card, as the tour is; the visitor may turn the disk meanwhile. What the visitor had set, the planets, the look, the cut and the view, is there again when it ends.
 
-import { placeById, placeView, STAGES, stageAt } from './places.js';
+import { placeById, placeView, STAGES, stageAt, TRACKS, trackOf } from './places.js';
 import { clockOf, MOON, TIMES } from './engine/solids.js';
 import * as F from './model/form.js';
 import { COUNT } from './model/worlds.js';
-import { Omega } from './model/disk.js';
+import { AT, gasAt, inTime, leastXe, lost } from './model/mhd.js';
+import { M, Omega } from './model/disk.js';
 import { samePlanets } from './state.js';
 
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -39,20 +40,39 @@ export function yearsAt(id, t, planets) {
   return id === 'moon' ? MOON.years(t) : clockOf(id, t).years;
 }
 
+// The words of one of the two parts of Learn: those that both have, and over them the part's own (words.js story, story.disk)
+export const wordsOf = (w, track) => (track === 'disk' ? { ...w, ...w.disk } : w);
+
+// The numbers that the words of the disk's physics quote (wordsphys.js), from the model: where a stage looks, and the Hall parameters of an electron and an ion
+// there; how many electrons there are to 10^13 molecules at 5 au, and how many times too few they are for the MRI; from where on (au) the ambipolar diffusion is the strongest at the
+// midplane too
+let physics = null;
+function physicsNumbers() {
+  if (physics?.key === M.parGen) return physics.n;
+  const two = (x) => +x.toPrecision(x < 0.1 ? 1 : 2), at = Object.fromEntries(['ohm', 'hall', 'ambi'].map((id) => { const g = gasAt(...AT[id]); return [id, [AT[id][0], two(g.e), two(g.i)]]; })), g = gasAt(...AT.tied), xe = g.c.ne / g.c.n;
+  let outer = 10; while (outer < 200 && gasAt(outer, 0).law !== 'ambi') outer *= 1.01;
+  const n = { lost: Math.round(100 * lost(10, 1)), quickIn: inTime(10, 1e-2), slowIn: inTime(10, 1e-4), few: +(xe * 1e13).toPrecision(1), short: +(leastXe(AT.tied[0], g.rho, g.T, g.B) / xe).toPrecision(1), outer: Math.round(outer / 10) * 10, at };
+  physics = { key: M.parGen, n };
+  return n;
+}
 // The numbers its words quote, from the model
 export function storyNumbers(snow) {
   const way = F.descent(100, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
-  return { snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.arrival(10, 5.2), giant: F.arrival(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), seed: F.seeded(), quick: F.heldAt() - F.seeded(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
+  return { ...physicsNumbers(), snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.arrival(10, 5.2), giant: F.arrival(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), seed: F.seeded(), quick: F.heldAt() - F.seeded(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
 }
 
 export class Story {
-  constructor(app) { this.app = app; this.on = this.closed = false; this.i = 0; this.busy = false; this.freed = new Set(); this.gas = 1; this.run = 0; }
-  get stage() { return this.on ? STAGES[this.i] : null; }
+  // (track: which of the two parts of Learn is told, or was told last, places.js TRACKS)
+  constructor(app) { this.app = app; this.track = 'planets'; this.on = this.closed = false; this.i = 0; this.busy = false; this.freed = new Set(); this.gas = 1; this.run = 0; }
+  get list() { return TRACKS[this.track]; }
+  get stage() { return this.on ? this.list[this.i] : null; }
+  get w() { return wordsOf(this.app.words.story, this.track); }
 
   // begun at a stage (view: the one its link gives; step: the browser's Back returns to what was before; quiet: a scene's, without the
   // words and the flight)
   start(id = STAGES[0].id, { view = null, step = true, quiet = false, fly = true, was = null } = {}) {
     const { app } = this, i = Math.max(0, stageAt(id));
+    this.track = trackOf(id) || 'planets';
     app.course?.hide();
     if (!this.on) {
       if (step) app.stepAway();
@@ -71,8 +91,8 @@ export class Story {
   }
   // a step on or back; past the last comes its close, and past that the end
   step(k) {
-    const i = this.closed ? (k > 0 ? STAGES.length + 1 : STAGES.length - 1) : this.i + k;
-    if (i === STAGES.length) this.close(); else if (i > STAGES.length) this.app.ui.endTour(); else if (i >= 0) this.go(i);
+    const n = this.list.length, i = this.closed ? (k > 0 ? n + 1 : n - 1) : this.i + k;
+    if (i === n) this.close(); else if (i > n) this.app.ui.endTour(); else if (i >= 0) this.go(i);
   }
   // Its close (the owner, 2026-12-29: "make the way it ends better"; a film played through had stopped on the last stage's card): the eye goes back
   // from the last star until that is one of many (solids.js end), and the chapters are there once more (ui.js showClose). From there it is
@@ -83,8 +103,10 @@ export class Story {
     this.closed = true;
     app.film?.stop({ card: false });
     e.follow = -1;
-    const to = { ...now, tx: 0, ty: 0, tz: 0, d: 700 };
-    e.setSolids('end', { names: app.words.opening, words: app.words.story.marks, from: 0, d: to.d, az: to.az, come: 1600 });
+    // (that of the disk's physics: the disk whole again, with its wind, its jet and its field lines)
+    const disk = this.track === 'disk', to = { ...now, tx: 0, ty: 0, tz: 0, d: disk ? 130 : 700 };
+    if (disk) { app.setCut(null, app.state.cut.q, null, true); e.setSolids(null); app.applyShow(); ui.updateKey(app.faceMaps); }
+    else e.setSolids('end', { names: app.words.opening, words: this.w.marks, from: 0, d: to.d, az: to.az, come: 1600 });
     app.lens?.show(null);
     ui.showClose();
     if (!app.reduce) e.glide = { turn: 2, push: 0 };
@@ -92,7 +114,7 @@ export class Story {
     app.writeHash();
   }
   // (another stage is told, or none)
-  reopen() { if (this.closed) { this.closed = false; this.app.ui.hideClose(); if (!this.app.film?.on) this.app.engine.glide = null; } }
+  reopen() { if (this.closed) { this.closed = false; if (this.track === 'disk') this.app.applyShow(); this.app.ui.hideClose(); if (!this.app.film?.on) this.app.engine.glide = null; } }
   // Where the eye goes for a stage: as near as it asks, to what it is about; but from the side and the height that the eye has by now, or is on
   // its way to (the owner, 2026-12-28: "the angle is to be handed on from scene to scene"): it is one disk that is looked at all the while
   viewOf(s) {
@@ -110,7 +132,7 @@ export class Story {
   }
   // (fly: false where the eye is moved by what calls it, a scene; or how it flies, view.js flightPath: film.js. first: none is told yet)
   go(i, { view = null, quiet = !this.app.ui.tour, fly = true, first = false } = {}) {
-    const { app } = this, { engine: e, ui } = app, s = STAGES[i];
+    const { app } = this, { engine: e, ui } = app, s = this.list[i];
     this.busy = true; this.reopen();
     e.keepShown?.('stage');
     this.i = i; this.gas = 1;
@@ -124,7 +146,7 @@ export class Story {
     const to = view || (first ? placeView(s, e.aspect, app.planetAt()) : this.viewOf(s)), pace = fly?.pace || 1, way = this.wayOf(to);
     e.keepShown?.('stage', way / pace);
     app.setCut(s.cut ? s.cut.kind : null, s.cut ? s.cut.q : 'T', s.cut ? e.cutAz(s.cut.kind, to) : null, true);
-    e.setSolids(s.id, { names: app.words.opening, words: app.words.story.marks, from: s.planets ? s.planets[0][0] : 0, d: to.d, az: to.az, come: way / pace });
+    e.setSolids(s.id, { names: app.words.opening, words: this.w.marks, from: s.planets ? s.planets[0][0] : 0, d: to.d, az: to.az, come: way / pace });
     app.applyShow(); app.applyTune();
     app.lens?.show(s.id);
     if (quiet) { ui.hideCaption(); ui.showTold(); } else ui.showStage();
@@ -163,7 +185,7 @@ export class Story {
   // how much of the cloud is left about the disk (null: as much as there is from where the eye is)
   get env() { return this.stage?.env ?? null; }
   // the switches of the show panel: its own, but for those that the visitor has pressed meanwhile
-  shown(show) { return this.on ? { ...show, ...Object.fromEntries(HIDE.filter((k) => !this.freed.has(k)).map((k) => [k, !!this.stage.keep?.includes(k)])) } : show; }
+  shown(show) { return this.closed && this.track === 'disk' ? { ...show, field: true, jet: true, wind: true } : this.on ? { ...show, ...Object.fromEntries(HIDE.filter((k) => !this.freed.has(k)).map((k) => [k, !!this.stage.keep?.includes(k)])) } : show; }
 
   // its end. restore: what the visitor had before is set again (not where another place, a scene or a link sets its own)
   // (fly: false where the eye is moved by what calls it: course.js)

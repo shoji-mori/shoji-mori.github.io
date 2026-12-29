@@ -72,7 +72,29 @@ export const STAGES = [
   { id: 'ages', chapter: 4, view: { ...FROM, d: 24 }, fitW: 5.6, see: [0, 0], names: [], rung: 2, time: 'first' },
   { id: 'worlds', chapter: 4, view: { ...FROM, d: 5.3 }, fitW: 1.32, see: [0, 0], names: [], rung: 4 }
 ];
-export const stageAt = (id) => STAGES.findIndex((s) => s.id === id);
+
+// The stages of "the physics of the disk" (the owner, 2026-12-29: "I want learning on the physical processes too, such as an explanation of the MRI, as is often
+// done in slides, shown by pictures; and disk winds and the accretion they drive; and the non-ideal MHD effects: which is coupled to which, a little microscopic"):
+// how the gas loses its angular momentum. In the order that lectures have it: what has to be lost; the MRI, which does it where the gas is coupled to
+// the field; the wind, which does it where it is not; what couples them, few charged particles and their collisions, and the three ways in which the
+// field slips; and last where each is at work. (From the wind on it is one cut through the disk, from one side, of which other things are shown)
+const SIDE_ON = { el: 27, az: 0.61 }, half = (q) => ({ kind: 'half', q });
+export const PROCESSES = [
+  { id: 'spin', chapter: 0, view: { ...SIDE_ON, el: 40, d: 62 }, fitW: 16, see: [0.45, 0], names: ['star'] },
+  { id: 'mri', chapter: 1, view: { ...SIDE_ON, el: 34, d: 2.5 }, fitW: 0.66, see: [0.6, 0], names: [] },
+  { id: 'eddy', chapter: 1, view: { ...SIDE_ON, el: 34, d: 3.4 }, fitW: 0.9, see: [0.8, 0], names: [] },
+  { id: 'sling', chapter: 2, view: { ...SIDE_ON, d: 32 }, fitW: 6.6, see: [1, 0], cut: half('none'), names: ['star'], keep: ['wind', 'jet'] },
+  { id: 'brake', chapter: 2, view: { ...SIDE_ON, d: 24 }, fitW: 5.6, see: [1, 0], cut: half('layers'), names: ['star'], keep: [] },
+  { id: 'tied', chapter: 3, view: { ...SIDE_ON, d: 27 }, fitW: 6.6, see: [1, 0], cut: half('ion'), names: ['star'], keep: [] },
+  { id: 'ohm', chapter: 3, view: { ...SIDE_ON, d: 5.4 }, fitW: 1.3, see: [1, 0], cut: half('mhd'), names: ['star'], keep: ['field'] },
+  { id: 'hall', chapter: 3, view: { ...SIDE_ON, d: 27 }, fitW: 6.6, see: [1, 0], cut: half('mhd'), names: ['star'], keep: ['field'] },
+  { id: 'ambi', chapter: 3, view: { ...SIDE_ON, d: 27 }, fitW: 6.6, see: [1, 0], cut: half('mhd'), names: ['star'], keep: ['field'] },
+  { id: 'zones', chapter: 4, view: { ...SIDE_ON, d: 27 }, fitW: 7, see: [1, 0], cut: half('mhd'), names: [], keep: ['field', 'wind', 'jet'] }
+];
+// The two parts of Learn, by name (story.js: one of them is told at a time); which a stage belongs to; and its place in it (-1: none's)
+export const TRACKS = { planets: STAGES, disk: PROCESSES };
+export const trackOf = (id) => Object.keys(TRACKS).find((k) => TRACKS[k].some((s) => s.id === id)) || null;
+export const stageAt = (id) => { const k = trackOf(id); return k ? TRACKS[k].findIndex((s) => s.id === id) : -1; };
 
 // A place as a stage of this aspect frames it (tall); and whether it then looks at something other than the star
 const framed = (place, aspect) => (place.tall && aspect < 0.8 ? { ...place, fitW: place.tall.fitW, view: { ...place.view, tx: place.tall.tx, ty: place.tall.ty } } : place);

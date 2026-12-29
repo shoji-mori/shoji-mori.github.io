@@ -37,7 +37,7 @@ function refined(r) {
   if (r.tables) out.tables = Object.fromEntries(Object.entries(r.tables).map(([name, t]) => [name, table(t)]));
   for (const k of ['rho', 'tauR', 'kStar']) if (r[k]) out[k] = on(r[k], 1);
   if (r.kParts) out.kParts = r.kParts.map((x) => x && on(x, 1));
-  if (r.lay) Object.assign(out, { data: on(r.data, 4), lay: on(r.lay, 4), flux: on(r.flux, 4), ion: on(r.ion, 4), w: GRID_DEF.NR, h: GRID_DEF.NV });
+  if (r.lay) Object.assign(out, { data: on(r.data, 4), lay: on(r.lay, 4), flux: on(r.flux, 4), ion: on(r.ion, 4), mhd: on(r.mhd, 2), w: GRID_DEF.NR, h: GRID_DEF.NV });
   return out;
 }
 

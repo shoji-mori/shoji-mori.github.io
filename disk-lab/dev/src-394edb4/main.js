@@ -220,7 +220,7 @@ const app = {
   setLang(lang) {
     this.state.lang = lang;
     storeSet('dl-dev-lang', lang);
-    if (this.story?.on) Object.assign(this.engine.solids.data, { names: this.words.opening, words: this.words.story.marks });   // (the planets' names in the picture)
+    if (this.story?.on) Object.assign(this.engine.solids.data, { names: this.words.opening, words: this.story.w.marks });   // (the planets' names in the picture)
     this.ui.text(); this.lens?.say();
     this.writeHash();
   },

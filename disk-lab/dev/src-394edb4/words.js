@@ -5,6 +5,8 @@
 // sources. A text may be a function of the model's numbers (n: { snow, rTI, rOut }), and so may a physical value's name
 // (physics.names).
 
+import { PHYS_WORDS } from './wordsphys.js';
+
 // a number stays on one line with its unit (1 万 au, 250 years)
 export const tied = (s) => s.replace(/([\d万億]) (?=[^\s\d(])/g, '$1\u00a0');
 
@@ -24,6 +26,7 @@ export const WORDS = {
     story: {
       close: { title: 'まとめ', text: '円盤のガスと塵から、数百万年のうちに巨大ガス惑星が、数千万年から1億年で岩石惑星ができると考えられています。', play: '最初から再生', back: '円盤に戻る', note: '背景は、ほかの恒星とそのまわりの円盤や惑星の軌道(模式図)' },
       menu: { all: '一覧に戻る', on: (i, n) => `続きから読む(${i} / ${n})`, back: '円盤に戻る' },
+      tracks: { label: '学習の内容', planets: '惑星形成', disk: '円盤の物理' },
       start: '惑星ができるまで', end: '終了', again: 'もう一度', read: '最初から読む',
       about: (n) => `雲の収縮から系外惑星まで、惑星形成の ${n} の段階を順に説明します。`,
       film: { play: '続けて再生', watch: (m) => `映像で見る(約 ${m})`, about: (m) => `ここから最後まで続けて再生します(最初からは約 ${m})`, min: (m) => `${Math.floor(m)} 分${m % 1 ? '半' : ''}`, pause: '一時停止', resume: '再生', read: '詳しく', leave: '終了', label: '続けて再生' }, since: (t) => `開始から約${t}`, cored: (t) => `コアの形成から約${t}`, moved: (t) => `移動の開始から約${t}`, gone: (t) => `ガスの消失から約${t}`, aged: (t) => `星の誕生から約${t}`, after: (t) => `衝突から約${t}`, first: (t) => `最初の固体から約${t}`,
@@ -404,9 +407,10 @@ export const WORDS = {
     // (kinds, shows: the two rows' names, how the model is cut and what colours its face; plain: the cut alone, no quantity on its
     // face; face: the cut turned to face the eye again; seeOf, seeReset: the see-through of the face's colours, its slider and its chip
     // back to the default)
-    cut: { title: '切り口', kinds: '切り方', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', ion: '電離源', plain: '色なし',
+    cut: { title: '切り口', kinds: '切り方', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', ion: '電離源', mhd: '非理想 MHD', plain: '色なし',
+      mhdNote: '磁場とガスのずれを起こす3つの効果のうち、最も強いものの色で塗ります。強さは、模型の密度、温度、電離度から計算します(Wardle 2007)。磁場は、赤道面でガスの圧力が磁気圧の 1 万倍になる強さとし、高さによらず一定と仮定します。遠紫外線が届く表面と、熱で電離した内側の高温域では、磁場とガスはほとんどずれません。境目の位置は、仮定する磁場の強さで変わります。',
       shows: '切り口の色', of: (q) => `切り口: ${q}`, face: '切り口を正面に向ける', seeOf: '切り口の色の透過(奥が透けて見える割合)', seeReset: '切り口の透過を既定に戻す',
-      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源(最もよく効くもの)', decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
+      keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源(最もよく効くもの)', keyMhd: '磁場とガスのずれ(最も強い効果)', mhdKinds: { ohm: 'オーム散逸', hall: 'ホール効果', ambi: '両極性拡散', ideal: 'よく電離(ほとんどずれない)' }, decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
       src: { fuv: '遠紫外線', x: 'X 線', cr: '宇宙線', slr: '短寿命核種(²⁶Al)', heat: '熱電離' },
       tau1: '星の光が届く深さ(τ* = 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', JET: 'ジェット',
@@ -444,6 +448,7 @@ export const WORDS = {
     story: {
       close: { title: 'Summary', text: 'From the gas and dust of a disk, gas giants are thought to form within several million years, and rocky planets in tens of millions to 100 million years.', play: 'Play from the start', back: 'Back to the disk', note: 'Background: other stars with their disks and planetary orbits (schematic)' },
       menu: { all: 'All stages', on: (i, n) => `Continue (${i} / ${n})`, back: 'Back to the disk' },
+      tracks: { label: 'Subject', planets: 'Planet formation', disk: 'Physics of the disk' },
       start: 'How planets form', end: 'End', again: 'Replay', read: 'Read from the start',
       about: (n) => `Planet formation in ${n} stages, from the collapse of a cloud to planets around other stars.`,
       film: { play: 'Play all stages', watch: (m) => `Watch video (${m})`, about: (m) => `Plays from here to the last stage without stopping (about ${m} from the start)`, min: (m) => `${m} min`, pause: 'Pause', resume: 'Play', read: 'Read more', leave: 'End', label: 'Playing all stages' }, since: (t) => `About ${t} from the start`, cored: (t) => `About ${t} after the core formed`, moved: (t) => `About ${t} after migration began`, gone: (t) => `About ${t} after the gas was lost`, aged: (t) => `Star’s age: about ${t}`, after: (t) => `About ${t} after the impact`, first: (t) => `About ${t} after the first solids`,
@@ -792,9 +797,10 @@ export const WORDS = {
       timeout: 'no response for 60 seconds during export',
       stuck: 'the first frame was not completed in 30 s', worker: 'the model calculation did not finish', noPicture: 'the picture could not be read'
     },
-    cut: { title: 'Cut', kinds: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', ion: 'Ionization', plain: 'No colour',
+    cut: { title: 'Cut', kinds: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', ion: 'Ionization', mhd: 'Non-ideal MHD', plain: 'No colour',
+      mhdNote: 'Each place is coloured by the strongest of the three effects that let the magnetic field slip through the gas. Their strengths are computed from the density, temperature and ionization of the model (Wardle 2007). The field is assumed to be constant with height, with a gas pressure at the midplane of 10,000 times the magnetic pressure. In the surface that far ultraviolet reaches and in the hot, thermally ionized inner region, the field hardly slips. The borders move with the assumed field strength.',
       shows: 'Colour of the cut', of: (q) => `Cut: ${q.toLowerCase()}`, face: 'Turn the cut to the front', seeOf: 'See-through of the cut’s colours (how much of what is behind shows)', seeReset: 'Cut: back to the default see-through',
-      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization (the strongest source)', decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
+      keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization (the strongest source)', keyMhd: 'Slip between field and gas (the strongest effect)', mhdKinds: { ohm: 'Ohmic dissipation', hall: 'Hall effect', ambi: 'Ambipolar diffusion', ideal: 'Well ionized (hardly slips)' }, decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
       src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'radionuclides (²⁶Al)', heat: 'heat' },
       tau1: 'Starlight’s depth (τ* = 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence',
@@ -819,3 +825,9 @@ export const WORDS = {
     units: { au: 'au' }
   }
 };
+// (the words of the other part of Learn, the physics of the disk: wordsphys.js)
+for (const lang of ['ja', 'en']) {
+  const { story } = WORDS[lang], { more, disk } = PHYS_WORDS[lang];
+  for (const [k, v] of Object.entries(more)) Object.assign(story[k], v);
+  story.disk = disk;
+}

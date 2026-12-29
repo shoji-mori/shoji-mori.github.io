@@ -56,7 +56,8 @@
 
 import { M as MODEL_M } from '../model/disk.js';
 import { surfaceIceRadius } from './fields.js';
-import { ionization, electrons, perEnv, heatT, ION } from '../model/ionize.js';
+import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
+import { against, diffusivities, fieldAt } from '../model/coupling.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
@@ -72,6 +73,8 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 //   b  ln of the gas between here and the far ultraviolet over what stops it (negative where it reaches)
 //   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
 
+// mhd (RG): how the magnetic field slips through the gas there (model/coupling.js): log10 of Ohm's diffusivity over Hall's, and of the ambipolar one's
+
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
   const { MODEL, ACC, NONIDEAL } = M, H0 = MODEL.H0;
@@ -79,7 +82,9 @@ export function buildFace(F, D) {
   const ENV1 = Math.sqrt(2 * Math.PI) * H0;                       // the same for the model's units (Sigma(1 au) = 1 per au)
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
-  const ion = new Float32Array(4 * N), env1 = perEnv();
+  const ion = new Float32Array(4 * N), mhd = new Float32Array(2 * N), env1 = perEnv(), fields = new Map();
+  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio)
+  const fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), 200))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), 1e-6)); return B; };
   const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
@@ -99,7 +104,9 @@ export function buildFace(F, D) {
       ion[4 * k] = held(Math.log10(Math.max(q.x, 1e-40) / Math.max(q.cr, 1e-40)));
       ion[4 * k + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
       ion[4 * k + 2] = held(q.fuv);
-      ion[4 * k + 3] = Math.max(Math.log10(electrons(q.sum, F.rho[k] + F.wind[k] + F.env[k], Math.max(F.temp[k], 10))), -20);
+      const rho = Math.max(F.rho[k] + F.wind[k] + F.env[k], 1e-26), T = Math.max(F.temp[k], 10), c = chargesOf(q.sum, rho, T), hot = saha(rho, T);
+      ion[4 * k + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
+      mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 2 * k);
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
       flux[4 * k + 2] = F.r0[k];
@@ -163,7 +170,7 @@ export function buildFace(F, D) {
     for (let k = i; k < b; k++) mid[2 * k + 1] = za + (zb - za) * (k - a) / (b - a);
     i = b - 1;
   }
-  return { data, lay, flux, ion, heat: Math.log10(heatT() / 160), mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
+  return { data, lay, flux, ion, mhd, heat: Math.log10(heatT() / 160), mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
 }
 // The snow surface can reach 70.2 au at 20 solar luminosities. Preserve at least
 // the previous log resolution of the pebble channel (512 nodes up to 40 au).
@@ -177,7 +184,7 @@ export function diskShare(R, rc) { const t = Math.exp(-((R / rc) ** 3)), x = Mat
 
 // The face's opacity at a point C on it, as the display pass draws it (face in shaders.js, without the smoothing of its edges and the
 // magnetosphere's regions close up): what hides the field lines behind it (engine.js). q: 1 the temperature, 2 the density, 3 the
-// regions, 4 what ionizes the gas; o: the magnetosphere's share, the face's reach, whether the jet is painted.
+// regions, 4 what ionizes the gas, 5 how the field slips through it; o: the magnetosphere's share, the face's reach, whether the jet is painted.
 // (With the one-sided wind lay and flux hold the lower side's rows after the upper side's: a point below the midplane reads them.)
 export function faceAlpha(face, grid, q, C, o) {
   const R = Math.hypot(C[0], C[1]), az = Math.abs(C[2]), r = Math.max(Math.hypot(R, az), 1e-9), lnr = Math.log(r);
@@ -196,7 +203,7 @@ export function faceAlpha(face, grid, q, C, o) {
   const xl = at(face.data, 1) * Math.LN10;
   const left = diskShare(R, face.rc ?? MODEL_M.ENV.RC);
   // (what ionizes the gas: the whole disk, and the wind and the envelope over it as thinly as on the regions' face)
-  if (q === 4) { const out = LAYERS.A.ION * sm(-11.5, -10.5, la); return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? LAYERS.A.ION + (out - LAYERS.A.ION) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
+  if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la); return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin + (out - thin) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
   if (q !== 3) return left * sm(-6, -4.5, xl) * Math.max(hole, o.magVis * sm(FACE_K.MAG_RT * 0.95, FACE_K.MAG_RT * 1.08, R)) * reach;
   let al = LAYERS.A.ENV + (1 - LAYERS.A.ENV) * left;
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
@@ -233,8 +240,11 @@ export const FACE_MAPS = {
 // the regions' colours and the opacities of the see-through ones (the old CUT.LAY and CUT.A, display values)
 export const LAYERS = {
   MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#ff6a9a',
-  A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9, ION: 0.26 }
+  A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9, ION: 0.26, MHD: 0.1 }
 };
+// the ways the field slips through the gas (q 5), by which particles it holds: neither (Ohm's), the electrons (Hall's), the ions too (ambipolar); and where there
+// are so many of them that it hardly slips (ideal). (Told apart by colour-blind eyes too: 10 at the least in OKLab)
+export const MHD = { ohm: '#6b5bb5', hall: '#2fa3bf', ambi: '#d9a83c', ideal: '#d2563f' };
 export const hexRGB = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
 // The opacity of the quantity painted on the face where the visitor has set none (the page's faceop): a little see-through, so that
 // the light of the gas behind the face shows through its colours (the owner: "a little see-through on the cut may look better")

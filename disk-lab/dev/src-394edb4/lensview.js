@@ -11,18 +11,22 @@
 import { Lens, Shot } from './engine/lens.js';
 import { BODIES, CLOSEUPS, WIDE } from './engine/closeups.js';
 import { FOLLOWED } from './engine/solids.js';
+import { trackOf } from './places.js';
 import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
-const MOMENTS = { birth: 8, matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 16.4, moon: 6.5, ages: 16, worlds: 3 };
+const MOMENTS = { birth: 8, matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 16.4, moon: 6.5, ages: 16, worlds: 3, mri: 11.4, spin: 4, eddy: 9, sling: 6, brake: 9, tied: 14, ohm: 16, hall: 24, ambi: 8, zones: 14 };
+// (one of them from elsewhere: from lower down, and along the orbit, whence the lines are seen to bend)
+const FROM = { brake: [[0.598, 0.452, -0.661], [-0.801, 0.338, -0.494], [0, 0.825, 0.565]] };
 // (how wide what each shows is, m, a power of ten: whether the next is nearer or farther off)
-const WIDTH = { birth: 15, matter: -5, unstable: 12, settle: -2, snow: -1, drift: 0.5, clump: 5, oligarch: 7.5, pebble: 10, gas: 10.5, trap: 11.5, migrate: 11.7, life: 17, scatter: 8.3, impact: 7.5, moon: 8.2, ages: 1, worlds: 8.3 };
+const WIDTH = { birth: 15, matter: -5, unstable: 12, settle: -2, snow: -1, drift: 0.5, clump: 5, oligarch: 7.5, pebble: 10, gas: 10.5, trap: 11.5, migrate: 11.7, life: 17, scatter: 8.3, impact: 7.5, moon: 8.2, ages: 1, worlds: 8.3,
+  spin: 11.5, mri: 10, eddy: 10.2, sling: 11.4, brake: 11.2, tied: -1, ohm: -1, hall: -1, ambi: -1, zones: -0.5 };
 // (the stages whose close-ups have one and the same body in the middle: the protoplanet, the core that it becomes, and the planet; the planet
 // that the giant impacts leave, and the Earth)
 const SAME = new Set(['oligarch>pebble', 'pebble>gas', 'impact>moon'].flatMap((s) => [s, s.split('>').reverse().join('>')]));
 // (at which share of the way what was in it is gone, and what comes begins to show; and by when that is all there)
 const MID = 0.36, DONE = 0.8;
-const NAMED = new Set(['air', 'stone', 'face', 'cai', 'chondrule']);
+const NAMED = new Set(['air', 'stone', 'face', 'cai', 'chondrule', 'elec', 'ion', 'neut', 'lean']);
 const ss = (a, b, x) => { const f = Math.min(1, Math.max(0, (x - a) / (b - a))); return f * f * (3 - 2 * f); };
 const RUNGS = ['grain', 'ice', 'rock', 'body', 'earth'];   // (the ladder's: dust, pebbles, planetesimals, protoplanets, planets)
 
@@ -58,7 +62,7 @@ export class LensView {
       if (gone) gone.onfinish = () => { if (!this.id) this.el.hidden = true; }; else this.el.hidden = true;
       return;
     }
-    this.el.hidden = false;
+    this.el.hidden = false; this.el.dataset.track = trackOf(id);   // (larger where single particles are followed: style.css)
     if (!this.old) this.say();
     this.place(); this.draw();
   }
@@ -138,7 +142,7 @@ export class LensView {
   }
   // over it, where it asks for them (lens.js Shot): the frame of the page's own picture, and a few words (on a phone's small one only the names
   // without which what is ringed in it could not be told: NAMED)
-  write(g, px, { says, frame }, share = 1) {
+  write(g, px, { says, frame, darts }, share = 1) {
     if (!(share > 0.02)) return;
     const k = px / this.face.clientWidth, h = px / 2, w = this.app.words.story.inside;
     g.save(); g.shadowColor = 'rgba(6,9,17,.95)';
@@ -146,12 +150,20 @@ export class LensView {
       const [x, y, a, b] = [h * (1 + frame[0]), h * (1 - frame[1]), Math.max(h * frame[2], 3.5 * k), Math.max(h * frame[3], 2.4 * k)];
       g.globalAlpha = share; g.strokeStyle = FOLLOWED; g.lineWidth = 1.4 * k; g.shadowBlur = 4 * k; g.beginPath(); g.roundRect(x - a, y - b, 2 * a, 2 * b, 1.5 * k); g.stroke();
     }
+    const tint = (c, o) => `rgba(${c.map((v) => Math.round(255 * Math.min(1, v) ** 0.6)).join()},${o})`;
+    for (const [x0, y0, x1, y1, a, c] of darts) {   // (a shaft that comes up out of nothing, a slender head: as the arrows in the page's picture are, solids.js point)
+      const X = h * (x1 - x0), Y = -h * (y1 - y0), l = Math.hypot(X, Y); if (l < 6 * k) continue;
+      const u = X / l, v = Y / l, H = Math.min(0.5 * l, h * 0.085), b = 0.36 * H, s = Math.max(0.55 * k, h * 0.0075), at = (p, q) => [h * (1 + x0) + p * u - q * v, h * (1 - y0) + p * v + q * u], f = g.createLinearGradient(...at(0, 0), ...at(l, 0));
+      f.addColorStop(0, tint(c, 0)); f.addColorStop(0.5, tint(c, 0.85)); f.addColorStop(1, tint(c, 1));
+      g.globalAlpha = a * share; g.shadowBlur = 4 * k; g.fillStyle = f; g.beginPath(); [[l, 0], [l - H, b], [l - 0.8 * H, s], [0, 0.4 * s], [0, -0.4 * s], [l - 0.8 * H, -s], [l - H, -b]].forEach(([p, q], i) => g[i ? 'lineTo' : 'moveTo'](...at(p, q))); g.closePath(); g.fill();
+    }
     const small = this.face.clientWidth <= 170, told = small ? says.filter((x) => NAMED.has(x[2])) : says;
     if (told.length) {
       g.font = `600 ${11 * k * Math.min(1.35, Math.max(0.82, this.face.clientWidth / 236))}px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(245,248,254,.96)';
-      for (const [x, y, key, v, a] of told) {
+      for (const [x, y, key, v, a, col] of told) {
         const text = key === 'own' ? v : typeof w[key] === 'function' ? w[key](v) : w[key], wide = g.measureText(text).width / 2, Y = h * (1 - y), far = Math.sqrt(Math.max(0, (0.94 * h) ** 2 - (Y - h) ** 2)) - wide, X = h + Math.max(-far, Math.min(far, h * x));   // (within the rim)
         g.globalAlpha = a * share; for (const blur of [6, 3, 1.5]) { g.shadowBlur = blur * k; g.fillText(text, X, Y); }
+        if (col) { g.fillStyle = tint(col, 1); g.beginPath(); g.arc(X - wide - 6 * k, Y, 3.4 * k, 0, 2 * Math.PI); g.fill(); g.fillStyle = 'rgba(245,248,254,.96)'; }
       }
     }
     g.restore();
@@ -179,7 +191,7 @@ export class LensView {
     let v = this.kept.get(`#${id}`);
     if (!v) {
       const { kept } = lens.shot;
-      lens.shot.kept = new Map(); v = lens.sprite((b) => CLOSEUPS[id](b, MOMENTS[id] ?? 6, { m: 120 }), 144, false); lens.shot.kept = kept;
+      lens.shot.kept = new Map(); v = lens.sprite((b) => CLOSEUPS[id](b, MOMENTS[id] ?? 6, { m: 120, small: true, ...(FROM[id] && { on: FROM[id] }) }), 144, false); lens.shot.kept = kept;
       if (v) this.kept.set(`#${id}`, v);
     }
     if (v && put(id, v) === false) return;

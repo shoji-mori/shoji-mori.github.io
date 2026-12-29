@@ -58,22 +58,40 @@ export function ionization(R, z, tauR, envN, env = perEnv()) {
 }
 
 // The electrons for each molecule of the gas (n_e / n_n) at the rate zeta (s^-1), the density rho (g cm^-3) and the temperature T (K).
-// As many are set free as are taken up by the ions of the gas and by its small grains: Okuzumi's (2009) equations 28 to 31, with one kind
-// of ion (Mg+), solved for the grains' charge G (his Gamma, -Z e^2 / a kT); the grains 0.1 micron, 1e-4 of the gas by mass (most of the
+// As many are set free as are taken up by the ions of the gas and by its small grains: Okuzumi's (2009) equations 28 to 31, solved for the grains'
+// charge G (his Gamma, -Z e^2 / a kT). How fast the ions take them up goes by which they are: a molecule's takes one up a hundred thousand times as
+// fast as a metal atom's, and there are only so many metal atoms in the gas (METAL for each molecule) to take the charge over from the molecules
+// (the four reactions and their rates of Fromang et al. 2002, as Lesur 2021 has them, his section 2.5). With metal ions alone, as here until
+// 2026-12-29, the X-rays' layer had some hundred times too many electrons. One mass for all ions, magnesium's; the grains 0.1 micron, 1e-4 of the gas by mass (most of the
 // small ones have grown), as Mori et al. (2019) take them. And by the heat, potassium's by Saha's law (a ten-millionth of the hydrogen;
 // 4.34 eV; the grains left out, as they are thought to give electrons back when so hot).
-const E = { MH: 1.6726e-24, ME: 9.1094e-28, KB: 1.3807e-16, E2: 2.3071e-19, MU: 2.34, MI: 24, SE: 0.3, A: 1e-5, DUST: 1e-4, SOLID: 3, K: 1e-7 };
+const E = { MH: 1.6726e-24, ME: 9.1094e-28, KB: 1.3807e-16, E2: 2.3071e-19, MU: 2.34, MI: 24, SE: 0.3, A: 1e-5, DUST: 1e-4, SOLID: 3, K: 1e-7, METAL: 1e-8, MOL: 3e-6, RAD: 3e-11, SWAP: 3e-9 };
 const RATIO = Math.sqrt(E.ME / (E.MI * E.MH)) / E.SE;   // (s_i u_i / s_e u_e)
 export function saha(rho, T) {
   const S = 2.4146e15 * Math.pow(T, 1.5) * Math.exp(-50372 / T), nK = E.K * rho / (1.4 * E.MH);
   return S > 0 ? 2 * nK / (1 + Math.sqrt(1 + 4 * nK / S)) / (rho / (E.MU * E.MH)) : 0;
 }
 export function chargesOf(zeta, rho, T) {
+  // (molecules' ions first; where the grains take most of the electrons it makes no difference which they are)
+  const root = 1 / Math.sqrt(T), of = (metal) => ((1 - metal) * E.MOL + metal * E.RAD) * root;
+  let c = balance(zeta, rho, T, of(0));
+  if (c.g < 1e-3) return c;
+  let ln = 0;   // (ln of the molecules' share)
+  for (let i = 0; i < 14; i++) {
+    const a = E.METAL * c.n, b = E.SWAP * (c.ni + a) + E.RAD * root * c.ne + c.lost, metal = 2 * a * E.SWAP * c.ni / (b + Math.sqrt(Math.max(0, b * b - 4 * E.SWAP * E.SWAP * a * c.ni))) / c.ni, next = 0.5 * (ln + Math.log(Math.max(1 - metal, 1e-9)));
+    const done = Math.abs(next - ln) < 0.01; ln = next;
+    if (done) break;
+    c = balance(zeta, rho, T, of(1 - Math.exp(ln)), c.G);
+  }
+  return c;
+}
+// (for ions that take the electrons up at the rate beta, cm^3 s^-1. g: how much more of them these take than the grains; lost: how fast an ion ends on a grain, s^-1)
+function balance(zeta, rho, T, beta, near = 2.5) {
   const n = rho / (E.MU * E.MH), ui = Math.sqrt(8 * E.KB * T / (Math.PI * E.MI * E.MH)), ue = ui * RATIO ** -1 / E.SE;
-  const sn = 0.75 * E.DUST * rho / (E.SOLID * E.A), nd = sn / (Math.PI * E.A * E.A), beta = 2.8e-12 * Math.pow(T / 300, -0.86);
+  const sn = 0.75 * E.DUST * rho / (E.SOLID * E.A), nd = sn / (Math.PI * E.A * E.A);
   const theta = zeta * n * E.E2 / (ui * sn * E.A * nd * E.KB * T), g0 = 2 * beta * zeta * n / (ui * E.SE * ue * sn * sn);
   // (what the ions bring less what the electrons do, falling with G: 1 / (1 + G) - (s_i u_i / s_e u_e) e^G - G (sqrt(1 + 2 g) + 1) / 2 Theta)
-  let lo = 0, hi = 2.9, G = Math.min(theta, 2.5), root = 1;
+  let lo = 0, hi = 2.9, G = Math.min(theta, near), root = 1;
   for (let i = 0; i < 40; i++) {
     const e = Math.exp(G), g = g0 * e / (1 + G);
     root = Math.sqrt(1 + 2 * g);
@@ -85,7 +103,7 @@ export function chargesOf(zeta, rho, T) {
     G = next;
   }
   const ne = zeta * n * Math.exp(G) / (E.SE * ue * sn) * 2 / (root + 1), ni = zeta * n / (ui * sn * (1 + G)) * 2 / (root + 1);
-  return { ne, ni, nd, G, Z: -G * E.A * E.KB * T / E.E2, n };
+  return { ne, ni, nd, G, Z: -G * E.A * E.KB * T / E.E2, n, g: g0 * Math.exp(G) / (1 + G), lost: ui * sn * (1 + G) };
 }
 export const electrons = (zeta, rho, T) => { const c = chargesOf(zeta, Math.max(rho, 1e-26), T); return c.ne / c.n + saha(Math.max(rho, 1e-26), T); };
 

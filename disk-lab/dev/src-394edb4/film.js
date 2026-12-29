@@ -6,16 +6,16 @@
 // It is the story itself that is played (story.js), live: the visitor may turn the disk meanwhile, stop at any moment, go to any stage by
 // the bar at the foot, or open the card of the stage to read on, where the graph and the papers are.
 
-import { STAGES } from './places.js';
-import { TIMES } from './engine/solids.js';
+import { STAGES, TRACKS } from './places.js';
+import { TIMES } from './engine/stagetime.js';
 
 const $ = (s) => document.querySelector(s);
 const IDLE = 2600;   // (ms: after which the bar goes while the pointer is still)
 const GLIDE = { turn: 3, push: 0.0028 };   // (times the slow turn there is; the share of the distance that is left out in a second)
-const LONG = { birth: 12, matter: 12, trap: 12, worlds: 14 };   // (s: the stages that go on without an end)
+const LONG = { birth: 12, matter: 12, trap: 12, worlds: 14, eddy: 12, sling: 13, brake: 13, tied: 12, ohm: 11, hall: 11, ambi: 11, zones: 13 };   // (s: the stages that go on without an end)
 // how long a stage is played (s): its run, and long enough after it to see how it ended, before it would begin again
 export const playTime = (id) => { const { wait = 0, run = 0, hold = 2.4 } = TIMES[id]; return LONG[id] || wait + run + Math.min(1.7, Math.max(0, hold - 0.75)); };
-export const WHOLE = STAGES.reduce((s, x) => s + playTime(x.id), 0);
+export const wholeOf = (list) => list.reduce((s, x) => s + playTime(x.id), 0), WHOLE = wholeOf(STAGES);
 
 export class Film {
   constructor(app) {
@@ -31,13 +31,13 @@ export class Film {
     bar.addEventListener('focusin', () => this.wake());
   }
   get playing() { return this.on && !this.paused; }
-  get w() { return this.app.words.story.film; }
+  get w() { return this.app.story.w.film; }
 
-  // from a stage on (none: the one that is told, or the first)
-  play(i = this.app.story.on ? this.app.story.i : 0) {
+  // from a stage on (none: the one that is told, or the first), of the part of Learn that is told, or `track`
+  play(i = this.app.story.on ? this.app.story.i : 0, track = this.app.story.track) {
     const { app } = this, { ui, story } = app;
     app.talk.present(false); ui.toggle(null); ui.stopPicking(); ui.dismissIntro();
-    if (!story.on) story.start(STAGES[i].id, { fly: false });
+    if (!story.on || story.track !== track) story.start(TRACKS[track][i].id, { fly: false });
     this.on = true; this.paused = false;
     app.engine.glide = app.reduce ? null : GLIDE;
     app.talk.keepAwake(true);
@@ -62,12 +62,12 @@ export class Film {
   tick() {
     if (!this.on) return;
     if (this.paused) return;
-    const { story, engine: e } = this.app, id = STAGES[story.i].id;
+    const { story, engine: e } = this.app, id = story.list[story.i].id;
     // (with reduced motion each stage is one still picture: the time it is shown is counted here)
     this.t = this.app.reduce ? this.t + 0.1 : e.solids.t;
     this.mark();
     if (this.t < playTime(id)) return;
-    if (story.i === STAGES.length - 1) { story.close(); return; }
+    if (story.i === story.list.length - 1) { story.close(); return; }
     this.to(story.i + 1);
   }
   toggle() {
@@ -107,23 +107,23 @@ export class Film {
   }
   // its words, in the language chosen; a piece of the bar to each stage, as long as it is played
   text() {
-    const w = this.w, all = this.app.words.story.stages, bar = $('#film');
+    const w = this.w, { list, w: { stages: all } } = this.app.story, bar = $('#film');
     bar.setAttribute('aria-label', w.label);
     bar.querySelector('.read').textContent = w.read;
     bar.querySelector('.x').setAttribute('aria-label', w.leave); bar.querySelector('.x').title = w.leave;
-    bar.querySelector('.run').replaceChildren(...STAGES.map((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.tabIndex = -1; b.title = `${i + 1}. ${all[s.id].title}`; b.setAttribute('aria-label', b.title); b.style.flexGrow = playTime(s.id).toFixed(1); b.classList.toggle('chapter', i > 0 && STAGES[i - 1].chapter !== s.chapter); b.append(document.createElement('i')); return b; }));
+    bar.querySelector('.run').replaceChildren(...list.map((s, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.i = i; b.tabIndex = -1; b.title = `${i + 1}. ${all[s.id].title}`; b.setAttribute('aria-label', b.title); b.style.flexGrow = playTime(s.id).toFixed(1); b.classList.toggle('chapter', i > 0 && list[i - 1].chapter !== s.chapter); b.append(document.createElement('i')); return b; }));
     this.show(); this.mark();
   }
   mark() {
-    const { i } = this.app.story, f = Math.min(1, this.t / playTime(STAGES[i].id));
+    const { i, list } = this.app.story, f = Math.min(1, this.t / playTime(list[i].id));
     $('#film').querySelectorAll('.run i').forEach((el, k) => { el.style.transform = `scaleX(${k < i ? 1 : k > i ? 0 : f.toFixed(3)})`; });
-    $('#film .n').textContent = this.app.words.tour.of(i + 1, STAGES.length);
+    $('#film .n').textContent = this.app.words.tour.of(i + 1, list.length);
   }
   // the keys, before the page's own (main.js); true when taken
   key(ev) {
     if (!this.on || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
     const k = ev.key, { story } = this.app;
-    if (k === ' ' || k === 'k') { if (ev.target.closest?.('#film button')) { if (k === ' ') return false; } this.toggle(); } else if (k === 'ArrowRight' || k === 'PageDown') { if (story.i < STAGES.length - 1) this.to(story.i + 1); } else if (k === 'ArrowLeft' || k === 'PageUp') this.to(this.t > 3 ? story.i : Math.max(0, story.i - 1));   // (back to its beginning first, as a player does)
+    if (k === ' ' || k === 'k') { if (ev.target.closest?.('#film button')) { if (k === ' ') return false; } this.toggle(); } else if (k === 'ArrowRight' || k === 'PageDown') { if (story.i < story.list.length - 1) this.to(story.i + 1); } else if (k === 'ArrowLeft' || k === 'PageUp') this.to(this.t > 3 ? story.i : Math.max(0, story.i - 1));   // (back to its beginning first, as a player does)
     else if (k === 'Escape') this.stop();
     else return false;
     this.wake();

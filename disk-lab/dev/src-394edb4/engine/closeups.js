@@ -15,7 +15,9 @@ import { JUPITER, LOOKS, NEPTUNE, URANUS, VENUS } from './balls.js';
 import { M } from '../model/disk.js';
 import * as F from '../model/form.js';
 import { rnd } from './marks.js';
-import { clockOf, clumpsAt, hitsSeen, MOON, pebblesStop, PIECE, TIMES } from './solids.js';
+import { PLASMA } from './plasma.js';
+import { clumpsAt, hitsSeen, MOON, pebblesStop, PIECE } from './solids.js';
+import { clockOf, TIMES } from './stagetime.js';
 
 const { ss } = M, TAU = 2 * Math.PI, mix = (a, b, f) => a + (b - a) * f, clamp = (x) => Math.min(1, Math.max(0, x));
 const ROCK = [0.4, 0.27, 0.18], DARK = [0.26, 0.2, 0.16], ICE = [0.42, 0.62, 0.8], DUST = [0.66, 0.4, 0.21], GAS = [0.32, 0.55, 0.95], WARM = [1, 0.56, 0.24], PALE = [0.85, 0.7, 0.52];
@@ -552,7 +554,8 @@ export const CLOSEUPS = {
     b.back = { ...SPACE, glow: 0.35 }; b.tint = NIGHT;
     F.KEPLER11.forEach(([, r, name], i) => { const [x, y] = at[i]; b.add('giant', x, y, 0, r * k, { ...looks[i], seed: 1 + 2.3 * i, tilt: 0.15 + 0.1 * i, spin: 0.16 * t }); b.say(x, y - r * k - 0.075, 'own', name); });
     b.add('earth', 0, -0.68, 0, k, { seed: 1, tilt: 0.41, spin: 0.35 * t }); b.say(0, -0.68 - k - 0.075, 'earth');
-  }
+  },
+  ...PLASMA   // (those of "the physics of the disk")
 };
 function mixC(a, b, f) { return a.map((v, i) => v + (b[i] - v) * clamp(f)); }
 

@@ -95,7 +95,7 @@ export function fromHash(st, hash = location.hash) {
   if (q.has('beam')) st.beam = beamFrom(st.look, q.get('beam'));
   if (q.has('cut')) {
     const [kind, qq, az] = q.get('cut').split(':'), a = Number(az);
-    if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers', 'ion', 'none'].includes(qq) ? qq : 'T', az: az != null && az.trim() !== '' && Number.isFinite(a) ? a : null };
+    if (['half', 'quarter'].includes(kind)) st.cut = { kind, q: ['rho', 'layers', 'ion', 'mhd', 'none'].includes(qq) ? qq : 'T', az: az != null && az.trim() !== '' && Number.isFinite(a) ? a : null };
   }
   if (!isModelLook(st.look)) st.cut = { kind: null, q: st.cut.q, az: null };
   else if (st.look === 'model' && place?.cut && !st.view && !q.has('cut')) st.cut = { ...place.cut, az: null };

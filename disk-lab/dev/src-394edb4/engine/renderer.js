@@ -44,7 +44,7 @@ const LIGHT = (gl) => ({ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FL
 const LIVE = (gl) => [LIGHT(gl), LIGHT(gl), { ...LIGHT(gl), internal: gl.RG16F, format: gl.RG }, LIGHT(gl)];
 const METER = (gl) => [{ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST }];
 const lightOf = (T) => T.tex[3] || T.tex[0];
-export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3, ion: 4 };   // (the face's quantity for the display pass: none, the cut alone)
+export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3, ion: 4, mhd: 5 };   // (the face's quantity for the display pass: none, the cut alone)
 
 export class Renderer {
   constructor(canvas, grid, { preserve = false } = {}) {
@@ -162,8 +162,8 @@ export class Renderer {
 
   setFace(face) {
     const gl = this.gl;
-    if (this.faceT) for (const t of [this.faceT, this.layT, this.fluxT, this.midT, this.ionT]) gl.deleteTexture(t.tex);
-    this.faceT = this.layT = this.fluxT = this.midT = this.ionT = this.faceU = null;
+    if (this.faceT) for (const t of [this.faceT, this.layT, this.fluxT, this.midT, this.ionT, this.mhdT]) gl.deleteTexture(t.tex);
+    this.faceT = this.layT = this.fluxT = this.midT = this.ionT = this.mhdT = this.faceU = null;
     if (!face) return;
     // (with the one-sided wind lay and flux hold both sides of the midplane, the lower side's rows after the upper's: face.js; the
     // display pass's variant for them, showNow)
@@ -172,6 +172,7 @@ export class Renderer {
     this.layT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.lay });
     this.fluxT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.flux });
     this.ionT = texture(gl, { w: face.w, h: face.h, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.ion });
+    this.mhdT = texture(gl, { w: face.w, h: face.h, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mhd });
     this.midT = texture(gl, { w: face.mid.length / 2, h: 1, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mid });
     this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, snow: face.snow, sides: face.sides || 1, low: face.low ?? 1e9, heat: face.heat };
   }
@@ -772,7 +773,7 @@ export class Renderer {
       bindTex(gl, 5, this.layT.tex, s.u.uLay);
       bindTex(gl, 6, this.fluxT.tex, s.u.uFlux);
       bindTex(gl, 7, this.midT.tex, s.u.uMid);
-      bindTex(gl, 10, this.ionT.tex, s.u.uIon);
+      bindTex(gl, 10, this.ionT.tex, s.u.uIon); bindTex(gl, 11, this.mhdT.tex, s.u.uMhd); gl.uniform4fv(s.u.uMhdK, o.slip || [1, 1, 1, 1]); gl.uniform1f(s.u.uVeil, o.veil ?? 1);
       gl.uniform1f(s.u.uHeat, this.faceU.heat);
       const sn = this.faceU.snow;
       gl.uniform4f(s.u.uSnow, sn.r, sn.top, sn.last[0], sn.last[1]);

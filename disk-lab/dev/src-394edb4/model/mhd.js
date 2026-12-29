@@ -1,0 +1,78 @@
+// How the gas of the disk loses its angular momentum, for the stages of "the physics of the disk" (places.js PROCESSES; story.js), their graphs
+// (plotphys.js) and what they draw (engine/processes.js, engine/plasma.js): numbers from the standard theory and from this model's own gas.
+//
+//   angular momentum  of a unit of mass on a round orbit, l = sqrt(G M R)
+//   the magnetorotational instability (MRI)  of a vertical field, by two masses held together by a spring (Balbus & Hawley 1998, their
+//                     section 4): x'' - 2 W y' = (3 W^2 - K) x, y'' + 2 W x' = -K y, x outward and y along the orbit, K = (k v_A)^2. It grows
+//                     the fastest at K = 15/16 W^2, by e^(3/4) for each radian of the orbit, with y = -x. With Ohm's dissipation: growth
+//   turbulence        moves the gas in as a viscosity does, nu = alpha c_s H (Shakura & Sunyaev 1973), in R^2 / nu
+//   the wind          along a line that leans outward like a wire that goes round with its foot: gas on it is flung out where the line
+//                     leans by more than 30 degrees from the axis (Blandford & Payne 1982)
+//   the disk's size   grows where turbulence hands the angular momentum on within the disk (Lynden-Bell & Pringle 1974, for nu as R), and stays
+//                     where a wind carries it away (Tabone et al. 2022)
+//   the field's slip  coupling.js
+
+import { M, lnTauLocJS, tempAt } from './disk.js';
+import { thick } from './form.js';
+import { ionization } from './ionize.js';
+import { BETA0, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
+
+const AU = 1.49598e13, YR = 3.15576e7;
+
+// The angular momentum of a unit of mass at R over that at 1 au; the share of it that gas has to lose on its way from a to b
+export const spin = (R) => Math.sqrt(R);
+export const lost = (a, b) => 1 - Math.sqrt(b / a);
+
+// How fast the MRI grows, over the rate W of the orbit: q2 = (k v_A / W)^2, els the Ohmic Elsasser number v_A^2 / (eta W) (infinite: no dissipation).
+// With s = gamma / W and S = s + q2 / els: (s S + q2)^2 + S^2 - 3 q2 = 0 (Sano & Miyama 1999, for a vertical wave); 0 where nothing grows
+export function growth(q2, els = Infinity) {
+  if (!Number.isFinite(els)) return Math.sqrt(Math.max(0, (Math.sqrt(1 + 16 * q2) - 1 - 2 * q2) / 2));
+  const f = (s) => { const S = s + q2 / els; return (s * S + q2) ** 2 + S * S - 3 * q2; };
+  if (f(0) >= 0) return 0;
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+export const FASTEST = { K: 15 / 16, rate: 3 / 4 };
+// Two masses of the disk, a spring K (over W^2) between them or none, from rest beside each other at x0 apart: how far apart they are, [x, y], after
+// `turns` of the orbit (a fourth-order Runge-Kutta step of 1/200 of a turn)
+export function pair(turns, K = FASTEST.K, start = [1, -1, 0.75, -0.75]) {
+  let u = [...start]; const n = Math.max(1, Math.round(Math.abs(turns) * 200)), h = 2 * Math.PI * turns / n, f = ([x, y, p, q]) => [p, q, 2 * q + (3 - K) * x, -2 * p - K * y], add = (a, b, k) => a.map((v, i) => v + k * b[i]);
+  for (let i = 0; i < n; i++) { const a = f(u), b = f(add(u, a, h / 2)), c = f(add(u, b, h / 2)), d = f(add(u, c, h)); u = u.map((v, j) => v + h / 6 * (a[j] + 2 * b[j] + 2 * c[j] + d[j])); }
+  return [u[0], u[1]];
+}
+
+// How long the gas at R (au) takes to go in, by a turbulence of the strength alpha: R^2 / (alpha H^2 W), yr (H as the gas's own temperature has it: form.js thick)
+export const inTime = (R, alpha) => 1 / (thick(R) ** 2 * alpha * omega(R)) / YR;
+
+// The energy (over v_K^2 at its foot) of gas held on a straight line that leans by the angle a (rad) from the axis and goes round as its foot does, s along
+// it from the foot over its radius: gravity's and the centrifugal one's (Blandford & Payne 1982, their equation 2.1)
+export const energy = (s, a) => { const x = 1 + s * Math.sin(a); return -0.5 * x * x - 1 / Math.sqrt(1 + 2 * s * Math.sin(a) + s * s); };
+export const LEAN = Math.PI / 6;   // (from here on it falls away from the foot: 1 - 4 sin^2 a = 0)
+// a bead on that line, pushed off its foot at v0 (over v_K): where it is at each step of `dt` (over the foot's 1/W); it goes back and forth, or out
+export function bead(a, { v0 = 0.05, n = 400, dt = 0.02, far = 3 } = {}) {
+  const pull = (s) => { const e = 1e-4; return -(energy(s + e, a) - energy(s - e, a)) / (2 * e); }, at = [0];
+  let s = 0, v = v0;
+  for (let i = 1; i < n; i++) { v += pull(s) * dt / 2; s += v * dt; v += pull(s) * dt / 2; at.push(Math.min(far, s)); }
+  return at;
+}
+
+// The radius within which most of the disk is, over the one it had, after t yr: turbulence alone, and a wind alone. R0: au, its size to begin with
+export const SPREAD = { R0: 30, alpha: 1e-3 };
+export const spreadTime = ({ R0, alpha } = SPREAD) => inTime(R0, alpha) / 3;
+export const sizeAt = (t, turbulent) => (turbulent ? 1 + t / spreadTime() : 1);
+
+// The gas at R (au) and zh scale heights over the midplane, off the cut's tables: { rho (g cm^-3), T (K), q: ionize.js, ...couplingAt }. The smooth
+// disk's, without a planet's gap; ideal: ionized so well that the field hardly slips, by the far ultraviolet or by the gas's own heat
+export function gasAt(R, zh, B = fieldAt(R)) {
+  const z = zh * M.Hof(R), x = Math.min(lnTauLocJS(R, z), 40), rho = rhoMid(R) * Math.exp(-zh * zh / 2), T = tempAt(R, zh, x), q = ionization(R, z, Math.exp(x), 0);
+  return { rho, T, q, xe: 0, ...couplingAt(R, rho, T, q.sum, B) };
+}
+// The least share of electrons (for each molecule) with which Ohm's dissipation leaves the MRI alone: where the field's Elsasser number is 1
+// (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). (That of Ohm alone: Hall's and the ambipolar one ask for more of it)
+export const leastXe = (R, rho, T, B = fieldAt(R)) => 234 * Math.sqrt(T) * omega(R) * 4 * Math.PI * rho / (B * B);
+
+// The places that the three stages on non-ideal MHD follow, [R (au), z (scale heights)], each where that effect is the strongest: engine/processes.js
+// rings them, plotphys.js has them in the graph; and a radius over which all three lie, one over the other
+export const AT = { tied: [5, 0], ohm: [0.8, 0], hall: [5, 0], ambi: [5, 3.7], zones: [1, 1.8] };
+export { BETA0, fieldAt, omega, rhoMid };

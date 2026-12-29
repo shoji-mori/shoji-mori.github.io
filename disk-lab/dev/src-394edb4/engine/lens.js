@@ -6,8 +6,9 @@
 // The frame: x to the right, y up, z toward the eye; the lens's rim is at the distance 1 from its middle. The light comes from the star.
 // What is in it lies as it would in the disk that the page shows, and turns as that is turned (Shot rel, world; closeups.js has the rest).
 
-const EYE = 5, FLOATS = 16, MAX = 1500;   // (the eye's distance, for the perspective; numbers to a body)
-export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, molten: 8, disk: 9, stone: 10, chon: 11, cai: 12, core: 13 };
+const HALO = 5;   // (a line's light: how much wider its soft part is than its core)
+const EYE = 5, FLOATS = 16, MAX = 2800;   // (the eye's distance, for the perspective; numbers to a body)
+export const KIND = { rock: 0, ice: 1, grain: 2, glow: 3, giant: 4, streak: 5, earth: 6, puff: 7, molten: 8, disk: 9, stone: 10, chon: 11, cai: 12, core: 13, beam: 14 };
 
 const BODY = new Set([KIND.rock, KIND.molten, KIND.giant, KIND.earth]);
 
@@ -72,6 +73,11 @@ void main(){
     p=vec2(q.x*(l*.5+h)+l*.5,q.y*h)/max(r,1e-4);
     gl_Position=vec4(b+t*(q.x*(l*.5+h)+l*.5)+n*q.y*h,0.,1.);return;
   }
+  if(k==${KIND.beam}){
+    vec2 a=P.xy*f,b=S.xy*${EYE}./(${EYE}.-S.z),d=a-b;float l=length(d);vec2 t=l>1e-5?d/l:vec2(1.,0.),n=vec2(-t.y,t.x);
+    float h=${3 * HALO}.*r+2.*px;w=px/max(r,1e-4);cap=vec2(l/max(r,1e-4),0.);p=vec2(q.x*(l*.5+h)+l*.5,q.y*h)/max(r,1e-4);
+    gl_Position=vec4(b+t*(q.x*(l*.5+h)+l*.5)+n*q.y*h,0.,1.);return;
+  }
   float pad=(k==${KIND.rock}||k==${KIND.ice}?1.+.6*S.z:k==${KIND.giant}||k==${KIND.earth}||k==${KIND.molten}?1.35:1.)+1.5*px/max(r,1e-4);
   w=px/max(r,1e-4);p=q*pad;gl_Position=vec4(P.xy*f+q*r*pad,0.,1.);
 }`;
@@ -114,6 +120,14 @@ void main(){
     if(vS.w>.5&&(p.x<0.||p.x>=cap.x))discard;
     float x=clamp(p.x/max(cap.x,1e-3),0.,1.),W=mix(vC.w,1.,x),d=length(vec2(p.x-clamp(p.x,0.,cap.x),p.y));
     float g=smoothstep(W+w,max(W-w,0.),d)*a*(vS.w>.5?mix(vS.w-1.,1.,x):mix(1.,x*x,vK.w));o=vec4(c*g,g);return;
+  }
+  if(k==${KIND.beam}){
+    // (light along a piece of a line, spread evenly to all sides: a bright core and a soft light about it. What two pieces give where they meet is what
+    // one through both would: so a line of many has no joints. It adds to what is behind it, as light does. S.w: how strong its far end is)
+    float a1=mix(vS.w,1.,clamp(p.x/max(cap.x,1e-3),0.,1.))*a,s=max(1.,.75*w),S2=${HALO}.*s;
+    float core=exp(-.5*p.y*p.y/(s*s))*(1./(1.+exp(-1.7*p.x/s))-1./(1.+exp(-1.7*(p.x-cap.x)/s)))/s;
+    float soft1=exp(-.5*p.y*p.y/(S2*S2))*(1./(1.+exp(-1.7*p.x/S2))-1./(1.+exp(-1.7*(p.x-cap.x)/S2)));
+    o=vec4((mix(c,vec3(1.),.35*core)*core*.95+c*soft1*.2*vK.w)*a1,0.);return;
   }
   if(k==${KIND.puff}){
     if(r>1.)discard;
@@ -255,7 +269,7 @@ export class Shot {
   constructor() { this.raw = new Float32Array(FLOATS * MAX); this.buf = new Float32Array(FLOATS * MAX); this.kept = new Map(); this.clear(); }
   // (says: words in it, [x, y, the word's key in words.js story.inside, what it is told, how much of it is seen]; frame: the page's own picture in a
   // view from farther off, [x, y, half its width, half its height]: lensview.js puts both over it)
-  clear() { this.n = 0; this.says = []; this.frame = null; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; this.rel = this.world = null; this.rigid = false; }
+  clear() { this.n = 0; this.says = []; this.darts = []; this.frame = null; this.light = [-0.62, 0.42, 0.66]; this.back = { a: [0.05, 0.07, 0.13], b: [0.2, 0.17, 0.17], haze: 0.8, stars: 0, glow: 0.35, flow: [0.05, 0] }; this.tint = [0.32, 0.36, 0.46]; this.into = null; this.rel = this.world = null; this.rigid = false; }
   // How it is turned with the disk of the page's picture (solids.js place). rel: from the frame of the eye as it came to the stage to its frame
   // now (three rows); world: from the frame now to the disk's own, its axis up, by which the bodies' own axes and marks stand. A close-up that
   // is rigid was composed as a whole for the eye as it came, and is turned so once it is filled; the others lay their places themselves
@@ -268,7 +282,7 @@ export class Shot {
       const i = FLOATS * n, kind = raw[i + 4], half = kind === KIND.disk && raw[i + 15] > 0.5, z = raw[i + 2];
       if (half) raw[i + 2] = 0;
       go(i);
-      if (kind === KIND.streak) go(i + 12);
+      if (kind === KIND.streak || kind === KIND.beam) go(i + 12);
       if (kind !== KIND.disk) continue;
       // (a flat one: by its normal; the half of it that is before a body, and that behind, stay so)
       if (half) raw[i + 2] = z;
@@ -291,7 +305,7 @@ export class Shot {
   // only the share k of it seen, but of the body `keep` all
   dim(k, keep) {
     for (let n = 0; n < this.n; n++) if (n !== keep) this.raw[FLOATS * n + 6] *= k;
-    for (const x of this.says) x[4] *= k;
+    for (const x of [...this.says, ...this.darts]) x[4] *= k;
   }
   // kind, its place and radius; c colour (linear light), a how much of it is seen, seed its own shape, heat, rough its bumps and craters,
   // tilt and spin its axis, lump how far from round, hue (closeups.js: each kind's use of them stands in the shader)
@@ -304,13 +318,26 @@ export class Shot {
     if (this.n >= MAX || !(a > 0.004)) return;
     this.raw.set([A[0], A[1], A[2], w, KIND.streak, 0, a, fade, c[0], c[1], c[2], thin, B[0], B[1], B[2], 0], FLOATS * this.n++);
   }
-  say(x, y, key, v = null, a = 1) { if (a > 0.03) this.says.push([x, y, key, v, a]); }
+  // (col: a dot of this colour before it, linear light: a name in the picture's key)
+  say(x, y, key, v = null, a = 1, col = null) { if (a > 0.03) this.says.push([x, y, key, v, a, col]); }
   // an arrow from A to B, `h` its head
   arrow(A, B, w, c, a, h = 0.085) {
     const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, x = (A[0] - B[0]) / l, y = (A[1] - B[1]) / l, even = { fade: 0, thin: 1 };
     this.streak(B, A, w, c, a, even);
     for (const s of [0.5, -0.5]) this.streak(B, [B[0] + h * (x * Math.cos(s) - y * Math.sin(s)), B[1] + h * (x * Math.sin(s) + y * Math.cos(s)), B[2]], w, c, a, even);
   }
+  // a line of light through the points `at`: w, its core's width; a, its strength, a number or one of the share of the way (0 at its first point, 1 at its
+  // last); soft: how much light there is about it
+  beam(at, w, c, a, soft = 1) {
+    const n = at.length - 1, k = typeof a === 'function' ? at.map((_, i) => a(i / n)) : null;
+    for (let i = 0; i < n; i++) {
+      const A = at[i], B = at[i + 1], p = k ? k[i] : a, q = k ? k[i + 1] : a, on = Math.max(p, q); if (!(on > 0.004) || this.n >= MAX) continue;
+      const [U, V, u, v] = p >= q ? [A, B, p, q] : [B, A, q, p];
+      this.raw.set([U[0], U[1], U[2], w, KIND.beam, 0, u, soft, c[0], c[1], c[2], 0, V[0], V[1], V[2], v / u], FLOATS * this.n++);
+    }
+  }
+  // a slender arrow, drawn over it all by the page (lensview.js write): from A to B
+  dart(A, B, c, a = 1) { if (a > 0.03) { const [p, q] = [A, B].map(([x, y, z]) => [x * EYE / (EYE - z), y * EYE / (EYE - z)]); this.darts.push([p[0], p[1], q[0], q[1], a, c]); } }
   // a longer line through the points `at`, of one strength; and one from a head, at[0], that fades and thins to its end
   way(at, w, c, a) { for (let i = 1; i < at.length; i++) this.piece(at[i], at[i - 1], w, c, a, 1, 1); }
   trail(at, w, c, a, { thin = 0.35, point = true } = {}) {

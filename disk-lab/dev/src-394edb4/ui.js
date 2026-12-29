@@ -2,12 +2,12 @@
 // picture, the first visit's invitation, sharing. It reads and writes the state through the app (main.js) and the eye through the
 // view control; it never draws into the picture.
 
-import { PLACES, STAGES, LANDMARKS, placeById, placeView, looksAside, scaleOf, landmarkD, landmarkIn, nearestLandmark, sideD } from './places.js';
+import { PLACES, LANDMARKS, placeById, placeView, looksAside, scaleOf, landmarkD, landmarkIn, nearestLandmark, sideD } from './places.js';
 import { D_MIN } from './view.js';
 import { PC, DIST_SPEC, LOSS_SPEC, frontOf, lengthText } from './engine/surroundings.js';
 import { diskMass, toomreLeast } from './model/form.js';
 import { SHOW_KEYS, SPEEDS, QUALITIES, storeGet, storeSet } from './state.js';
-import { LAYERS, hexRGB, FACE_OPACITY } from './engine/face.js';
+import { LAYERS, MHD, hexRGB, FACE_OPACITY } from './engine/face.js';
 import { LOOKS } from './engine/engine.js';
 import { SOURCES, ION_COLORS } from './model/ionize.js';
 import { turned, beside } from './engine/camera.js';
@@ -17,7 +17,7 @@ import { aOf, sliderOfA, orbitMax, fmtA, mOf, sliderOfM, fmtM, PL_MAX } from './
 import { PAR_GROUPS, parDef, parOf, parPos, parText, parValue, sci } from './params.js';
 import { MOVES, PACES } from './talk.js';
 import { storyNumbers, yearsAt } from './story.js';
-import { WHOLE } from './film.js';
+import { wholeOf } from './film.js';
 import { plotOf } from './plot.js';
 import { EX_SIZE, EX_FPS, EX_HOLD, videoOpt, setVideoOpt, planVideo, videoConfig, videoAsked, makeVideo, cancelVideo, videoOffered } from './video.js';
 import { citeLine, citeParts, markShown, setMarkShown, qrFor } from './share.js';
@@ -251,7 +251,7 @@ export class UI {
 
   placeTitle() {
     const p = this.app.state.place, told = this.app.story?.stage;
-    $('#placeTitle').textContent = this.app.story?.closed ? this.w.story.close.title : told ? this.w.story.stages[told.id].title : this.app.course?.on ? this.w.story.start : p ? this.w.places[p].title : '';
+    $('#placeTitle').textContent = this.app.story?.closed ? this.app.story.w.close.title : told ? this.w.story.stages[told.id].title : this.app.course?.on ? this.app.course.w.start : p ? this.w.places[p].title : '';
     if (this.open === 'places') for (const b of document.querySelectorAll('#panel .places button')) b.setAttribute('aria-current', String(b.dataset.place === p));
     this.placeActions();   // (the way back when the view has left its place)
   }
@@ -388,7 +388,7 @@ export class UI {
       for (const k of [null, 'half', 'quarter']) kinds.append(h('button', { type: 'button', 'data-choice': k || 'uncut', 'aria-pressed': String(c.kind === k), on: { click: () => { this.app.setCut(k, c.q); this.fill('cut'); } } }, w.cut[k || 'none']));
       // (what the face shows: a quantity, or nothing, the model as it is cut: the owner, "a cut with no quantity too: just cut the 3D
       // model")
-      for (const q of ['T', 'rho', 'layers', 'ion', 'none']) qs.append(h('button', { type: 'button', 'data-choice': q, 'aria-pressed': String(c.q === q), on: { click: () => { this.app.setCut(c.kind || 'half', q); this.fill('cut'); } } }, q === 'none' ? w.cut.plain : w.cut[q]));
+      for (const q of ['T', 'rho', 'layers', 'ion', 'mhd', 'none']) qs.append(h('button', { type: 'button', 'data-choice': q, 'aria-pressed': String(c.q === q), on: { click: () => { this.app.setCut(c.kind || 'half', q); this.fill('cut'); } } }, q === 'none' ? w.cut.plain : w.cut[q]));
       body.append(h('div', { class: 'row2 cutRow' }, h('span', {}, w.cut.kinds), kinds), h('div', { class: 'row2 cutRow' }, h('span', {}, w.cut.shows), qs));
       this.faceUp = null;
       if (c.kind) {
@@ -411,7 +411,7 @@ export class UI {
           this.faceUp();
         }
       }
-      body.append(h('p', { class: 'note' }, c.kind && c.q === 'ion' ? w.looks.ion.note : w.cut.note));
+      body.append(h('p', { class: 'note' }, c.kind && c.q === 'ion' ? w.looks.ion.note : c.kind && c.q === 'mhd' ? w.cut.mhdNote : w.cut.note));
     } else if (id === 'time') {
       // (the clock: run or stop it, and its speed; how fast it runs for this view below. With reduced motion it stays stopped)
       const c = this.e.clock;
@@ -646,7 +646,7 @@ export class UI {
   // the face. (The gas line's key holds a control: open.) Once the visitor has folded or opened it, as they left it.
   foldKey() {
     const { look, cut } = this.app.state;
-    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || (this.tour?.story && matchMedia('(max-width:640px), (max-height:690px)').matches) || ((cut.q === 'layers' || cut.q === 'ion' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
+    const short = matchMedia('(min-width:521px) and (max-height:600px)').matches || (this.tour?.story && matchMedia('(max-width:640px), (max-height:690px)').matches) || ((cut.q === 'layers' || cut.q === 'ion' || cut.q === 'mhd' || look === 'ion') && matchMedia('(max-width:520px) and (max-height:760px)').matches);
     if (!this.keyHeld) $('#key').open = !short || look === 'co' || $('#app').hasAttribute('data-present');
   }
 
@@ -712,13 +712,13 @@ export class UI {
     // colours on the disk itself)
     const face = !!(c && c.kind) && c.q !== 'none';
     if (!face && this.app.state.look !== 'ion') { key.hidden = true; this.keySpec = null; return; }
-    const ion = !face || c.q === 'ion', lay = c.q === 'layers' || ion;   // (lay: the key names colours, and has no bar)
+    const ion = !face || c.q === 'ion', mhd = !ion && c.q === 'mhd', lay = c.q === 'layers' || ion || mhd;   // (lay: the key names colours, and has no bar)
     // (the key's spec, kept for the lettering of a saved picture or a video's frame: lettering.js draws it as the page does)
-    const spec = this.keySpec = { title: ion ? w.keyIon : lay ? w.keyLay : c.q === 'rho' ? w.keyRho : w.keyT, rng: '', stops: null, ticks: null, sw: null, lines: [], vel: null };
+    const spec = this.keySpec = { title: ion ? w.keyIon : mhd ? w.keyMhd : lay ? w.keyLay : c.q === 'rho' ? w.keyRho : w.keyT, rng: '', stops: null, ticks: null, sw: null, lines: [], vel: null };
     $('.t', key).textContent = spec.title;
     $('.bar', key).hidden = lay; $('.ticks', key).hidden = lay; $('.sw', key).hidden = !lay;
-    if (ion) {
-      spec.sw = SOURCES.map((k) => [ION_COLORS[k], w.src[k]]);
+    if (ion || mhd) {
+      spec.sw = ion ? SOURCES.map((k) => [ION_COLORS[k], w.src[k]]) : Object.entries(MHD).map(([k, col]) => [col, w.mhdKinds[k]]);
       $('.sw', key).replaceChildren(...spec.sw.map(([col, name]) => h('div', {}, h('i', { style: `background:${col}` }), name)));
     } else if (lay) {
       const names = ['MRI', 'DEAD', 'ACC', 'BASE', 'WIND', 'WEAK'].concat(this.app.state.show.jet ? ['JET'] : [], ['ENV'], this.keyMag ? ['MAG', 'STREAM'] : []);
@@ -736,7 +736,7 @@ export class UI {
     // (the field lines' entry while they are drawn: not once their see-through leaves under 5 % of them, the old lineDrawn, disk3d.js L8488)
     // (the snow line's entry on the temperature's face alone, where it is drawn: shaders.js face)
     const sh = this.app.state.show, fl = sh.field && this.app.state.op[5] > 0.05 && this.app.state.look !== 'ion';
-    const peb = !ion && sh.pebbles && this.app.state.op[1] > 0.05;
+    const peb = !ion && !mhd && sh.pebbles && this.app.state.op[1] > 0.05;
     if (face) spec.lines = [...(ion ? [['dec', w.decade], ...(sh.marks ? [['deep', w.deep]] : [])] : []), ...(sh.labels ? [['tau', w.tau1], ...(c.q === 'T' ? [['dash', w.snow]] : []), ...(peb ? [['peb', w.peb]] : [])] : []), ...(fl ? [['fl', w.field]] : [])];
     $('.lines', key).replaceChildren(...spec.lines.map(([k, txt]) => h('div', {}, h('i', k === 'tau' ? {} : { class: k }), txt)));
     key.hidden = false;
@@ -1260,15 +1260,15 @@ export class UI {
   // The card of a stage of "how planets form" (story.js): what it says in one sentence, how far up the ladder of sizes it has come, the
   // steps on and back; and, once asked for (and then at every stage), all of its words with the model's numbers and the papers they rest on
   showStage(enter = true) {
-    const { story } = this.app, s = story.stage, w = this.w.story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === STAGES.length - 1, on = !cap.hidden && !$('.spine', cap).hidden;
+    const { story } = this.app, s = story.stage, { w, list } = story, said = w.stages[s.id], cap = $('#caption'), nav = $('.tourNav', cap), last = story.i === list.length - 1, on = !cap.hidden && !$('.spine', cap).hidden;
     this.seatKey();
     // (how far the story has come: a mark to a stage, in its chapters)
-    $('.spine', cap).replaceChildren(...w.chapters.map((_, c) => h('span', { style: `flex:${STAGES.filter((x) => x.chapter === c).length}` }, ...STAGES.flatMap((x, i) => (x.chapter !== c ? [] : [h('i', { class: i < story.i ? 'done' : i === story.i ? 'here' : '' })])))));
+    $('.spine', cap).replaceChildren(...w.chapters.map((_, c) => h('span', { style: `flex:${list.filter((x) => x.chapter === c).length}` }, ...list.flatMap((x, i) => (x.chapter !== c ? [] : [h('i', { class: i < story.i ? 'done' : i === story.i ? 'here' : '' })])))));
     $('.spine', cap).hidden = false;
     this.dismissIntro();
     this.captionFor = null;
     $('.chap', cap).textContent = `${s.chapter + 1}. ${w.chapters[s.chapter]}`; $('.chap', cap).hidden = false;
-    $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(w.film.min(Math.round(WHOLE / 30) / 2));
+    $('.play', cap).textContent = w.film.play; $('.play', cap).title = w.film.about(w.film.min(Math.round(wholeOf(list) / 30) / 2));
     if (this.app.film?.on) this.app.film.text();
     $('h2', cap).textContent = said.title;
     $('.lead', cap).textContent = this.leadOf(said); $('.lead', cap).hidden = false;
@@ -1276,15 +1276,15 @@ export class UI {
     $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
-    ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung && !s.apart ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
+    if (s.rung != null) ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung && !s.apart ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));
     ladder.classList.toggle('walled', !!s.wall);
     // (each rung a small body, drawn once: lensview.js; plain dots without it)
     this.rungs ||= this.app.lens?.rungs() || [];
     ladder.classList.toggle('drawn', this.rungs.length > 0);
     [...ladder.children].forEach((li, i) => { if (this.rungs[i]) li.style.setProperty('--pic', `url(${this.rungs[i]})`); });
-    ladder.hidden = nav.hidden = false;
+    ladder.hidden = s.rung == null; nav.hidden = false;
     this.foldWords();
-    $('.count', nav).textContent = this.w.tour.of(story.i + 1, STAGES.length); $('.count', nav).disabled = false; $('.count', nav).title = w.menu.all; $('.count', nav).setAttribute('aria-label', `${$('.count', nav).textContent}. ${w.menu.all}`);
+    $('.count', nav).textContent = this.w.tour.of(story.i + 1, list.length); $('.count', nav).disabled = false; $('.count', nav).title = w.menu.all; $('.count', nav).setAttribute('aria-label', `${$('.count', nav).textContent}. ${w.menu.all}`);
     $('.prev', nav).disabled = story.i === 0;
     $('.next', nav).textContent = last ? w.close.title : this.w.tour.next;
     $('.again', nav).textContent = w.again;
@@ -1301,7 +1301,7 @@ export class UI {
   }
   // The story's close (story.js close): what it has told in one sentence, and the ways on: once more, to the main screen of Learn, to the disk
   showClose(enter = true) {
-    const el = $('#finale'), { film, course } = this.app, w = this.w.story;
+    const el = $('#finale'), { film, course, story: { w } } = this.app;
     $('#caption').hidden = true;
     $('h2', el).textContent = w.close.title; $('p', el).textContent = tied(w.close.text); $('small', el).textContent = w.close.note;
     $('.row', el).replaceChildren(h('button', { type: 'button', class: 'chip primary', on: { click: () => film.play(0) } }, w.close.play), h('button', { type: 'button', class: 'chip', on: { click: () => course.open() } }, w.menu.all), h('button', { type: 'button', class: 'chip', on: { click: () => this.endTour() } }, w.close.back));
@@ -1340,16 +1340,16 @@ export class UI {
     $('#dock [data-id=learn]')?.classList.toggle('on', !!s || !!this.app.course?.on);
     $('#told b').textContent = said ? said.title : ''; $('#told span').textContent = said ? this.leadOf(said) : '';
   }
-  // The stages by chapters, each a button with its close-up: the main screen of Learn (course.js). at: the one told last
-  stageList(go, at = null) {
-    const w = this.w.story;
-    return w.chapters.map((name, c) => h('section', {}, h('h3', {}, name), h('ul', {}, ...STAGES.flatMap((s, i) => (s.chapter !== c ? [] : [
+  // The stages by chapters, each a button with its close-up: the main screen of Learn (course.js). at: the one told last; list, w: those of the part
+  // of Learn that is shown, and its words
+  stageList(go, at, list, w) {
+    return w.chapters.map((name, c) => h('section', {}, h('h3', {}, name), h('ul', {}, ...list.flatMap((s, i) => (s.chapter !== c ? [] : [
       h('li', {}, h('button', { type: 'button', 'data-i': i, ...(i === at ? { 'aria-current': 'step' } : {}), on: { click: (ev) => go(i, ev) } }, h('i', { 'data-pic': s.id }), h('span', {}, h('small', {}, String(i + 1)), w.stages[s.id].title)))])))));
   }
   // (a copy of each)
-  stagePics(list) {
-    this.app.lens?.thumbs(STAGES.map((s) => s.id), (id, pic) => {
-      const at = $(`[data-pic=${id}]`, list); if (!at) return false;
+  stagePics(el, list) {
+    this.app.lens?.thumbs(list.map((s) => s.id), (id, pic) => {
+      const at = $(`[data-pic=${id}]`, el); if (!at) return false;
       const c = h('canvas', { width: pic.width, height: pic.height }); c.getContext('2d').drawImage(pic, 0, 0); at.replaceChildren(c);
     });
   }
@@ -1368,7 +1368,7 @@ export class UI {
       const { title, text } = w.places[id];
       return { title, text: typeof text === 'function' ? text(this.app.numbers()) : text };
     }
-    if (cut) return { other: true, title: cut.q === 'none' ? w.cut.title : w.cut.of(w.cut[cut.q]), text: cut.q === 'ion' ? w.looks.ion.note : w.cut.note };
+    if (cut) return { other: true, title: cut.q === 'none' ? w.cut.title : w.cut.of(w.cut[cut.q]), text: cut.q === 'ion' ? w.looks.ion.note : cut.q === 'mhd' ? w.cut.mhdNote : w.cut.note };
     return { other: true, title: w.looks[st.look].label, text: this.lookNote() };
   }
 

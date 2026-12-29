@@ -5,7 +5,7 @@
 // through by the presenter: the picture alone, full screen, the scenes (with none of one's own, the places) on a clicker's
 // keys, the screen kept awake.
 
-import { PLACES, STAGES, placeById, placeView, sideD } from './places.js';
+import { PLACES, placeById, placeView, sideD } from './places.js';
 import { placePlanets } from './planets.js';
 import { defaults, fromHash, toHash, SHOW_KEYS } from './state.js';
 import { aroundToLink } from './engine/surroundings.js';
@@ -364,14 +364,14 @@ export class Talk {
       if (token === this.token) { this.playing = ''; this.changed(); }
     }
   }
-  count() { return this.tells ? STAGES.length : this.scenes.length || PLACES.length; }
+  count() { return this.tells ? this.app.story.list.length : this.scenes.length || PLACES.length; }
   // the i-th of the list stepped through: a scene, or a place
   step0(i) {
     if (this.tells) { this.app.story.go(i); return true; }
     if (this.scenes.length) return this.show(this.scenes[i]);
     return this.app.goPlace(PLACES[i].id, { pace: this.k, step: false });
   }
-  nameOf(i) { return this.tells ? this.app.words.story.stages[STAGES[i].id].title : this.scenes.length ? this.scenes[i].name : this.app.words.places[PLACES[i].id].title; }
+  nameOf(i) { return this.tells ? this.app.words.story.stages[this.app.story.list[i].id].title : this.scenes.length ? this.scenes[i].name : this.app.words.places[PLACES[i].id].title; }
 
   // ---- the presenter ----
   // (the old present, L3655-3670: full screen where the browser allows it, else the window; the screen kept awake)

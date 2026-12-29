@@ -14,40 +14,21 @@ import * as F from '../model/form.js';
 import { ball, LOOKS, shadow } from './balls.js';
 import { rnd } from './marks.js';
 import { Motes, WAYS, lightAt } from './motes.js';
+import { clockOf, TIMES, turnRate, wayIn } from './stagetime.js';
+import { BEDS, PROCESSES } from './processes.js';
+
+export { clockOf, TIMES };
 
 const { Hof, ss } = M, TAU = 2 * Math.PI;
-export const INK = { rock: '#ffb878', ice: '#cfe8ff', dust: '#f0e4cd', body: '#fff3df', orbit: '#c9d6ec', gas: '#a9c6ff', ore: '#9fb0c4', snow: '#8fdcff', plain: '#f5f8fe', glow: '255,206,146', star: '255,240,214', stone: '#d8ae86', ember: '#ff9450' };
+export const INK = { rock: '#ffb878', ice: '#cfe8ff', dust: '#f0e4cd', body: '#fff3df', orbit: '#c9d6ec', gas: '#a9c6ff', ore: '#9fb0c4', snow: '#8fdcff', plain: '#f5f8fe', glow: '255,206,146', star: '255,240,214', stone: '#d8ae86', ember: '#ff9450',
+  // (the physics of the disk, processes.js: the magnetic field, angular momentum, gas that flows, and the three kinds of particle)
+  field: '#cfe3ff', turn: '#8fd6a8', flow: '#ffc27a', elec: '#6fc3ff', ion: '#ffa25c', neut: '#b9c2d0' };
 const RGB = Object.fromEntries(Object.entries(INK).map(([k, v]) => [k, v[0] === '#' ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).join() : v]));
 // the bodies whose axis stays as it is while the starlight comes from another side as they go round (their bands, their rings); a rock is turned whole
 const FIXED = new Set(['venus', 'earth', 'mars', 'jupiter', 'young', 'saturn', 'uranus', 'neptune']);
 export const SIDES = 12;
 // the ring about what a stage follows: the same in the picture, about its point in the graph (plot.js), as the magnifier's rim, and before its name (style.css)
 export const FOLLOWED = 'rgba(245,248,254,.94)';
-
-// The stages' times (s): `run`, over which the model's time goes from years[0] to years[1] (evenly in its logarithm), `hold`, how long
-// the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
-export const TIMES = {
-  birth: { still: 8 }, matter: { still: 0 }, drift: { run: 14, hold: 1.4, still: 6 }, trap: { still: 9 }, unstable: { wait: 0.6, run: 13, still: 9 }, worlds: { still: 4 }, end: { still: 12 }, course: { still: 0 },
-  life: { run: 13, hold: 3, years: [F.T_DISK, 1.2e7], still: 4 },   // (from where the stage of the protoplanets stops: the story's clock never goes back while the gas is there)
-  snow: { run: 17, hold: 4, years: [1e5, 1e7], still: 9 },
-  pebble: { run: 13, hold: 5, years: [1.29e6, 2.1e6], still: 9 },   // (from when there is a body heavy enough for them, form.js seeded)
-  moon: { run: 16.2, hold: 0.8, still: 9 },
-  scatter: { run: 14, hold: 4, years: [1e5, 1e8], still: 11 },
-  ages: { run: 19, hold: 4, from: 9.9, years: [4e4, 3e8], still: 17 },   // (from: when its years begin: the meteorite falls today, and tells of them once it is cut)
-  settle: { run: 15, hold: 4, years: [30, 1e4], still: 9 },
-  clump: { run: 11, hold: 6, still: 12 },
-  oligarch: { run: 13, hold: 5, years: [3e4, F.T_DISK], still: 13 },   // (as long as the gas is there: the outer ones are not done by then)
-  gas: { wait: 2.5, run: 7, still: 99 }, migrate: { wait: 2, run: 9, still: 99 },
-  impact: { wait: 1.5, run: 18, hold: 6, years: [1e6, 2e8], still: 22.5 }
-};
-// where a stage is at t: u, the share of its run done; years, the model's time; fade, how much of it is seen as it ends and begins again
-export function clockOf(id, t) {
-  const c = TIMES[id];
-  if (!c || !c.run) return { s: t, u: 0, turn: 0, years: null, fade: 1 };
-  const { wait = 0, hold = 0, from = 0 } = c, loop = c.run + hold, on = t - wait, turn = hold && on > 0 ? Math.floor(on / loop) : 0, s = on - turn * loop, u = Math.min(1, Math.max(0, (s - from) / (c.run - from)));
-  // (its first beginning is there at once: the layer itself comes in)
-  return { s, u, turn, years: c.years && !(s < c.from) ? c.years[0] * Math.pow(c.years[1] / c.years[0], u) : null, fade: hold ? (turn ? ss(0, 0.6, s) : 1) * (1 - ss(loop - 0.7, loop, s)) : 1 };
-}
 
 // The great impact that the Moon came from: when it is (s), and the years since then that stand for each moment after it: from hours to
 // a hundred
@@ -61,7 +42,7 @@ export const MOON = { hit: 2.4, years: (t) => { const s = t % (TIMES.moon.run + 
 // al. 2015). The arms go round with the gas at rate(R): the first set as at 19 au, the second a little slower.)
 // (what goes round over it, too, was read as gathered into those stripes: calmer wherever the disk is seen from above while its solids move)
 // (and, seen closely, it lay over the whole disk like the grain of wood: a trace of it is left)
-const CALM = { settle: 0.05, birth: 0.18, matter: 0.24, life: 0.18, snow: 0.15, drift: 0.16, trap: 0.3, clump: 0.14, oligarch: 0.15, pebble: 0.16, gas: 0.35, unstable: 0.2, migrate: 0.28 }, FULL = new Set(['trap', 'gas', 'migrate']);
+const CALM = { settle: 0.05, birth: 0.18, matter: 0.24, life: 0.18, snow: 0.15, drift: 0.16, trap: 0.3, clump: 0.14, oligarch: 0.15, pebble: 0.16, gas: 0.35, unstable: 0.2, migrate: 0.28, spin: 0.14, mri: 0.08, eddy: 1 }, FULL = new Set(['trap', 'gas', 'migrate']);
 export const SHRUNK = 0.3;   // (so its clumps, at 16 to 29 au here, stand for 53 to 97 au, where such arms cool fast enough to break: Kratter & Lodato 2016)
 export const ARMS = { m: 5, m2: 4, wind: 1 / Math.tan(13 * Math.PI / 180), rate: (R) => turnRate(R, 14, 15) };
 const armPhase = (s) => [ARMS.m * ARMS.rate(19) * s, ARMS.m2 * ARMS.rate(22) * s + 1.3];
@@ -89,6 +70,8 @@ export function stirOf(id, t) {
   const full = FULL.has(id);
   // (as the gas goes, a hole opens in it from the star outward: by steps of 2 per cent)
   if (id === 'life') { const R = F.holeAt(clockOf(id, t).years), hole = R && Math.exp(0.02 * Math.round(Math.log(R) / 0.02)); return { calm: CALM[id], full, hole, key: id + (hole ? hole.toFixed(2) : '') }; }
+  // (the MRI's turbulence comes up out of the calm disk of the stage before)
+  if (id === 'eddy') { const k = Math.round(50 * ss(0.2, 4, t)) / 50; return { calm: CALM.mri + (1 - CALM.mri) * k, full, key: id + k }; }
   if (id !== 'unstable') return { calm: CALM[id], full, key: id };
   const c = TIMES.unstable, s = Math.min(Math.max(0, t - c.wait), c.run), [a, b] = armPhase(s), on = 0.75 * ss(0.2, 5, s) * (1 - 0.62 * ss(8.5, c.run, s)), g = new Float32Array(16);
   // (what gathers in a clump is seen in the gas until the planet has it)
@@ -96,7 +79,7 @@ export function stirOf(id, t) {
   return { calm: 1 - (1 - CALM[id]) * ss(0, 1.5, s), full, arms: { a: [on, ARMS.m, a, ARMS.wind], b: [b % TAU, ARMS.m2], clumps: g }, key: id + s.toFixed(3) };
 }
 // (whether that moves at its time t: then the picture is drawn anew all the while)
-export const stirGoes = (id, t) => (id === 'unstable' && t < TIMES.unstable.wait + TIMES.unstable.run) || (id === 'life' && Math.abs(2 * clockOf(id, t).years - F.HOLE[0] - F.HOLE[1]) < F.HOLE[1] - F.HOLE[0]);
+export const stirGoes = (id, t) => (id === 'eddy' && t < 4.2) || (id === 'unstable' && t < TIMES.unstable.wait + TIMES.unstable.run) || (id === 'life' && Math.abs(2 * clockOf(id, t).years - F.HOLE[0] - F.HOLE[1]) < F.HOLE[1] - F.HOLE[0]);
 
 // The planetesimal that the magnifier follows as it comes to be: which filament, which of its clumps (DRAW.clump, closeups.js clump)
 const HERO = [7, 1];
@@ -109,22 +92,6 @@ export const hitsSeen = () => (hits ||= heirs(F.impacts()).map((b) => b.t0 * TIM
 // When the protoplanet that eats pebbles is heavy enough to hold them off, s of its stage's run: in the disk and in the magnifier
 export function pebblesStop(a = 5.2) { const full = F.hold(a), { run } = TIMES.pebble; let lo = 0, hi = run; for (let i = 0; i < 30; i++) { const x = (lo + hi) / 2; if (F.onPebbles(clockOf('pebble', x).years, a) < 0.999 * full) lo = x; else hi = x; } return lo; }
 
-// how fast a body at R goes round (rad s^-1): once in P seconds at R0, as Kepler has it, but not much faster close to the star, where
-// the eye could not follow
-const turnRate = (R, R0, P) => TAU / P / (Math.pow(R / R0, 1.5) + 0.12);
-// The way in from a to b in T seconds, at a speed that goes with v(R): [its radius, how far round it has gone (rad)] at a share of the time
-function wayIn(a, b, T, v, spin, n = 400) {
-  const R = [a], t = [0], k = Math.pow(b / a, 1 / n);
-  for (let i = 0; i < n; i++) { const r = R[i] * k; t.push(t[i] + (R[i] - r) / v(Math.sqrt(R[i] * r))); R.push(r); }
-  const at = [];
-  for (let j = 0, i = 0, ph = 0; j <= n; j++) {
-    const s = j / n * t[n];
-    while (i < n - 1 && t[i + 1] < s) i++;
-    const r = R[i] + (R[i + 1] - R[i]) * Math.min(1, (s - t[i]) / (t[i + 1] - t[i]));
-    at.push([r, ph]); ph += spin(r) * T / n;
-  }
-  return (u) => { const x = Math.min(1, Math.max(0, u)) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i; return [at[i][0] + (at[i + 1][0] - at[i][0]) * f, at[i][1] + (at[i + 1][1] - at[i][1]) * f]; };
-}
 const wrap = (a) => a - TAU * Math.round(a / TAU), mix = (a, b, f) => a + (b - a) * f;
 // a radius for each of many bodies, as many to an area as the solids weigh there
 const spread = (lo, hi, w = () => 1, n = 200) => {
@@ -603,7 +570,8 @@ const DRAW = {
         if (!s.disk) pic.shine(to(f * R, s.ph + 2.4 * j + 0.5 * t * Math.pow(f, -1.5)), 1.25, LIT.body, a, 2.2);
       });
     }
-  }
+  },
+  ...PROCESSES
 };
 
 // The stages in which the model's own light for a planet from afar (engine.js planetsNow) lies about the body drawn there; in the others the bodies
@@ -622,7 +590,7 @@ const FALL = [0, 0.14, 0.28, 0.42, 0.56, 0.7, 0.85, 1].map((x) => [x, Math.exp(-
 const SPACE = new Set(['impact', 'moon', 'scatter', 'ages', 'worlds', 'end']);
 // the inks as light in the dust layer, and the bodies that are points of light there
 const LIT = Object.fromEntries(Object.entries(RGB).map(([k, v]) => [k, v.split(',').map((x) => +x / 255)]));
-Object.assign(LIT, { rock: [1, 0.6, 0.28], ice: [0.62, 0.82, 1], dust: [1, 0.85, 0.66], gas: [0.5, 0.68, 1] });
+Object.assign(LIT, { field: [0.7, 0.83, 1], turn: [0.45, 0.95, 0.62], flow: [1, 0.7, 0.36], rock: [1, 0.6, 0.28], ice: [0.62, 0.82, 1], dust: [1, 0.85, 0.66], gas: [0.5, 0.68, 1] });
 const GLINT = { rock: [1, 0.8, 0.58], mercury: [1, 0.96, 0.9], ice: [0.7, 0.87, 1] };
 // what the dust layer shows under a stage: its motes (from lo to hi au, their turn once in P seconds at R0) and how much it dims the disk
 // (sig: how much dust there is at R against the smooth disk, the model's own: gone in a planet's gap, heaped at its pressure peak)
@@ -655,6 +623,7 @@ const BED = {
   scatter: { lo: 3, hi: 62, R0: 12, P: 7, flux: 0.12, shade: NONE, tint: [4, 16] },
   ages: { lo: 0.4, hi: 7, R0: 2.5, P: 12, flux: 0.15, shade: NONE, tint: [2.6, 6] },
   worlds: { lo: 0.05, hi: 1.6, R0: 0.2, P: 7, flux: 0.1, shade: NONE, tint: [0.6, 2] },
+  ...BEDS,
   course: { n: 0, shade: NONE },
   end: (o, t) => ({ n: 0, shade: [0.94 * ss(0.6, 4, t), 0, 0, 0.09] })   // (the model's star, as bright from any distance, gives way to one among the others)
 };
@@ -662,7 +631,7 @@ const inkOf = (ink) => RGB[ink] || ink;
 const TURNED = new Set(['snow', 'clump', 'impact', 'moon', 'worlds']), TURN = 65.61 * Math.PI / 180;
 // (and most are laid out for the side that the eye comes to them from (data.az, degrees), FACE as they were drawn first: the view is the
 // visitor's, and goes with them from stage to stage; CAME, how high the eye stands as the story begins, places.js FROM. Not those whose bodies are the model's own, or its gas)
-const FACE = 0.61, CAME = 36 * Math.PI / 180, FACING = new Set(['snow', 'drift', 'clump', 'oligarch', 'pebble', 'scatter', 'impact', 'moon', 'ages', 'worlds']);
+const FACE = 0.61, CAME = 36 * Math.PI / 180, FACING = new Set(['spin', 'mri', 'eddy', 'snow', 'drift', 'clump', 'oligarch', 'pebble', 'scatter', 'impact', 'moon', 'ages', 'worlds']);
 class Picture {
   // (amp: how much of it there is; ball, said: of its bodies, of its words. came: where the bodies that it has in common with the stage before
   // stood there, rad about the star; left: where they stand now, for the next)
@@ -725,6 +694,13 @@ class Picture {
     list.push(p[0], p[1], g * p[0] + f * hx, g * p[1] + f * hy, g * g * p[0] + 2 * f * g * hx + f * f * q[0], g * g * p[1] + 2 * f * g * hy + f * f * q[1], r);
   }
   path(Ps, ink, a, w, o = {}) { if (a > 0.02) this.lines.push({ pts: Ps.map((P) => this.at(P)), ink, a, w, ...o }); }
+  // a field line: a thin line of light with a soft light about it (bright: how much of that)
+  thread(Ps, a, w = 1, bright = 1) {
+    if (!this.dust) { this.path(Ps, 'field', a, w); return; }
+    if (!(a > 0.02)) return;
+    const d = this.dd, at = Ps.map((P) => this.at(P));
+    for (let i = 1; i < at.length; i++) { const p = at[i - 1], q = at[i]; if (p && q && (this.seen(p) || this.seen(q))) for (const [s, k] of [[0.55 * w, 0.62], [3.4 * w, 0.075 * bright]]) this.dust.add(p[0] * d, p[1] * d, q[0] * d, q[1] * d, LIT.field, k * a, s * d, 1, 1); }
+  }
   loop(place, ink, a, w, dash = null, n = 128) {
     if (this.dust) { if (a > 0.02) this.orbit(Array.from({ length: n + 1 }, (_, i) => this.at(place(TAU * i / n))), LIT[ink], [[0.5, 0.5 * a]], !!dash); return; }
     if (a > 0.02) this.path(Array.from({ length: n + 1 }, (_, i) => place(TAU * i / n)), ink, a, w, { dash });

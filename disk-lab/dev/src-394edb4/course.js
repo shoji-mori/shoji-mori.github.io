@@ -4,16 +4,19 @@
 // that its magnifier shows, with its number and title, and before each chapter the chapter's name. At the pointer, or the focus, the beam of the
 // magnifier goes from that picture to the distance from the star that the stage is about (engine/solids.js course), and its one sentence is
 // told in the middle; a press goes there. On a narrow or low stage, where there is no room round the disk, the same list stands under it or beside it.
+// There are two parts of Learn, how planets form and the physics of the disk (places.js TRACKS), with a switch between them over the words in the middle.
 // The model is the visitor's own all the while: no stage is told, and on leaving the eye goes back to where it was.
 
 import { FOV } from './engine/camera.js';
-import { STAGES, placeById, placeView } from './places.js';
-import { WHOLE } from './film.js';
+import { STAGES, TRACKS, placeById, placeView } from './places.js';
+import { wholeOf } from './film.js';
+import { wordsOf } from './story.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 // How far from the star what a stage follows is as the stage begins, au: where its magnifier looks (engine/solids.js, each stage's spot). None
 // for those that show the whole from farther off, or another star
-export const WHERE = { matter: 14, unstable: 20.5, settle: 3, snow: 2.1, drift: 11, clump: 2.1, oligarch: 2.9, pebble: 5.2, gas: 5.2, trap: 7.1, migrate: 5.2, scatter: 20.2, impact: 0.83, moon: 1, ages: 1 };
+export const WHERE = { matter: 14, unstable: 20.5, settle: 3, snow: 2.1, drift: 11, clump: 2.1, oligarch: 2.9, pebble: 5.2, gas: 5.2, trap: 7.1, migrate: 5.2, scatter: 20.2, impact: 0.83, moon: 1, ages: 1,
+  spin: 6, mri: 0.42, eddy: 0.42, sling: 2.8, brake: 3, tied: 5, ohm: 0.8, hall: 5, ambi: 5 };
 // The line round the disk: |x/a|^N + |y/b|^N = 1, between an ellipse and the stage's own shape; how
 // wide the opening at its foot is (px to either side), for the words in it and the dock
 const N = 2.5, OPEN = 344;
@@ -21,14 +24,14 @@ const sg = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
 
 // The places of the stages and of the chapters' names round the disk, in a stage of w by h px with `top` and `foot` px taken at its edges; s: how
 // large a picture is; heads: how much of the line each chapter's name takes, a stage's 1. null where there is no room for them. Each { x, y, n: the way in to the disk, at: how far along the line, px }
-export function ringOf(w, h, { top = 62, heads = [] } = {}) {
+export function ringOf(w, h, { top = 62, heads = [], list = STAGES } = {}) {
   const s = Math.round(Math.min(78, Math.max(54, Math.min(w / 19, h / 12)))), a = Math.min(w / 2 - s / 2 - 34, 760), y0 = top + s / 2 + 8, y1 = h - s / 2 - 34, b = (y1 - y0) / 2, cy = (y0 + y1) / 2;
   if (w < 1000 || h < 640) return null;
   const at = (u) => [a * sg(Math.sin(u), 2 / N), -b * sg(Math.cos(u), 2 / N)], M = 2400, end = Math.PI - 0.0001, pts = [];   // (u: 0 at the top, clockwise)
   let len = 0, was = null;
   for (let i = 0; i <= M; i++) { const p = at(-end + 2 * end * i / M); if (p[1] > 0 && Math.abs(p[0]) < OPEN && p[1] > 0.6 * b) continue; if (was) len += Math.hypot(p[0] - was[0], p[1] - was[1]); pts.push([p[0], p[1], len]); was = p; }
   const nodes = [];
-  STAGES.forEach((x, i) => { if (!i || x.chapter !== STAGES[i - 1].chapter) nodes.push({ chapter: x.chapter, k: heads[x.chapter] ?? 0.62 }); nodes.push({ i, k: 1 }); });
+  list.forEach((x, i) => { if (!i || x.chapter !== list[i - 1].chapter) nodes.push({ chapter: x.chapter, k: heads[x.chapter] ?? 0.62 }); nodes.push({ i, k: 1 }); });
   let sum = 0; nodes.forEach((n, j) => { if (j) sum += (n.k + nodes[j - 1].k) / 2; n.u = sum; });
   const step = len / sum, find = (d) => { let lo = 0, hi = pts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][2] < d) lo = m; else hi = m; } const p = pts[lo], q = pts[hi], f = q[2] > p[2] ? (d - p[2]) / (q[2] - p[2]) : 0; return [p[0] + f * (q[0] - p[0]), p[1] + f * (q[1] - p[1])]; };
   for (const n of nodes) { n.at = n.u * step; const [x, y] = find(n.at), gx = sg(x / a, N - 1) / a, gy = sg(y / b, N - 1) / b, l = Math.hypot(gx, gy); n.x = w / 2 + x; n.y = cy + y; n.n = [-gx / l, -gy / l]; }
@@ -39,14 +42,26 @@ const nodesOf = (ring) => ring.nodes.filter((n) => n.chapter != null);
 
 export class Course {
   constructor(app) {
-    this.app = app; this.el = $('#course'); this.on = false; this.last = null; this.ring = null;
+    this.app = app; this.el = $('#course'); this.on = false; this.lasts = {}; this.track = 'planets'; this.ring = null;
     new ResizeObserver(() => { if (this.on) this.lay(); }).observe($('#app'));
     const over = (ev) => { const b = ev.target.closest?.('[data-i]'); if (b) this.pick(+b.dataset.i); };
     this.el.addEventListener('pointerover', (ev) => { if (ev.pointerType === 'mouse') over(ev); });
     this.el.addEventListener('focusin', over);
     for (const k of ['pointerout', 'focusout']) this.el.addEventListener(k, (ev) => { if (!ev.relatedTarget?.closest?.('#course [data-i]')) this.pick(null); });
   }
-  get w() { return this.app.words.story; }
+  get w() { return wordsOf(this.app.words.story, this.track); }
+  get list() { return TRACKS[this.track]; }
+  // (the one told last, in each part)
+  get last() { return this.lasts[this.track] ?? null; }
+  set last(i) { this.lasts[this.track] = i; }
+  // the other part of Learn
+  turn(track) {
+    if (track === this.track) return;
+    this.pick(null); clearTimeout(this.soon); this.track = track;
+    this.text(); this.lay(); this.app.ui.placeTitle();
+    if (!this.app.reduce) this.el.querySelectorAll('[data-i],h3').forEach((el, i) => el.animate?.([{ opacity: 0, scale: 0.9 }, { opacity: 1, scale: 1 }], { duration: 320, delay: 14 * i, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.3,1)' }));
+    $(`.tracks [data-track=${track}]`, this.el).focus({ preventScroll: true });
+  }
   toggle() { if (this.on && !this.app.ui.open) this.leave(); else this.open(); }
 
   // step: the browser's Back returns to what was before
@@ -54,7 +69,7 @@ export class Course {
     const { app } = this, { ui, story, engine: e } = app;
     app.talk.present(false); ui.toggle(null); ui.stopPicking(); ui.dismissIntro();
     if (this.on) return;
-    if (story.on) { this.last = story.closed ? null : story.i; const { was } = story; story.end({ fly: false }); this.was = was.view ? was : { ...was, view: this.whole() }; }
+    if (story.on) { this.track = story.track; this.last = story.closed ? null : story.i; const { was } = story; story.end({ fly: false }); this.was = was.view ? was : { ...was, view: this.whole() }; }
     else { if (step) app.stepAway(); if (ui.tour) ui.endTour(false); this.was = { view: { ...e.view }, follow: e.follow, place: app.state.place }; }
     ui.hideCaption();
     this.on = true; e.follow = -1; app.state.place = null; app.applyAround();
@@ -84,7 +99,7 @@ export class Course {
   go(i) {
     const { app, was } = this, st = app.state;
     this.hide(); this.last = i;
-    app.story.start(STAGES[i].id, { was: { planets: st.planets.map((p) => [...p]), look: st.look, cut: { ...st.cut }, place: was.place, view: was.view, follow: was.follow } });
+    app.story.start(this.list[i].id, { was: { planets: st.planets.map((p) => [...p]), look: st.look, cut: { ...st.cut }, place: was.place, view: was.view, follow: was.follow } });
     $('#caption .next').focus({ preventScroll: true });
   }
 
@@ -102,17 +117,19 @@ export class Course {
 
   text() {
     const { w } = this, { ui, film } = this.app, el = this.el, make = (tag, cls, text, on) => { const b = document.createElement(tag); if (tag === 'button') b.type = 'button'; b.className = cls; b.textContent = text; if (on) b.addEventListener('click', on); return b; };
-    $('.list', el).replaceChildren(...ui.stageList((i) => this.go(i), this.last));
-    ui.stagePics($('.list', el));
-    const m = w.film.min(Math.round(WHOLE / 30) / 2);
-    $('.row', el).replaceChildren(make('button', 'chip primary film', w.film.watch(m), () => { const { was } = this; film.play(0); this.app.story.was = { ...this.app.story.was, view: was.view, follow: was.follow, place: was.place }; }),
-      make('button', 'chip', this.last ? w.menu.on(this.last + 1, STAGES.length) : w.read, () => this.go(this.last || 0)), make('button', 'chip ghost', w.menu.back, () => this.leave()));
+    $('.tracks', el).setAttribute('aria-label', w.tracks.label);
+    $('.tracks', el).replaceChildren(...Object.keys(TRACKS).map((k) => { const b = make('button', '', w.tracks[k], () => this.turn(k)); b.dataset.track = k; b.setAttribute('aria-pressed', String(k === this.track)); return b; }));
+    $('.list', el).replaceChildren(...ui.stageList((i) => this.go(i), this.last, this.list, w));
+    ui.stagePics($('.list', el), this.list);
+    const m = w.film.min(Math.round(wholeOf(this.list) / 30) / 2);
+    $('.row', el).replaceChildren(make('button', 'chip primary film', w.film.watch(m), () => { const { was } = this; film.play(0, this.track); this.app.story.was = { ...this.app.story.was, view: was.view, follow: was.follow, place: was.place }; }),
+      make('button', 'chip', this.last ? w.menu.on(this.last + 1, this.list.length) : w.read, () => this.go(this.last || 0)), make('button', 'chip ghost', w.menu.back, () => this.leave()));
     this.tell(null);
   }
   // the words in the middle: of the stage at the pointer, or of the whole
   tell(i) {
-    const { w } = this, { ui } = this.app, said = i == null ? null : w.stages[STAGES[i].id];
-    $('.base h2', this.el).textContent = said ? `${i + 1}. ${said.title}` : w.start; $('.base p', this.el).textContent = said ? ui.leadOf(said) : w.about(STAGES.length);
+    const { w } = this, { ui } = this.app, said = i == null ? null : w.stages[this.list[i].id];
+    $('.base h2', this.el).textContent = said ? `${i + 1}. ${said.title}` : w.start; $('.base p', this.el).textContent = said ? ui.leadOf(said) : w.about(this.list.length);
   }
   pick(i) {
     if (!this.on || i === this.at) return;
@@ -121,7 +138,7 @@ export class Course {
     this.soon = setTimeout(() => {
       this.tell(i);
       if (!this.ring) return;
-      const { engine: e } = this.app, R = i == null ? null : WHERE[STAGES[i].id], n = R && this.ring.nodes.find((x) => x.i === i), was = e.solids.stage === 'course';
+      const { engine: e } = this.app, R = i == null ? null : WHERE[this.list[i].id], n = R && this.ring.nodes.find((x) => x.i === i), was = e.solids.stage === 'course';
       if (n) { e.solids.lens = { x: n.x, y: n.y, r: this.ring.s / 2 }; e.setSolids('course', { R, to: [n.x, n.y], az: e.view.az, d: e.view.d, come: 420 }); }
       else if (was) { e.solids.lens = null; e.setSolids(null); }
     }, i == null ? 160 : 60);
@@ -129,7 +146,7 @@ export class Course {
 
   // Where each stands, and the line between them, clear of the pictures and of the chapters' names
   lay() {
-    const app = $('#app'), { el } = this, bottom = $('#dock').offsetTop, set = { top: Math.max(44, $('#top').offsetTop + 34) }, make = () => ringOf(app.clientWidth, app.clientHeight, set);
+    const app = $('#app'), { el } = this, bottom = $('#dock').offsetTop, set = { top: Math.max(44, $('#top').offsetTop + 34), list: this.list }, make = () => ringOf(app.clientWidth, app.clientHeight, set);
     let ring = make();
     el.dataset.as = ring ? 'ring' : 'list';
     if (!ring) { this.ring = null; $('.way', el).replaceChildren(); this.app.ui.makeRoom(); return; }
