@@ -44,6 +44,11 @@ const LIGHT = (gl) => ({ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FL
 const LIVE = (gl) => [LIGHT(gl), LIGHT(gl), { ...LIGHT(gl), internal: gl.RG16F, format: gl.RG }, LIGHT(gl)];
 const METER = (gl) => [{ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST }];
 const lightOf = (T) => T.tex[3] || T.tex[0];
+// The display pass's textures, each with a unit of its own (shaders.js showFS; tools/display.test.mjs holds the two together). They are all the
+// sixteen a browser has to give: one more has to share a texture with another. (In the builds 33 to 35 the cut's uMhd had uBack's unit, and
+// the display took the table of the field's slipping for the cloud's light: every view with the cloud was white)
+export const UNIT = { uCol: 0, uFace: 1, uMap: 2, uBloom: 3, uKept: 4, uLay: 5, uFlux: 6, uMid: 7, uWide: 8, uExposed: 9, uIon: 10, uBack: 11, uFront: 12, uOver: 13, uWorld: 14, uMhd: 15 };
+const give = (gl, s, name, tex) => bindTex(gl, UNIT[name], tex, s.u[name]);
 export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3, ion: 4, mhd: 5 };   // (the face's quantity for the display pass: none, the cut alone)
 
 export class Renderer {
@@ -562,8 +567,8 @@ export class Renderer {
     const gl = this.gl, o = this.opt, W = this.canvas.width, H = this.canvas.height;
     // (the average or the picture while it moves, or its convolution with the telescope's beam: beamPass)
     const src = this.beamed || this.source();
-    bindTex(gl, 0, lightOf(src).tex, s.u.uCol);
-    bindTex(gl, 4, src.tex[1].tex, s.u.uKept);
+    give(gl, s, 'uCol', lightOf(src).tex);
+    give(gl, s, 'uKept', src.tex[1].tex);
     gl.uniform1f(s.u.uBeamOn, this.beamed ? 1 : 0);
     gl.uniform2fv(s.u.uBeamUv, this.beamed ? this.beamUv : [1, 1]);
     gl.uniformMatrix3fv(s.u.uBasis, false, cam.basis);
@@ -571,10 +576,10 @@ export class Renderer {
     gl.uniform2fv(s.u.uAt, cam.at);
     gl.uniform2f(s.u.uRes, W, H);
     gl.uniform1f(s.u.uExposure, this.exposed.on ? 0 : o.exposure);
-    bindTex(gl, 9, this.exposed.tex, s.u.uExposed);
+    give(gl, s, 'uExposed', this.exposed.tex);
     if (this.about) {
-      this.around.uniforms(s, this.about, [11, 12, 13]);
-      bindTex(gl, 14, this.about.world > 0 && this.world.T ? this.world.T.tex[0].tex : null, s.u.uWorld);
+      this.around.uniforms(s, this.about, UNIT);
+      give(gl, s, 'uWorld', this.about.world > 0 && this.world.T ? this.world.T.tex[0].tex : null);
       gl.uniform1f(s.u.uWorldK, this.world.T ? this.about.world : 0);
     }
     // (from far out more stars are seen past the cloud)
@@ -754,7 +759,7 @@ export class Renderer {
     this.shadeUniforms(s, cam, sc);
     // the finish (the old engine's: its TONE 0.5 from the finish's first level, its BLOOM.K 0.25 at the second; and at the second the
     // local contrast)
-    if (glow) { bindTex(gl, 3, this.bloomA.tex[0].tex, s.u.uBloom); bindTex(gl, 8, this.wideA.tex[0].tex, s.u.uWide); gl.uniform2f(s.u.uBloomSize, this.bloomA.w, this.bloomA.h); }
+    if (glow) { give(gl, s, 'uBloom', this.bloomA.tex[0].tex); give(gl, s, 'uWide', this.wideA.tex[0].tex); gl.uniform2f(s.u.uBloomSize, this.bloomA.w, this.bloomA.h); }
     gl.uniform1f(s.u.uBloomK, 0.25 * k2);
     gl.uniform1f(s.u.uLocal, LOCAL * k2);
     gl.uniform1f(s.u.uTone, tone);
@@ -769,11 +774,11 @@ export class Renderer {
     gl.uniform1f(s.u.uFaceA, o.faceA ?? FACE_OPACITY);
     gl.uniform1f(s.u.uFaceR, o.faceR ?? 80);
     if (this.faceT) {
-      bindTex(gl, 1, this.faceT.tex, s.u.uFace);
-      bindTex(gl, 5, this.layT.tex, s.u.uLay);
-      bindTex(gl, 6, this.fluxT.tex, s.u.uFlux);
-      bindTex(gl, 7, this.midT.tex, s.u.uMid);
-      bindTex(gl, 10, this.ionT.tex, s.u.uIon); bindTex(gl, 11, this.mhdT.tex, s.u.uMhd); gl.uniform4fv(s.u.uMhdK, o.slip || [1, 1, 1, 1]); gl.uniform1f(s.u.uVeil, o.veil ?? 1);
+      give(gl, s, 'uFace', this.faceT.tex);
+      give(gl, s, 'uLay', this.layT.tex);
+      give(gl, s, 'uFlux', this.fluxT.tex);
+      give(gl, s, 'uMid', this.midT.tex);
+      give(gl, s, 'uIon', this.ionT.tex); give(gl, s, 'uMhd', this.mhdT.tex); gl.uniform4fv(s.u.uMhdK, o.slip || [1, 1, 1, 1]); gl.uniform1f(s.u.uVeil, o.veil ?? 1);
       gl.uniform1f(s.u.uHeat, this.faceU.heat);
       const sn = this.faceU.snow;
       gl.uniform4f(s.u.uSnow, sn.r, sn.top, sn.last[0], sn.last[1]);
@@ -792,7 +797,7 @@ export class Renderer {
     gl.uniform3fv(s.u.uMagAxisF, this.magAxis || [0, 0, 1]);
     gl.uniform3fv(s.u.uMagE1F, this.magE1 || [1, 0, 0]);
     const mp = this.maps[this.cut.q === 'rho' ? 'rho' : 'T'];
-    bindTex(gl, 2, mp.tex, s.u.uMap);
+    give(gl, s, 'uMap', mp.tex);
     gl.uniform2f(s.u.uMapRange, mp.m.lo, mp.m.hi);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.over > 0 && this.kept) this.layKept(cam);

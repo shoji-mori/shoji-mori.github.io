@@ -2,7 +2,7 @@
 // the magnifier (closeups.js, plasma.js), the graphs and the film all go by it.
 
 import { M } from '../model/disk.js';
-import { T_DISK } from '../model/form.js';
+import { HOLE, T_DISK } from '../model/form.js';
 
 const { ss } = M, TAU = 2 * Math.PI;
 
@@ -10,7 +10,9 @@ const { ss } = M, TAU = 2 * Math.PI;
 // the end stands before it begins again (none: once, story.js again). still: the time shown with reduced motion
 export const TIMES = {
   birth: { still: 8 }, matter: { still: 0 }, drift: { run: 14, hold: 1.4, still: 6 }, trap: { still: 9 }, unstable: { wait: 0.6, run: 13, still: 9 }, worlds: { still: 4 }, end: { still: 12 }, course: { still: 0 },
-  life: { run: 13, hold: 3, years: [T_DISK, 1.2e7], still: 4 },   // (from where the stage of the protoplanets stops: the story's clock never goes back while the gas is there)
+  // (life: from where the stage of the protoplanets stops: the story's clock never goes back while the gas is there. at: the shares of its run at which it is so old,
+  // evenly in the logarithm between them: the last hundred thousand years, in which the gas goes, take a third of it)
+  life: { run: 13, hold: 3, years: [T_DISK, 1.2e7], at: [[0, T_DISK], [0.5, HOLE[0]], [0.83, HOLE[1]], [1, 1.2e7]], still: 4 },
   snow: { run: 17, hold: 4, years: [1e5, 1e7], still: 9 },
   pebble: { run: 13, hold: 5, years: [1.29e6, 2.1e6], still: 9 },   // (from when there is a body heavy enough for them, form.js seeded)
   moon: { run: 16.2, hold: 0.8, still: 9 },
@@ -31,7 +33,8 @@ export function clockOf(id, t) {
   if (!c || !c.run) return { s: t, u: 0, turn: 0, years: null, fade: 1 };
   const { wait = 0, hold = 0, from = 0 } = c, loop = c.run + hold, on = t - wait, turn = hold && on > 0 ? Math.floor(on / loop) : 0, s = on - turn * loop, u = Math.min(1, Math.max(0, (s - from) / (c.run - from)));
   // (its first beginning is there at once: the layer itself comes in)
-  return { s, u, turn, years: c.years && !(s < c.from) ? c.years[0] * Math.pow(c.years[1] / c.years[0], u) : null, fade: hold ? (turn ? ss(0, 0.6, s) : 1) * (1 - ss(loop - 0.7, loop, s)) : 1 };
+  const at = c.at || (c.years && [[0, c.years[0]], [1, c.years[1]]]), i = at ? Math.max(1, at.findIndex(([v]) => u <= v)) : 0;
+  return { s, u, turn, years: at && !(s < c.from) ? at[i - 1][1] * Math.pow(at[i][1] / at[i - 1][1], (u - at[i - 1][0]) / (at[i][0] - at[i - 1][0])) : null, fade: hold ? (turn ? ss(0, 0.6, s) : 1) * (1 - ss(loop - 0.7, loop, s)) : 1 };
 }
 
 // how fast a body at R goes round (rad s^-1): once in P seconds at R0, as Kepler has it, but not much faster close to the star, where

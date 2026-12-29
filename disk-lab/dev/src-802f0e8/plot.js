@@ -13,8 +13,8 @@ import { PHYSICS } from './plotphys.js';
 
 export { H, W };
 
-// How long a body of `a` cm in radius takes from 5 au into the star, all the way, as the words have it (yr); 100 km across: BIG, below
-const fell = new Map(), fallsIn = (a) => { if (!fell.has(a)) fell.set(a, F.descent(a, 5, undefined, 12).years); return fell.get(a); };
+// How long a body `d` cm across takes from 5 au to the disk's inner edge, as the words have it (yr; kept for the model's values as they are); 100 km across: BIG, below
+const fell = new Map(), fallsIn = (d) => { if (fell.gen !== M.parGen) { fell.clear(); fell.gen = M.parGen; } if (!fell.has(d)) fell.set(d, F.descent(d / 2, 5, undefined, 24).years); return fell.get(d); };
 const SHEET = {
   // the speed of gas that falls in and keeps its spin, and that of an orbit: as one meets the other at the disk's edge, 30 au
   birth(w) {
@@ -75,7 +75,7 @@ const SHEET = {
     return f;
   },
   clump(w, o) {
-    const time = fallsIn, BIG = 5e6, f = SHEET.drift({ ...w, dust: '', metre: '', big: '' }, { ...o, at: 290 }), p = [f.X(1), f.Y(time(1)) - 6], q = [f.X(BIG) - 2, f.Y(time(BIG)) - 6], c = [q[0] - 26, T - 8];
+    const time = fallsIn, BIG = 1e7, f = SHEET.drift({ ...w, dust: '', metre: '', big: '' }, { ...o, at: 290 }), p = [f.X(1), f.Y(time(1)) - 6], q = [f.X(BIG) - 2, f.Y(time(BIG)) - 6], c = [q[0] - 26, T - 8];
     // (over the metre's fall at one leap, its point along the way it comes)
     const u = Math.atan2(q[1] - c[1], q[0] - c[0]), wing = (d) => `${f1(q[0] - 7 * Math.cos(u + d))} ${f1(q[1] - 7 * Math.sin(u + d))}`;
     // (its name beside the rising side of the curve, as high as there is room for it)
@@ -111,8 +111,9 @@ const SHEET = {
     // (the core of the stage; one half as heavy; and one as heavy whose envelope has all the dust of interstellar gas)
     for (const [m, grains, col, dash] of [[10, F.GROWN, GAS, false], [5, F.GROWN, GAS, true], [10, 1, REF, true]]) {
       const end = F.runaway(m, grains) / 1e6, pts = Array.from({ length: 200 }, (_, i) => { const u = 1 - Math.pow(1 - i / 199, 3), t = end * u; return [t, F.giant(t * 1e6, m, 317.8, grains)]; });
-      pts.push([end, 317.8]);
-      f.out.push(`<path d="${f.path(pts)}" stroke="${col}" stroke-width="${dash ? 1.2 : 2.2}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`);
+      // (the estimate is of how fast the envelope cools and shrinks: beyond some times the core's mass it is the disk that sets how much comes: dotted)
+      const own = pts.filter(([, v]) => v < 4 * m); pts.push([end, 317.8]);
+      f.out.push(`<path d="${f.path(own)}" stroke="${col}" stroke-width="${dash ? 1.2 : 2.2}"${dash ? ' stroke-dasharray="4 3"' : ''}/>`, `<path d="${f.path(pts.slice(own.length - 1))}" stroke="${col}" stroke-width="1.2" stroke-dasharray="1.2 2.6"/>`);
     }
     f.say(f.X(0.42), f.Y(60), w.cores[0]); f.say(f.X(0.5), f.Y(5) + 11, w.cores[1]); f.say(f.X(1), f.Y(10.8) - 8, w.cores[2], 'start', 'ref');
     f.now = ({ m }) => f.followed(m >= 317 ? F.runaway() / 1e6 : F.runaway() / 1e6 * (1 - Math.pow(m / 10, -3)), Math.max(10, Math.min(m, 317.8)));

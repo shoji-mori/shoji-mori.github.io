@@ -104,16 +104,17 @@ export const PROCESSES = {
   },
   // the MRI full grown: the lines a tangle that never rests, the gas by and by in, its angular momentum out
   eddy(pic, t, o) {
-    const on = ss(0.2, 4, t), spin = TAU / MRI.P, own = (R) => turnRate(R, MRI.R, MRI.P);
+    const on = ss(0.2, 4, t), own = (R) => turnRate(R, MRI.R, MRI.P);
     for (let k = 0; k < 26; k++) {
-      const R0 = 0.2 + 0.52 * rnd(k, 1, 75), w0 = TAU * k / 26 + spin * t * Math.pow(R0 / MRI.R, -1.5) * 0.9, c = [1, 2, 3, 4].map((m) => [m, (0.6 + rnd(k, m, 76)) / m ** 0.8, TAU * rnd(k, m, 77), (0.5 + 0.5 * rnd(k, m, 78)) * (k & m ? 1 : -1)]);
+      const R0 = 0.2 + 0.52 * rnd(k, 1, 75), w0 = TAU * k / 26 + own(R0) * t, c = [1, 2, 3, 4].map((m) => [m, (0.6 + rnd(k, m, 76)) / m ** 0.8, TAU * rnd(k, m, 77), (0.5 + 0.5 * rnd(k, m, 78)) * (k & m ? 1 : -1)]);
       const q = (z, d) => c.reduce((x, [m, g, p, v]) => x + g * Math.sin(TAU * m * z / 0.34 + p + d + v * t), 0), H = 0.085;
       pic.thread(Array.from({ length: 49 }, (_, j) => { const z = H * (2 * j / 48 - 1), e = on * (1 - 0.65 * Math.abs(z / H)), R = R0 * (1 + 0.075 * e * q(z, 0)); return pic.round(R, w0 + 0.16 * e * q(z, 1.7), z); }), k % 4 ? 0.42 : 0.85, k % 4 ? 0.85 : 1.15);
     }
-    const go1 = pic.memo('in', () => wayIn(0.78, 0.09, 1, (R) => R, () => 0));
+    // (the gas and the lines go round as fast as each other at one radius, and the faster the nearer to the star)
+    const go1 = pic.memo('in', () => wayIn(0.78, 0.09, 1, (R) => R, own));
     for (let i = 0; i < 130; i++) {
       const T = 13, go = rnd(i, 1, 79) + t / T, turn = Math.floor(go), u = go - turn, a0 = TAU * rnd(i, turn, 80), v1 = 1.5 + 2 * rnd(i, 2, 79), p = TAU * rnd(i, 3, 79);
-      const at = (v) => { const [R] = go1(v), e = 0.05 * on * Math.sin(v1 * v * T + p); return pic.round(R * (1 + e), a0 + own(0.42) * v * T * 1.25 + 0.6 * Math.cos(v1 * v * T + p) * on * 0.12, 0.35 * Hof(R) * Math.sin(1.3 * v1 * v * T + 2 * p)); };
+      const at = (v) => { const [R, ph] = go1(v), e = 0.05 * on * Math.sin(v1 * v * T + p); return pic.round(R * (1 + e), a0 + ph * T + 0.6 * Math.cos(v1 * v * T + p) * on * 0.12, 0.35 * Hof(R) * Math.sin(1.3 * v1 * v * T + 2 * p)); };
       pic.tail(Array.from({ length: 10 }, (_, j) => at(Math.max(0, u - 0.0085 * j))), 'flow', (0.3 + 0.55 * on) * ss(0, 0.06, u) * (1 - ss(0.93, 1, u)), 1.9, true);
     }
     for (let k = 0; k < 6; k++) { const e = ((t / 5.4 + k / 6) % 1), r = 0.22 * Math.pow(1.35 / 0.22, e), c = 2.4 * k + own(r) * t * 0.6; pic.band(Array.from({ length: 21 }, (_, j) => pic.round(r, c + 0.8 * (j / 20 - 0.5))), 1.5, TURN, 0.6 * on * ss(0, 0.15, e) * (1 - ss(0.7, 1, e))); }

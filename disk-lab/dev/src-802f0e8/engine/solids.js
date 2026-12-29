@@ -180,7 +180,7 @@ const DRAW = {
   },
   // three sizes at once: dust that goes with the gas, metre-sized bodies that fall in, planetesimals the gas does not hold up
   drift(pic, t, o) {
-    const { s } = clockOf('drift', t), { run } = TIMES.drift, spin = (R) => turnRate(R, 8, 9), pace = (R) => Math.max(F.fall(F.stokes(100, R), R), 0.5);
+    const { s } = clockOf('drift', t), { run } = TIMES.drift, spin = (R) => turnRate(R, 8, 9), pace = (R) => Math.max(F.fall(F.stokes(F.BOULDER, R, F.ROCK), R), 0.5);
     // (one rock is followed all the way in from 12 au, inside of the card and the magnifier, during the stage's run; when it is lost in the
     // star, its way is shown again. The others fall as fast)
     const out = pic.memo('out', () => { const way = wayIn(20, 0.4, 1, pace, () => 0); let lo = 0, hi = 1; for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (way(m)[0] > 12) lo = m; else hi = m; } return lo; }), T = run / (1 - out), way = pic.memo('way', () => wayIn(20, 0.4, T, pace, spin));
@@ -435,8 +435,8 @@ const DRAW = {
       pic.loop((x) => pic.round(b(x), x), 'rock', 0.55 * fade, 1, [5, 5]); pic.body(pic.round(b(q), q), 5, 'mars', fade);
     } else {
       pic.glow(pic.round(1, ph), 16 + 60 * ss(0, 0.6, e), (1 - ss(0.1, 1.6, e)) * fade);
-      const q = pic.at(P), a = 2 + 0.95 * e * 0.6, cool = Math.exp(-e / 4), moon = () => pic.bodyAt([q[0] + 18 * Math.cos(a), q[1] - 7.5 * Math.sin(a)], 2.7 * Math.cbrt(F.moonAt(MOON.years(t))), 'mercury', fade, 0, P);
-      if (q) {   // (the Moon before it or behind it)
+      const q = pic.at(P), a = 2 + 0.95 * e * 0.6, cool = Math.exp(-e / 4), moon = () => pic.bodyAt([q[0] + 24 * Math.cos(a), q[1] - 10 * Math.sin(a)], 2.7 * Math.cbrt(F.moonAt(MOON.years(t))), 'mercury', fade, 0, P);
+      if (q) {   // (the Moon before it or behind it; at 3.4 of its radii, outside the debris and the distance within which the Earth would tear it apart, 2.9)
         if (Math.sin(a) >= 0) moon();
         // (molten all over, and dimmer; the hundred years shown are far too few for a crust, let alone for the Earth that we know: Zahnle et
         // al. 2007 have clouds of rock for a thousand years, and a sea of magma for a few million)
@@ -451,7 +451,12 @@ const DRAW = {
   },
   // the giant planets and the small icy bodies outside them: these are thrown about, and the planets' orbits widen (Jupiter's shrinks)
   scatter(pic, t, o) {
-    const { years, fade, s } = clockOf('scatter', t), run = TIMES.scatter.run;
+    const { years, fade, s, turn } = clockOf('scatter', t), run = TIMES.scatter.run;
+    const spin = (R) => turnRate(R, 12, 7), loop = run + TIMES.scatter.hold, own = (id) => pic.from0(id, [0.4, 2.6, 4.3, 5.75][Object.keys(F.GIANTS).indexOf(id)]);
+    // (how far round each planet has gone by s: its rate added up as its orbit widens, and on from turn to turn. The rate times the time, as until build 36, took
+    // Uranus and Neptune backward from the second turn on)
+    const ways = pic.memo('ways', () => Object.fromEntries(Object.keys(F.GIANTS).map((id) => { const n = Math.round(20 * loop), at = [0]; for (let k = 0; k < n; k++) at.push(at[k] + spin(F.giantAt(id, clockOf('scatter', (k + 0.5) * loop / n).years)) * loop / n); return [id, at]; })));
+    const gone = (id, s) => { const at = ways[id], x = Math.min(1, Math.max(0, s / loop)) * (at.length - 1), i = Math.min(at.length - 2, Math.floor(x)); return at[i] + (at[i + 1] - at[i]) * (x - i); };
     const all = pic.memo('icy', () => Array.from({ length: 760 }, (_, i) => {
       const R = Math.sqrt(20.5 ** 2 + (30.5 ** 2 - 20.5 ** 2) * rnd(i, 1, 34)), cold = i % 9 === 0;
       // (thrown when Neptune's reach comes to it)
@@ -461,16 +466,20 @@ const DRAW = {
       // (of those thrown outward some stay beyond Neptune, as its reach moves on and their orbits grow rounder: the Kuiper belt's hot
       // population, Nesvorny 2018. More of them than there were, for the eye: one in a thousand did)
       const inn = rnd(i, 7, 34) < 0.68, kept = !cold && !inn && rnd(i, 12, 34) < 0.3, to = inn ? mix(8, 0.72 * R, rnd(i, 6, 34)) : kept ? 2 * (39.5 + 8 * rnd(i, 6, 34)) - R : R * (1.5 + 1.6 * rnd(i, 6, 34));
-      return { R: cold ? 39 + 8 * rnd(i, 3, 34) : R, when: cold ? 1e9 : hi + 0.9 * rnd(i, 4, 34), ph: TAU * rnd(i, 5, 34), a: (R + to) / 2, e: Math.abs(R - to) / (R + to), inn, kept, last: 4.5 + 4 * rnd(i, 10, 34), size: rnd(i, 9, 34), inc: 0.3 * (rnd(i, 8, 34) - 0.5), node: TAU * rnd(i, 11, 34) };
+      // (near: one in four is flung on its new orbit at once, by Neptune as it goes by, within some hill radii of it; the orbits of the others, for each of which such
+      // meetings are left out, are drawn out little by little)
+      const near = !cold && i % 4 === 1, when = hi + 0.9 * rnd(i, 4, 34);
+      // (went: how far round its orbit's mean anomaly has gone by each twelfth of a second, while that orbit is drawn out)
+      const a = (R + to) / 2, went = [0]; if (!near && !cold) for (let k = 0; k < 53; k++) went.push(went[k] + spin(mix(R, a, ss(-0.4, 4.4, (k + 0.5) / 12))) / 12);
+      return { near, went, R: cold ? 39 + 8 * rnd(i, 3, 34) : R, when: cold ? 1e9 : when, ph: near ? own('neptune') + gone('neptune', when) - spin(R) * when + 0.12 * (rnd(i, 5, 34) - 0.5) : TAU * rnd(i, 5, 34), a, inn, kept, last: 4.5 + 4 * rnd(i, 10, 34), size: rnd(i, 9, 34), inc: 0.3 * (rnd(i, 8, 34) - 0.5), node: TAU * rnd(i, 11, 34) };
     }));
-    const spin = (R) => turnRate(R, 12, 7);
     // (the belt outside the planets, thinned as they throw its bodies out; what is left lies beyond Neptune)
     pic.haze(26, 9, '150,190,255', 0.17 * fade * (1 - ss(0.35, 0.85, s / run))); pic.haze(43, 9, '150,190,255', 0.1 * fade);
     const place = (b, s) => {
-      const past = s - b.when; let R = b.R, th = b.ph + spin(b.R) * Math.min(s, b.when), tip = 0.25;
+      const past = s - b.when; let R = b.R, th = b.ph + spin(b.R) * Math.min(s, b.when) + (b.near ? turn * gone('neptune', loop) : 0), tip = 0.25;
       if (past > 0) {   // (Kepler's equation, from the ellipse's far end or its near one)
-        const ec = b.kept ? mix(b.e, 0.06 + 0.12 * b.size, ss(1, 5, past)) : b.e, M0 = b.inn ? Math.PI : 0, m = M0 + spin(b.a) * past; let E = m; for (let k = 0; k < 6; k++) E -= (E - ec * Math.sin(E) - m) / (1 - ec * Math.cos(E));
-        R = b.a * (1 - ec * Math.cos(E)); tip = mix(0.25, 1, ss(0, 1.5, past));
+        const full = b.near ? 1 : ss(-0.4, 4.4, past), a = mix(b.R, b.a, full), e = b.inn ? b.R / a - 1 : 1 - b.R / a, ec = b.kept ? mix(e, 0.06 + 0.12 * b.size, ss(1, 5, past)) : e, M0 = b.inn ? Math.PI : 0, k0 = Math.min(b.went.length - 1, Math.floor(12 * past)), m = M0 + b.went[k0] + spin(a) * (past - k0 / 12); let E = m; for (let k = 0; k < 6; k++) E -= (E - ec * Math.sin(E) - m) / (1 - ec * Math.cos(E));
+        R = a * (1 - ec * Math.cos(E)); tip = mix(0.25, 1, ss(0, 1.5, past));
         const n = Math.round((E - M0) / TAU), x = E - TAU * n; th += 2 * Math.atan2(Math.sqrt(1 + ec) * Math.sin(x / 2), Math.sqrt(1 - ec) * Math.cos(x / 2)) + TAU * n - M0;
       }
       return pic.round(R, th, R * tip * b.inc * Math.sin(th - b.node));
@@ -478,11 +487,11 @@ const DRAW = {
     // (each with a little of the way it came: it goes round, and is not one of the stars behind)
     for (const b of all) {
       const a = (0.45 + 0.45 * b.size) * (b.kept ? 1 : 1 - ss(b.last - 2, b.last, s - b.when)) * fade, r = 0.6 + 1.3 * b.size ** 3;
-      if (s > b.when && s < b.when + b.last) { pic.tail(Array.from({ length: 9 }, (_, j) => place(b, s - 0.13 * j)), 'ice', 0.6 * a, 0.9 + 0.5 * r); pic.dot(place(b, s), r, 'ice', a); } else pic.grain(place(b, s), place(b, s - 0.24), r, 'ice', a);
+      if (s > b.when && s < b.when + b.last) { pic.tail(Array.from({ length: 9 }, (_, j) => place(b, s - 0.13 * j)), 'ice', (b.near ? 0.85 : 0.42) * a, 0.9 + 0.5 * r); pic.dot(place(b, s), r, 'ice', a); } else pic.grain(place(b, s), place(b, s - 0.24), r, 'ice', a);
     }
     pic.middle(pic.round(43, pic.az - 2.8), o.words.kuiper, 'ice');
     Object.keys(F.GIANTS).forEach((id, i) => {
-      const a = F.giantAt(id, years), ph = pic.stands(id, pic.from0(id, [0.4, 2.6, 4.3, 5.75][i]) + spin(a) * t), P = pic.round(a, ph), now = F.SOLAR[id][0];
+      const a = F.giantAt(id, years), ph = pic.stands(id, own(id) + turn * gone(id, loop) + gone(id, s)), P = pic.round(a, ph), now = F.SOLAR[id][0];
       pic.ring(now, 'orbit', 0.32, 1, [3, 6]); if (id === 'neptune') pic.beside(now, pic.az + 2.8, o.words.today); pic.ring(a, 'body', 0.6 * fade, 1.2); pic.wake(a, ph, 0.5, 'body', 0.8 * fade, 1.7);
       pic.body(P, [10.5, 8, 7, 7][i], id, fade); pic.word(P, o.names[id], 13);
       if (id === 'neptune') pic.spot = P;

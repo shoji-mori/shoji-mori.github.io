@@ -1273,7 +1273,7 @@ export class UI {
     $('h2', cap).textContent = said.title;
     $('.lead', cap).textContent = this.leadOf(said); $('.lead', cap).hidden = false;
     this.showTold();
-    $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes));
+    $('p', cap).replaceChildren(tied(typeof said.text === 'function' ? said.text(this.storyNumbers(), w.yr) : said.text), h('small', { class: 'src' }, w.source + said.src + w.sizes + (story.own ? w.own : '')));
     const ladder = $('.ladder', cap);
     ladder.setAttribute('aria-label', w.ladder);
     if (s.rung != null) ladder.replaceChildren(...w.rungs.map(([name, size], i) => h('li', { class: i < s.rung && !s.apart ? 'done' : '', ...(i === s.rung ? { 'aria-current': 'step' } : {}) }, h('b', {}, name), h('small', {}, size), s.wall && i === 2 ? h('em', {}, w.wall) : null)));

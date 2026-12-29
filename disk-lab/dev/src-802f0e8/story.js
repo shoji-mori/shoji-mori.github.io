@@ -11,6 +11,7 @@ import { COUNT } from './model/worlds.js';
 import { AT, gasAt, inTime, leastXe, lost } from './model/mhd.js';
 import { M, Omega } from './model/disk.js';
 import { samePlanets } from './state.js';
+import { parToLink } from './params.js';
 
 const M_J = 317.83, ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 
@@ -44,21 +45,20 @@ export function yearsAt(id, t, planets) {
 export const wordsOf = (w, track) => (track === 'disk' ? { ...w, ...w.disk } : w);
 
 // The numbers that the words of the disk's physics quote (wordsphys.js), from the model: where a stage looks, and the Hall parameters of an electron and an ion
-// there; how many electrons there are to 10^13 molecules at 5 au, and how many times too few they are for the MRI; from where on (au) the ambipolar diffusion is the strongest at the
-// midplane too
+// there; how many electrons there are to 10^13 molecules at 5 au, and how many times fewer than where the Elsasser number of Ohm's dissipation is 1; how long turbulence takes
+// from 10 au
 let physics = null;
 function physicsNumbers() {
   if (physics?.key === M.parGen) return physics.n;
-  const two = (x) => +x.toPrecision(x < 0.1 ? 1 : 2), at = Object.fromEntries(['ohm', 'hall', 'ambi'].map((id) => { const g = gasAt(...AT[id]); return [id, [AT[id][0], two(g.e), two(g.i)]]; })), g = gasAt(...AT.tied), xe = g.c.ne / g.c.n;
-  let outer = 10; while (outer < 200 && gasAt(outer, 0).law !== 'ambi') outer *= 1.01;
-  const n = { lost: Math.round(100 * lost(10, 1)), quickIn: inTime(10, 1e-2), slowIn: inTime(10, 1e-4), few: +(xe * 1e13).toPrecision(1), short: +(leastXe(AT.tied[0], g.rho, g.T, g.B) / xe).toPrecision(1), outer: Math.round(outer / 10) * 10, at };
+  const two = (x) => +x.toPrecision(x < 0.1 ? 1 : 2), at = Object.fromEntries(['ohm', 'hall', 'ambi'].map((id) => { const g = gasAt(...AT[id]); return [id, [AT[id][0], two(g.e), two(g.i)]]; })), g = gasAt(...AT.tied), { xe } = g;
+  const n = { lost: Math.round(100 * lost(10, 1)), quickIn: inTime(10, 1e-2), midIn: inTime(10, 1e-3), slowIn: inTime(10, 1e-4), few: +(xe * 1e13).toPrecision(1), short: +(leastXe(AT.tied[0], g.rho, g.T, g.B) / xe).toPrecision(1), at };
   physics = { key: M.parGen, n };
   return n;
 }
 // The numbers its words quote, from the model
 export function storyNumbers(snow) {
-  const way = F.descent(100, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
-  return { ...physicsNumbers(), snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.arrival(10, 5.2), giant: F.arrival(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), seed: F.seeded(), quick: F.heldAt() - F.seeded(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
+  const way = F.descent(F.BOULDER, 5), cm = (R) => F.growTime(R) * Math.log(1e4);
+  return { ...physicsNumbers(), snow, ice: 2, small1: cm(1), small10: cm(10), fall: way.years, near: +(F.NEAR * M.MODEL.R_IN).toPrecision(2), inner: M.MODEL.R_IN, turns: way.turns, iso1: F.isolation(1), iso5: F.isolation(5), time1: F.isolated(1), time5: F.isolated(5), core: F.arrival(10, 5.2), giant: F.arrival(317.8, 5.2), runs: F.runaway(), slow: F.runaway(F.CORE, 1), small: F.runaway(F.CORE / 2), wind: F.headwind(5), hold: F.hold(5.2), seed: F.seeded(), quick: F.heldAt() - F.seeded(), many: F.HEAVY.many, edge: F.HEAVY.edge, worlds: COUNT };
 }
 
 export class Story {
@@ -67,6 +67,8 @@ export class Story {
   get list() { return TRACKS[this.track]; }
   get stage() { return this.on ? this.list[this.i] : null; }
   get w() { return wordsOf(this.app.words.story, this.track); }
+  // whether the model has other values than those that the words are about
+  get own() { return !!(parToLink(this.app.state.par) || this.app.state.asym); }
 
   // begun at a stage (view: the one its link gives; step: the browser's Back returns to what was before; quiet: a scene's, without the
   // words and the flight)
@@ -79,6 +81,9 @@ export class Story {
       const st = app.state;
       // (from a link: the whole disk, for no view was left)
       this.was = was || { planets: st.planets.map((p) => [...p]), look: st.look, cut: { ...st.cut }, place: step ? st.place : 'whole', view: step ? { ...app.engine.view } : null, follow: step ? app.engine.follow : -1 };
+      // (told on the model as it is by default, for its words are about that one; the visitor's own values are set again at its end. A link's own values stay, and the card says so: own)
+      this.was.par = this.was.asym = null;
+      if (step && (parToLink(st.par) || st.asym)) { this.was.par = { ...st.par }; this.was.asym = st.asym; app.setParams({}, false); }
       this.freed.clear();
     }
     const first = !this.on && !was;
@@ -202,6 +207,7 @@ export class Story {
     app.ui.placeTitle(); app.ui.showTold();
     if (app.ui.tour?.story) { app.ui.tour = null; app.ui.hideCaption(); }
     if (own) app.setPlanets(this.was.planets);
+    if (this.was.par && !this.own) app.setParams(this.was.par, this.was.asym);
     if (restore) {
       if (s.cut && st.cut.kind === s.cut.kind && st.cut.q === s.cut.q) app.setCut(null, this.was.cut.q);
       if (this.was.look !== st.look && st.look === 'model') app.setLook(this.was.look);
