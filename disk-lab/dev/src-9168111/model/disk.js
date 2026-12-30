@@ -10,12 +10,15 @@ const { MODEL, NONIDEAL, MAG, ENV, JET, EXCL, PLANETS, PLANET, MASS, ACC, ASYM_F
 const { ss, cutOut, Hof, SigmaJS, zBase, crestJS, xCrestJS, gapK, gapDepth, gapLnJS, trapOf, pebbleJS, qOfM } = M;
 
 // ---- init, L6273-6290: the gas's taper, the parameters, the exclusion's envelope, the wind's extent (no data- attributes) ----
+// envLnRho0: ln of Ulrich's rho0 at the infall rate, what every calculation takes the envelope's gas by: its share of the place against the
+// wind, its column toward the star, the cut's density, the ionization, the slip, the gas line. For a disk without an envelope (state.env, below)
+// it is ln 0, and all of them are then of a disk and its wind alone. (Until 2026-12-30 every disk had one, and a constant, exclOn, was left of
+// the old page's ?excl=: the cut and the probe asked it, the fields and the looks did not)
 MODEL.TAIL = true;
 MODEL.RC = MODEL.R_OUT;
 MODEL.PT = MODEL.PT_DEF;
 M.parFold({});
 M.parApply(M.parSw({}));
-export const exclOn = true;
 export let envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
 M.setWindExtent(M.WIND_EXT.NEW);
 
@@ -30,6 +33,10 @@ M.setWindExtent(M.WIND_EXT.NEW);
 // wind's lines have their feet inside 136 au: a larger disk drives its wind from its inner part alone. The gas stays at 1700 g cm^-2 at
 // 1 au, falling as 1/R, so that the disk's mass goes with its radius: massOf and toomreMin, form.js, which the page shows beside it.
 export const R_OUT_SPEC = { def: MODEL.R_OUT, min: 10, max: 300, log: true };
+// How many times farther out than for the default disk the looks and the cut's face go for a disk of the radius rOut (au): as far as the
+// default's in units of the radius, for the taper's shape goes with it (cutOut). A smaller disk keeps the default's reach, for the wind and
+// the envelope about it.
+export const reachK = (rOut = MODEL.R_OUT) => Math.max(1, rOut / R_OUT_SPEC.def);
 // (the planets' orbits go out with it: the page holds them within the pebbles' edge, two thirds of the radius (planets.js orbitMax), 200 au
 // of 300. The gap's profile there is within the h_p of 1/30 to 2/15 of Kanagawa et al.'s tests: 0.098 at 200 au, by its temperature)
 PLANETS.RANGE[1] = R_OUT_SPEC.max / 1.5;
@@ -42,8 +49,9 @@ function setRadius(R) {
   MODEL.RC = R;
   MODEL.R_PEB = R / 1.5;
   ENV.RC = R;
-  envLnRho0 = Math.log(M.envRho0(EXCL.MDOT));
+  setEnvelope();
 }
+function setEnvelope() { envLnRho0 = state.env ? Math.log(M.envRho0(EXCL.MDOT)) : -Infinity; }
 
 // ---- the gas of the calculations (the owner's choice of 2026-12-30: notes/direction.md, section 5) ----
 // The disk is drawn thicker (Hof, MODEL.H0) than its temperature holds it up. Whatever is worked out takes the thickness that the
@@ -133,12 +141,13 @@ export const parChosen = () => {
   if (MODEL.R_OUT !== R_OUT_SPEC.def) out.rOut = MODEL.R_OUT;
   return out;
 };
-// The model as the page sets it, { planets, par, asym } (each left out as it is): the parameters first, then the planets, whose gaps
+// The model as the page sets it, { planets, par, asym, env } (each left out as it is): the parameters first, then the planets, whose gaps
 // follow the gaps' viscosity (the old dSet = -1), made again when either changes; asym, the one-sided wind (the old opt.asym,
 // box.diskSet's asym, L11822: on or off. The old eased its share to it over about a second, asymAmp, L9840; here it is part of the
-// model, which is made again with it, so the share is 1 or 0)
-export function setModel({ planets: list, par, asym } = {}) {
+// model, which is made again with it, so the share is 1 or 0); env, whether the disk has an envelope (1 or 0: engine.js setAround)
+export function setModel({ planets: list, par, asym, env } = {}) {
   if (asym != null) state.asym = Number(asym) ? 1 : 0;
+  if (env != null) { state.env = Number(env) ? 1 : 0; setEnvelope(); }
   const changed = par ? setParams(par) : false;
   if (list) setPlanets(list); else if (changed) setPlanets(planetList());
 }
@@ -170,6 +179,35 @@ export function gapLnAll(R) {
     if (y < k.dR2) s += Math.log(1 - p.d * (y <= k.dR1 ? 1 : (1.32 - 4 * y / (p.a * k.k4)) / (1 - k.smin)));
   }
   return s;
+}
+// ---- the gas's rotation ----
+// How fast the gas goes round the star at the midplane, over Kepler's speed: a circle in the star's pull less what the pressure takes off it, or
+// with what it adds,
+//   v_phi^2 = v_K^2 (1 + h^2 dlnP/dlnR)     (Teague, Bae, Bergin, Birnstiel & Foreman-Mackey 2018, arXiv:1805.10290, on HD 163296: equation 1, at the midplane)
+// with the gas's own thickness, h = c_s / v_K (hGas), and its pressure with the gaps in it: P = rho c_s^2, rho ~ Sigma / (h R) and c_s^2 ~ h^2 / R, so
+// P ~ Sigma h / R^2, Sigma ~ e^(gaps - cutOut) / R. (Until 2026-12-30: 1 + h^2 (-1 - cutSlope + the gaps' slope - 1.75) / 2 with h as the disk is
+// drawn, 1.7 to 2.3 times the gas's from 1 to 40 au. The -1 is Sigma's 1/R; the -1.75 is the drawn disk's temperature, R^-1/2, with its h ~ R^1/4:
+// -1.25 for 1 / (h R), -0.5 for T. By the gas's temperature it is -1.5 + (dlnT/dlnR) / 2: -1.81 at 10 au, -2.28 at 40.) Without a planet it is
+// the headwind of how planets form, 1 - eta (form.js; there over a tenth of the radius): 0.9972 at 10 au.
+// The slope is taken over one scale height of the gas to each side, R e^-h to R e^h: a step of pressure narrower than its own thickness the gas cannot
+// keep in the balance of an orbit. The gaps' profile (gapK), straight lines in R, has corners, where its slope at a point is 578 (the default
+// planet's outer wall): with it the picture's gas went at 0.43 to 2.53 times Kepler's speed there, and backwards, -0.46 times, by three Jupiters at
+// 15 au. Now it is 0.959 to 1.041 about the default planet and 0.941 to 1.061 about that one. Gas a few per cent slower at a gap's inner wall and
+// faster at its outer one is what is measured in such lines (the same paper, figures 1 and 2).
+// (Left as the profile has it: at the two ends of each wall, where the slope's window passes a corner, the gas's angular momentum falls outward
+// over 0.3 to 0.4 of a scale height, by 1.3 to 1.5 % about the default planet and 3 % about three Jupiters at 15 au. A real gap's walls have
+// no such corners.)
+// And the root itself, not 1 + h^2 dlnP/dlnR / 2: only the square is the balance. Where that is negative, the pressure is more than the star's pull, there is
+// no circular orbit and the gas would flow off: no rotation, 0. That is nowhere that a planet's gap has gas left to show: about a planet, where the
+// taper has left more than a tenth of the gas, the least found is 0.80 with one planet (55,296 cases: 1 and 3 Jupiters at 48 orbits, the disk's
+// sizes, four luminosities and accretion rates, three viscosities of the gap) and 0.79 with four (1,200 systems drawn at random). (Until
+// 2026-12-30 this said 0.65 and 0.47, which were not found again.) It is only far out in the disk's own taper, whose slope goes on steepening,
+// with a planet or without: 0.68 at 570 au of a disk of 300 au, and none beyond 122 au with a disk of 30 au, where e^-67 of the gas is left, and
+// 671 au with one of 300.
+const lnPress = (R) => Math.log(hGas(R)) - 3 * Math.log(R) - cutOut(R) + gapLnAll(R);
+export function rotation(R) {
+  const h = hGas(R), slope = (lnPress(R * Math.exp(h)) - lnPress(R * Math.exp(-h))) / (2 * h);
+  return Math.sqrt(Math.max(1 + h * h * slope, 0));
 }
 // The temperature with the planets' gaps. The model's law (tInt4JS, tempJS) is of the radius and the height alone, and left a gap as
 // cold as the disk beside it. Two things change in one, each by the gas that is gone:
@@ -236,8 +274,9 @@ export const zOfTau = (R, lt) => {
 };
 
 // The page's state that the model's readings depend on: the asymmetry (off: the owner's symmetric wind), the jet (shown in the
-// model look), the star's luminosity (its own; an outburst would raise it).
-export const state = { asym: 0, jet: 1, lum: 1 };
+// model look), the star's luminosity (its own; an outburst would raise it), and the envelope: there where the disk stands in a quiet
+// cloud, whose gas falls in about it (1), and not near a massive star (0), where the gas about the disk is what that star's light drives off it.
+export const state = { asym: 0, jet: 1, lum: 1, env: 1 };
 const asymSm = () => state.asym * state.asym * (3 - 2 * state.asym);   // L8831
 const accW = () => [1 - asymSm(), 1];                                    // L8832
 const accK = () => [ACC.K_SYM, ACC.K_SYM + (ACC.K_ASYM - ACC.K_SYM) * asymSm()];   // L8833: the layers' inflow (upper, lower), c_s
@@ -269,14 +308,14 @@ export function windProbe(R, z) {
 // (GAP_ALPHA); cpd, a planet's own disk where the point lies in one (cpdProbe, below: with phi, the point's azimuth in radians, at
 // the model's time t), else null; mag, the magnetosphere's numbers (au: r_T, the star's radius rS; the curtains' lines from r_T to
 // (1 + dl) r_T; the star's period in days); wind (windProbe) where the point is in the wind, else null; jetV, the jet's speed on
-// that side (km/s); env, the envelope's outer radius (au), its cavity's half angle (rad) and r_c (au).
+// that side (km/s); env, the envelope's outer radius (au), its cavity's half angle (rad) and r_c (au), null for a disk without one.
 // The gas's density there (rho, n, and rhoRel, over the midplane's at 1 au) is that of the calculations, denser(R) times the drawn one.
 // jet: the jet's presence in the picture (the old engine's jetAmp and JET.LOOK, L12196: 0 where it is not shown, and its place is
 // then the cavity's, the wind's or the outflow's; the model's own, state.jet, where the caller does not say).
 const KMS = 1.496e8 / (365.25 * 86400 / 12);   // L7275: km/s per au per unit of the model's time (a month: one orbit a year at 1 au)
 export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
   R = Math.max(Number(R) || 0, 1e-3); z = Number(z) || 0;
-  const P0 = M.probeJS(R, z, lnTauJS(R, z), gapLnAll(R), state.lum, asymSm(), accW(), jet, exclOn && M.windShareJS(R, z, asymSm(), envLnRho0) < 0.5);
+  const P0 = M.probeJS(R, z, lnTauJS(R, z), gapLnAll(R), state.lum, asymSm(), accW(), jet, M.windShareJS(R, z, asymSm(), envLnRho0) < 0.5);
   const k = denser(R);
   Object.assign(P0, { rho: k * P0.rho, n: k * P0.n, rhoRel: k / denser(1) * P0.rhoRel });
   // (in a gap the temperature is tempAt's, and what follows from it: the sound speed, the height the gas would have)
@@ -287,12 +326,14 @@ export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
   // (the model's rule for a Hall layer, on the lower side with the one-sided wind: the owner, "a little too involved, better not drawn".
   // What lies there under the raised accretion layer is laminar as the dead zone below it is, and is read and painted as that)
   if (P0.region === 'hall') Object.assign(P0, { region: 'dead', rule: P0.rule.replace(' on the lower side, with the asymmetry', ' (under the raised accretion layer)') });
+  // (what the rules give the envelope outside the wind's cylinder is no region's for a disk without one)
+  if (P0.region === 'envelope' && !state.env) P0.region = 'none';
   return { ...P0, zS: zOfTau(R, 0), rTI: NONIDEAL.R_TI, lum: state.lum, snow: { R: snowLine(), inside: R < snowLine() },
     planets: planets.filter((p) => p.amp > 0.5 && p.d > 0).map((p) => { const k = gapK(p.a, p.q); return { a: p.a, m: p.m, gap: Math.exp(gapLnJS(R, p.d, p.a, p.q)), trap: p.trap.s > 0 ? p.trap.R : null, atTrap: p.trap.s > 0 && Math.abs(R - p.trap.R) < 2 * p.trap.w,
       depth: k.depth, width: (0.41 + k.smin / 4) * k.k4 * p.a, K: k.Kp / (k.h * k.h), alpha: M.GAP_ALPHA }; }),
     cpd: cpdProbe(R, z, Number(phi), t),
     mag: { rT: MAG.RT, rS: MAG.RS, dl: MAG.DL, pDays: MAG.P_DAYS }, wind: P0.region === 'wind' ? windProbe(R, z) : null,
-    jetV: JET.V * KMS * (z < 0 ? 1 - (1 - 1 / JET.LOW) * asymSm() : 1), env: { R: ENV.R, thCav: ENV.TH_CAV, rc: ENV.RC } };
+    jetV: JET.V * KMS * (z < 0 ? 1 - (1 - 1 / JET.LOW) * asymSm() : 1), env: state.env ? { R: ENV.R, thCav: ENV.TH_CAV, rc: ENV.RC } : null };
 }
 
 // The snow line (au), one: where the midplane passes 160 K on the cut (tMidCut), colder outside, with the planets' gaps. A gap over the smooth disk's line

@@ -3,9 +3,9 @@
 import { gridGLSL } from './grid.js';
 import { M } from '../model/disk.js';
 import { GOLDEN } from './diskmap.js';
-import { LAYERS, MHD, hexRGB, PEB_N, PEB_L, FOOT_AXIS } from './face.js';
+import { LAYERS, GREYS, MHD, hexRGB, PEB_N, PEB_L, FOOT_AXIS } from './face.js';
 import { SOURCES, ION_COLORS, XE_SHOWN } from '../model/ionize.js';
-import { CO_LOOK, INFERNO, CO_DIV } from './looks/co.js';
+import { CO_LOOK, CO_CS2, INFERNO, CO_DIV } from './looks/co.js';
 
 const G = (x) => { const s = String(+x); return /[.e]/.test(s) ? s : s + '.0'; };
 const v3 = (c) => `vec3(${c.map(G).join(', ')})`;
@@ -27,17 +27,21 @@ const layGLSL = () => {
     ...['MRI', 'DEAD', 'ACC', 'BASE', 'WIND', 'WEAK', 'JET', 'ENV', 'MAG', 'STREAM'].map((k) => `const vec3 LAY_${k} = vec3(${hexRGB(L[k]).map((x) => x.toFixed(4)).join(', ')});`),
     ...SOURCES.map((k) => `const vec3 ION_${k.toUpperCase()} = vec3(${hexRGB(ION_COLORS[k]).map((x) => x.toFixed(4)).join(', ')});`),
     ...Object.entries(MHD).map(([k, v]) => `const vec3 MHD_${k.toUpperCase()} = vec3(${hexRGB(v).map((x) => x.toFixed(4)).join(', ')});`),
+    ...Object.entries(GREYS).map(([k, v]) => `const vec3 GREY_${k} = vec3(${hexRGB(v).map((x) => x.toFixed(4)).join(', ')});`),
     `const float LA_ION = ${G(L.A.ION)}, LA_MHD = ${G(L.A.MHD)};`,
     `const float LA_WIND = ${G(L.A.WIND)}, LA_JET = ${G(L.A.JET)}, LA_ENV = ${G(L.A.ENV)}, LA_MAG = ${G(L.A.MAG)}, LA_STREAM = ${G(L.A.STREAM)};`,
     'const float PI = 3.14159265, LN10 = 2.30258509;',
     `const float R_IN = ${G(M.MODEL.R_IN)}, H0 = ${G(M.MODEL.H0)}, MAG_RT = ${G(M.MAG.RT)}, MAG_DL = ${G(M.MAG.DL)};`,
     `const float JET_RL = ${G(J.RL)}, JET_BASE = ${G(J.BASE)}, JET_RC = ${G(J.RC)}, JET_TAN = ${G(+Math.tan(J.CONE).toFixed(6))}, JET_Z0 = ${G(J.Z0)};`,
-    `const float PEB_N = ${G(PEB_N)}, PEB_L0 = ${G(+PEB_L[0].toFixed(6))}, PEB_SPAN = ${G(+PEB_L[1].toFixed(6))};`,
+    `const float PEB_N = ${G(PEB_N)}, PEB_L0 = ${G(+PEB_L[0].toFixed(6))};`,
     `const float EXCL_W = ${G(M.EXCL.W)};`,
     `const float FL_L0 = ${G(+Math.log(0.12).toFixed(6))}, FL_DL = ${G(+(Math.log(25 / 0.12) / 11).toFixed(6))};   // the field lines in the plane: 12 feet from 0.12 to 25 au`,
     `const float FL_AXIS = ${G(FOOT_AXIS)}, FL_END = ${G(M.BP.CHIMAX)};   // (and where the wind's solution ends: height over the radius that a line leaves the disk at)`,
+    `const float WIND_SIDE = ${G(M.RB_JS)}, WIND_TOP = ${G(M.ZB_JS)};   // the cylinder that the wind is drawn in (au), the same whatever the disk's radius`,
     `const vec2 ENV_CAV = vec2(${G(+c.toFixed(7))}, ${G(+(1 - c * c).toFixed(7))});`,
     'uniform float uEnvRc;   // (and its r_c, the disk\'s radius: the face\'s, renderer.js)',
+    'uniform float uEnvOn;   // (1, or 0 for a disk without an envelope: face.js env)',
+    'uniform float uPebSpan;   // (and the span in ln R of uMid\'s points, which goes with it: face.js pebSpan)',
     // (how much of the disk is left at R on a cut's face: face.js diskShare)
     'float diskShare(float R) { float x = R / uEnvRc, t = exp(-x * x * x); return smoothstep(0.45, 0.85, t / (t + 0.1)); }'
   ].join('\n');
@@ -145,10 +149,10 @@ vec2 jetLobe(vec3 ro, vec3 rd, float side, float jitter) {
 // a lobe's light in its colour; the illustration's paler where it is brightest, along the core
 vec3 jetLight(float j) { return mix(uJetCol, vec3(1.0), uJet.w * 0.6 * smoothstep(0.03, 0.4, j)) * j; }`;
 
-export const marchFS = (grid, { co = false, see = false, asym = false } = {}) => `#version 300 es
+export const marchFS = (grid, { co = false, see = false, own = false, asym = false } = {}) => `#version 300 es
 precision highp float;
 precision highp sampler2D;
-${co ? '#define CO_LOOK' : ''}${see ? '\n#define SEE' : ''}${asym ? '\n#define ASYM' : ''}
+${co ? '#define CO_LOOK' : ''}${see ? '\n#define SEE' : ''}${own ? '\n#define OWN' : ''}${asym ? '\n#define ASYM' : ''}
 in vec2 vUv;
 layout(location = 0) out vec4 oCol;    // rgb: the light gathered along the ray; a: what is left, at the true opacity, of the light from behind
 layout(location = 1) out vec4 oKept;   // rgb: the light that keeps its own brightness whatever the exposure (the old engine's uStarK):
@@ -609,7 +613,11 @@ void magLight(inout vec3 K, vec3 ro, vec3 rd, float jitter, vec2 cs, bool hit, v
 // CO_IT). The pebbles at the midplane absorb as a sheet, as the old's in this look (their vertical optical depth at 1.3 mm, uTB,
 // times the disk map's pebble factor, over |cos| of the ray's angle to the axis, at least 0.15). The disk map acts on the disk's
 // gas alone: its gas factor on the disk's share of the opacity, and the planet's wake's push, 0.5 c_s (dm.r - 1) outward beyond
-// 0.6 au, on its velocity (the old coGas's). Nothing is marched outside the ellipsoid the line fades out at (R / 40, z / 30 au).
+// 0.6 au, on its velocity (the old coGas's; its 0.5 is the old engine's number, with no reason recorded). c_s is the gas's own where
+// it is, sqrt(k T / (2.34 m_H)) at the line's source as T (until 2026-12-30, as in the old, the drawn thickness's h v_K: 1.8 times
+// it at the midplane at 10 au). dm.r is the map's whole gas factor, the eddies' with the wakes': the map keeps the wakes' excess
+// nowhere apart, so the eddies push the gas too. Nothing is marched outside the ellipsoid the line fades out at (R / 40, z / 30 au,
+// times uCoR).
 //   The channel map (uCoMode 0): four velocities across a channel 0.25 km/s wide around uCoV, their mean intensity. The moments (1):
 // CO_N = 4 CO_Q velocities spread evenly over the ray's window, the velocities of its gas with line opacity in front of the opaque
 // pebbles (a first pass, every quarter of the geometric step: coWindowK) widened by 6.5 line widths and a little more, the grid
@@ -619,13 +627,14 @@ void magLight(inout vec3 K, vec3 ro, vec3 rd, float jitter, vec2 cs, bool hit, v
 uniform sampler2D uTV;                 // the line's velocity (v_R, v_phi, v_z, km/s, v_z away from the midplane) and width at the nodes
 uniform int uCoMode;                   // 0: the channel map; 1: the moments
 uniform float uCoV;                    // the channel's velocity (km/s, positive away from the eye)
+uniform float uCoR;                    // the line's ellipsoid over the default disk's (looks/co.js reach)
 uniform float uCoDith;                 // the moments' grid moved this frame by this share of a part (-0.5 to 0.5)
 uniform vec4 uCoMarch;                 // the march's tier (the old MARCH): the step's share of the geometric step, the halvings at most,
                                        // the test's threshold (the old full tier: 0.25, 4, 0.04); the moments' window search's step
 const int CO_Q = 6;
 const float CO_SKIP = 6.0;             // a group of velocities more than this many widths outside a step's sweep is not updated
 const vec3 CO_IT = vec3(2048.0, 4096.0, 1024.0);
-const float CO_H0 = ${G(M.MODEL.H0)}, CO_CS1 = ${G(+(29.78 * M.MODEL.H0).toPrecision(7))};   // H = H0 R^1.25; c_s = h v_K (km/s at 1 au)
+const float CO_H0 = ${G(M.MODEL.H0)}, CO_CS2 = ${G(CO_CS2)};   // H = H0 R^1.25; c_s^2 = CO_CS2 T (km/s, K)
 float gCoEnv = 0.0;                    // the envelope's share of the line's gas at the last sample (see the steps' halving)
 // erf, to 1.5e-7 (Abramowitz & Stegun 7.1.26)
 vec4 erfA(vec4 x) {
@@ -650,7 +659,7 @@ vec4 coGas(vec3 p, vec3 rd) {
     k = exp(L.x) * s; fD = L.z * dmr / max(s, 1e-9);
   }
   vec2 eR = p.xy / R;
-  float wake = R > 0.6 ? fD * 0.5 * CO_CS1 * pow(R, -0.25) * (dmr - 1.0) : 0.0;
+  float wake = R > 0.6 ? fD * 0.5 * sqrt(CO_CS2 * L.y) * (dmr - 1.0) : 0.0;
   float u = (V.x + wake) * dot(eR, rd.xy) + V.y * (eR.x * rd.y - eR.y * rd.x) + (p.z < 0.0 ? -V.z : V.z) * rd.z;
   return vec4(k, L.y, u, max(V.w, 0.03));
 }
@@ -670,10 +679,10 @@ float coSheet(vec3 p, vec3 rd) {
   return exp(-tau / max(abs(rd.z), 0.15));
 #endif
 }
-// the ray's span within the ellipsoid of the line (0.98 of R / 40, z / 30 au), from t to t1
+// the ray's span within the ellipsoid of the line (0.98 of R / 40, z / 30 au, times uCoR), from t to t1
 vec2 coSpan(vec3 ro, vec3 rd, float t, float t1) {
   vec3 o = ro * vec3(1.0, 1.0, 4.0 / 3.0), d = rd * vec3(1.0, 1.0, 4.0 / 3.0);
-  float a = dot(d, d), b = dot(o, d), c = dot(o, o) - 39.2 * 39.2, disc = b * b - a * c;
+  float a = dot(d, d), b = dot(o, d), c = dot(o, o) - 39.2 * 39.2 * uCoR * uCoR, disc = b * b - a * c;
   if (disc <= 0.0) return vec2(1.0, 0.0);
   float sq = sqrt(disc);
   return vec2(max(t, (-b - sq) / a), min(t1, (-b + sq) / a));
@@ -992,6 +1001,21 @@ void main() {
         Ts *= exp(-tS);
         Tt *= exp(-tT);
       }
+#elif defined(OWN)
+      // The look of what ionizes the gas (looks/ion.js), a variant of its own, so that the plain programs' text is left as it was. The
+      // wind and the envelope have at every place the colour of the source that leads there, as the body has: the tables hold their
+      // light together in it (skin rg, flow a), and what each gives of it alone (flow rg, skin b), of which as much is seen as the
+      // angle, the eye's distance and the switches let: the mean of these factors, by the lights, goes with the colours. No light of a
+      // skin: the lit surface is in the body. The disk map's factors as in the plain march below
+      A *= dm.r; B.a *= dm.r;
+      vec3 tS = uExt * ((A.a * uOcc + C.b * uEnv) * ds);
+      float tT = B.a * ds, ph = phaseGas(mu), all = C.r + C.g + B.b;
+      vec3 E = A.rgb * uShow.x;
+      if (all > 0.0) E += vec3(B.rg, C.a) * ((C.r * ph * uWindK * uShow.z + (C.g * ph + B.b) * uEnv) / all);
+      float ak = 1.0 - 0.3 * uFx * smoothstep(uFocus, 3.0 * uFocus, te);
+      L += Ts * E * (ds * ak) * leave3(tS);
+      Ts *= exp(-tS);
+      Tt *= exp(-tT);
 #else
       if (uLook == 3) { A *= dm.b; B.a = A.a; }
       else if (uLook == 2) { A.rgb *= dm.g; A.a *= dm.r; B.a = A.a; }
@@ -1127,12 +1151,11 @@ uniform float uLinesF;                 // 1 while the field lines are shown: tho
 uniform sampler2D uIon;                // what ionizes the gas (face.js: ion)
 uniform vec4 uMhdK;                    // which of the three ways is told of, and the gas that is well ionized (processes.js SLIP): the others greyer
 uniform float uVeil;                    // how much of the paint of the wind and the envelope the regions' face has (processes.js VEIL)
-uniform sampler2D uMhd;                // how the field slips through it (face.js: mhd)
+uniform sampler2D uMhd;                // how the field slips through it, and where the snow line is (face.js: mhd)
+uniform vec2 uFieldR;                  // ... and between which radii (au) the model has a field (face.js: fieldR; the outer one is used)
 uniform float uHeat;                   // log10 of the temperature over 160 K from which its own heat does
-uniform sampler2D uMid;                // along the midplane: the pebbles relative to the smooth disk's, the snow surface's height (face.js: mid)
-uniform vec4 uSnow;                    // the snow line's path (face.js: snow): its radius at the midplane, the snow surface's height
-                                       // there, and the surface's last point (R, z); the path's end (R, z)
-uniform vec2 uSnowE;
+uniform sampler2D uMid;                // along the midplane: the pebbles relative to the smooth disk's (face.js: mid)
+uniform float uSnow;                   // the snow line's radius (au), where they pile up (face.js: snow)
 uniform float uDpr;                    // the canvas's pixels per CSS pixel (the face's lines are as wide as the old face's)
 uniform float uPebF;                   // visibility of the pebbles on the cut face
 uniform float uAnnF;                   // 1 while the labels are shown: the face's annotations with them (the old ANN.CUT), its lines
@@ -1182,8 +1205,13 @@ ${layGLSL()}
 float iso(float f, float v, float w) { float d = abs(f - v) / max(fwidth(f), 1e-6); return 1.0 - smoothstep(0.5 * w * uDpr - 0.5, 0.5 * w * uDpr + 0.5, d); }
 // log10 of the sum of two quantities given as their log10
 float lsum(float a, float b) { return max(a, b) + log(1.0 + exp(-abs(a - b) * LN10)) / LN10; }
-// the distance in pixels from the segment a-b at p, in (R, |z|) each in its own pixels (s: au per pixel along each)
-float segPx(vec2 p, vec2 a, vec2 b, vec2 s) { vec2 pa = (p - a) / s, ba = (b - a) / s; return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0)); }
+// the distance in pixels from a line that is d away in q (face.js snowEdge: ln r and latitude), by how much of q a pixel holds in the direction in which d changes.
+// (That is between the least and the most that it holds along any: where two of its branches are hardly a pixel apart, d is the same on either side of the middle between them)
+float edgePx(float d, vec2 q) {
+  vec2 a = dFdx(q), b = dFdy(q);
+  float m = 0.5 * (dot(a, a) + dot(b, b)), e = length(vec2(0.5 * (dot(a, a) - dot(b, b)), dot(a, b)));
+  return abs(d) / max(clamp(length(vec2(dFdx(d), dFdy(d))), sqrt(max(m - e, 0.0)), sqrt(m + e)), 1e-9);
+}
 // how much of a pixel a line w CSS pixels wide covers, d pixels from its middle
 float px(float d, float w) { return 1.0 - smoothstep(0.5 * w * uDpr - 0.5, 0.5 * w * uDpr + 0.5, d); }
 // how much of a pixel the field lines in the plane cover (0.8 CSS pixels wide): contours of ln of the foot's radius, from t, uFlux's
@@ -1206,10 +1234,13 @@ vec2 tangle(float R, float z, float above, float px) {   // above: z/H less the 
 }
 // (A line fades out toward where the wind's solution ends, as those in space do, lines.js: beyond it the table holds each line at its
 // last radius, and the feet that lie close together there, near the axis, fell between the grid's rows: the lines wavered. h: the
-// height; b: ln of the radius at which the line leaves the disk.)
+// height; b: ln of the radius at which the line leaves the disk.
+//   And toward the top of the cylinder that the wind is drawn in, as in space too, which the face of a disk of more than some 38 au
+// reaches. Gone at 0.95 of it: the grid's cells that the top crosses, from 0.959 of it up, hold the table's step from the lines to its
+// "no line" (fields.js: lnFoot), which passes every line's value: a dotted line stood along the top)
 float footLine(vec2 g, vec2 q, float t, vec2 w, float h, float b) {
   float f = t + footRef(q) + w.x, fx = (f - FL_L0) / FL_DL, fd = (fract(fx + 0.5) - 0.5) * FL_DL;
-  float k = px(abs(fd) / max(fwidth(f), 1e-6), 0.8) * step(-0.5, fx) * step(fx, 11.5) * (1.0 - smoothstep(0.6, 1.0, abs(h) / FL_END * exp(-b)));
+  float k = px(abs(fd) / max(fwidth(f), 1e-6), 0.8) * step(-0.5, fx) * step(fx, 11.5) * (1.0 - smoothstep(0.6, 1.0, abs(h) / FL_END * exp(-b))) * (1.0 - smoothstep(0.85, 0.95, abs(h) / WIND_TOP));
   // (and between these, loops of the tangle that no line of the wind leads to)
   if (w.y > 1e-3) k = max(k, 0.8 * w.y * px(abs(fract(3.0 * fx + 0.5) - 0.5) / 3.0 * FL_DL / max(fwidth(f), 1e-6), 0.8));
   vec2 df = vec2(dFdx(f), dFdy(f)), gx = dFdx(g), gy = dFdy(g), qx = dFdx(q), qy = dFdy(q);
@@ -1222,20 +1253,31 @@ float footLine(vec2 g, vec2 q, float t, vec2 w, float h, float b) {
 // how much of a pixel lies where d > 0, d's own change across the pixel setting the scale: the regions' edges sharp, without steps
 float side(float d) { return clamp(0.5 + d / max(fwidth(d), 1e-6), 0.0, 1.0); }
 
+// How much is left of what the gas paints over the disk toward the top and the side of the cylinder that the wind is drawn in, which the
+// face of a disk of more than some 38 au goes past. The wind's part goes over the same last 15 % as its gas does (fields.js: hard), 1 below
+// that, as on all of the default disk's face, which ends at 80 au: the gas's own end alone left a sharp flat top, for a face's paint goes
+// by the logarithm of the gas. The disk's own gas and the envelope's keep theirs. la: log10 of the whole gas; ln: of theirs alone
+float windEnd(float R, float az, float la, float ln) {
+  float lo = uCutQ == 2 ? -10.5 : -11.5, k = (1.0 - smoothstep(0.85, 1.0, az / WIND_TOP)) * (1.0 - smoothstep(0.85, 1.0, R / WIND_SIDE));
+  return k + (1.0 - k) * smoothstep(lo, lo + 1.0, ln) / max(smoothstep(lo, lo + 1.0, la), 1e-6);
+}
+
 // The regions (the old layersFace and its rules, in its order: each drawn over those it takes precedence over), premultiplied, at R
 // and |z| on the face, f and l the tables there. In the disk: the wind's base, the weakly turbulent outer disk, the dead zone, the
 // accretion layer, the thermally ionized inner disk. Above the disk's base, or where the starlight's depth is below e^-4: the wind,
 // or the envelope where its infall holds the place (ex > 0: the wind's), each faded with its own gas (ldw: the disk's and the wind's
-// with its share, the old q.w; la, the whole), the envelope's cavity unpainted. Along the axis the jet, while it is shown.
+// with its share, the old q.w; la, the whole; kw: windEnd), the envelope's cavity unpainted. Along the axis the jet, while it is shown.
+// For a disk without an envelope (uEnvOn) ldw is the wind's gas alone: the disk's own thin gas beyond its edge, which lies in the envelope
+// otherwise, is no region's then, and not the wind's (at 60 au its plane has 1e10 times as much of it as of the wind's).
 #ifdef ASYM
 // (A side of the one-sided wind's face, the old layersFace's rules for it, L4040-4056: accR, the radius where the side's accretion
 // layer begins (its own weight: none above the midplane with the asymmetry))
-vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la, float accR) {
+vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la, float kw, float accR) {
   vec3 c = mix(LAY_BASE, LAY_WEAK, side(R - uLayR.z));
   c = mix(c, LAY_DEAD, side(-l.g));
   c = mix(c, LAY_ACC, side(-l.b) * side(R - accR));
 #else
-vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la) {
+vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la, float kw) {
   vec3 c = mix(LAY_BASE, LAY_WEAK, side(R - uLayR.z));
   c = mix(c, LAY_DEAD, side(-l.g));
   c = mix(c, LAY_ACC, side(-l.b) * side(R - uLayR.y));
@@ -1244,8 +1286,8 @@ vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la
   float r = max(length(vec2(R, az)), 1e-6), cav = side(az / r - ENV_CAV.x * (1.0 - ENV_CAV.y * uEnvRc / r));
   // (as the wind's gas ends the envelope takes its place: no gap between them)
   float share = side(ex) * smoothstep(-11.5, -10.5, ldw);
-  vec4 env = vec4(LAY_ENV, 1.0) * (LA_ENV * smoothstep(-11.5, -10.5, la) * (1.0 - cav));
-  vec4 p = mix(mix(env, vec4(c, 1.0), diskShare(R)), uVeil * mix(env, vec4(LAY_WIND, 1.0) * LA_WIND, share), side(max(l.r, -4.0 - f.g * LN10)));
+  vec4 env = vec4(LAY_ENV, 1.0) * (uEnvOn * LA_ENV * smoothstep(-11.5, -10.5, la) * kw * (1.0 - cav));
+  vec4 p = mix(mix(env, vec4(c, 1.0), diskShare(R)), uVeil * mix(env, vec4(LAY_WIND, 1.0) * (LA_WIND * kw), share), side(max(l.r, -4.0 - f.g * LN10)));
   return mix(p, vec4(LAY_JET, 1.0) * LA_JET, uJetF * side(az - JET_Z0) * side(min(JET_RL + JET_BASE * az, JET_RC + JET_TAN * az) - R));
 }
 
@@ -1254,7 +1296,7 @@ vec4 layersFace(float R, float az, vec4 f, vec4 l, float ex, float ldw, float la
 // over them the heat's in the hot inner disk and the far ultraviolet's wherever it reaches. The wind and the envelope thinly, without
 // the lines, and as thinly the empty funnel along the axis (inner: 0 in it, the wind's gas starting at its wall), which else stood as a
 // band of another colour before the disk behind it, its wall a broken dark line.
-vec4 ionFace(float R, vec4 f, vec4 l, vec4 n, float la, float hole, float inner) {
+vec4 ionFace(float R, vec4 f, vec4 l, vec4 n, float la, float kw, float hole, float inner) {
   float m = max(max(n.r, 0.0), -n.g);
   vec3 w = pow(vec3(10.0), 2.0 * (vec3(n.r, 0.0, -n.g) - m));
   float fu = 1.0 - smoothstep(-0.25, 0.25, n.b), h = smoothstep(uHeat - 0.02228, uHeat + 0.02119, f.r);
@@ -1263,14 +1305,17 @@ vec4 ionFace(float R, vec4 f, vec4 l, vec4 n, float la, float hole, float inner)
   float e = 0.5 * n.a;
   c = mix(c, ION_HEAT, h) * (1.0 - 0.22 * d * px(abs(fract(e + 0.5) - 0.5) / max(fwidth(e), 1e-6), 1.0));
   c = mix(c, ION_FUV, fu);
-  float o = LA_ION * smoothstep(-11.5, -10.5, la);
-  return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_ION, o, min(hole, inner)), up);
+  float o = LA_ION * smoothstep(-11.5, -10.5, la) * kw;
+  return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_ION * kw, o, min(hole, inner)), up);
 }
 
 // How the magnetic field slips through the gas (m: face.js mhd; model/coupling.js): the colours of the three ways by the fourth powers of their
 // diffusivities, the borders soft, for nothing leaps there, with a faint line where two are as strong; over them, where the far ultraviolet reaches
-// or the gas's own heat ionizes it, the colour of a field that hardly slips. The wind and the envelope thinly, as on the ionization's face.
-vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float la, float hole, float inner) {
+// or the gas's own heat ionizes it, the colour of a field that hardly slips. The wind and the envelope thinly, as on the ionization's face. And where the
+// model sets no field, beyond the disk's gas (past uFieldR.y, au), none of these: a grey, as thinly. (Within the disk's inner edge, about the axis, it sets none
+// either; the colour there, over the star's own region, is that of gas which the far ultraviolet reaches, whatever the field, and is left: a grey strip along the jet
+// read as a fault of the picture.)
+vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float la, float kw, float hole, float inner) {
   float top = max(max(m.x, m.y), 0.0);
   vec3 w = pow(vec3(10.0), 4.0 * (vec3(m.x, 0.0, m.y) - top));
   float well = max(1.0 - smoothstep(-0.25, 0.25, n.b), smoothstep(uHeat - 0.02228, uHeat + 0.02119, f.r));
@@ -1280,20 +1325,23 @@ vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float la, float hole, floa
   vec3 c = (MHD_OHM * w.x + MHD_HALL * w.y + MHD_AMBI * w.z) / (w.x + w.y + w.z) * (1.0 - 0.28 * d * px(next / max(fwidth(next), 1e-6), 1.2));
   c = mix(c, MHD_IDEAL, well);
   c = mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.44, 0.47, 0.55), c, mix(dot(w, uMhdK.xyz) / (w.x + w.y + w.z), uMhdK.w, well));
-  float o = LA_MHD * smoothstep(-11.5, -10.5, la);
-  return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_MHD, o, min(hole, inner)), up);
+  c = mix(GREY_OUT, c, side(uFieldR.y - R));
+  float o = LA_MHD * smoothstep(-11.5, -10.5, la) * kw;
+  return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_MHD * kw, o, min(hole, inner)), up);
 }
 
 // Close to the star, on every face (the old magFace): within the closed field lines the magnetosphere, the curtains where the gas
 // falls along them to the star, and on the regions' face the dust-free gas disk inside the dust's edge (the thermally ionized disk's
-// region). Premultiplied, with how much of the pixel they take (cover).
+// region). On a quantity's face the first two are grey: it is not computed there (face.js GREYS). Premultiplied, with how much of the
+// pixel they take (cover).
 vec4 magFace(vec3 p, float R, float az, bool lay, out float cover) {
   float r = max(length(p), 1e-6), cz = dot(p, uMagAxisF) / r, L = r / max(1.0 - cz * cz, 1e-5), u = (L / MAG_RT - 1.0) / MAG_DL;
   float phm = atan(dot(p, cross(uMagAxisF, uMagE1F)), dot(p, uMagE1F)), dph = cz > 0.0 ? phm : PI - abs(phm), k = 0.5 + 0.5 * cos(dph);
   float wM = side(-u), wS = side(1.0 - u) * side(k * k * k * smoothstep(0.08, 0.3, abs(cz)) - 0.3);
   float wG = lay ? side(R - MAG_RT) * side(2.0 * H0 * pow(R, 1.25) - az) : 0.0;
   cover = max(wG, max(wS, wM));
-  return mix(mix(vec4(LAY_MRI, 1.0) * wG, vec4(LAY_STREAM, 1.0) * LA_STREAM, wS), vec4(LAY_MAG, 1.0) * LA_MAG, wM);
+  vec4 fall = lay ? vec4(LAY_STREAM, 1.0) * LA_STREAM : vec4(GREY_STREAM, 1.0), closed = lay ? vec4(LAY_MAG, 1.0) * LA_MAG : vec4(GREY_MAG, 1.0);
+  return mix(mix(vec4(LAY_MRI, 1.0) * wG, fall, wS), closed, wM);
 }
 
 #ifdef ASYM
@@ -1307,16 +1355,16 @@ vec4 faceSide(float R, float az, vec4 f, vec2 gs, vec2 q0, float low, float hole
   vec4 l = texture(uLay, gs), fl = texture(uFlux, gs), n = texture(uIon, gs);
   vec2 m = texture(uMhd, gs).rg;
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
-  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
+  float lw = fl.g + log(max(inner * shW, 1e-30)) / LN10, ldw = lsum(f.a, lw), le = f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10, la = lsum(ldw, le), kw = windEnd(R, az, la, lsum(f.a, le));
   kfl = footLine(gs, q0, fl.r, tangle(R, zp, l.r, pxF), zp, fl.b);
-  if (uCutQ == 3) return layersFace(R, az, f, l, ex, ldw, la, low > 0.5 ? uLayLow : uLayR.y) * hole;
-  if (uCutQ == 4) return ionFace(R, f, l, n, la, hole, inner);
-  if (uCutQ == 5) return mhdFace(R, f, l, n, m, la, hole, inner);
+  if (uCutQ == 3) return layersFace(R, az, f, l, ex, uEnvOn > 0.5 ? ldw : lw, la, kw, low > 0.5 ? uLayLow : uLayR.y) * hole;
+  if (uCutQ == 4) return ionFace(R, f, l, n, la, kw, hole, inner);
+  if (uCutQ == 5) return mhdFace(R, f, l, n, m, la, kw, hole, inner);
   float q = uCutQ == 2 ? la : f.r + 2.20412;
   vec3 col = texture(uMap, vec2(clamp((q - uMapRange.x) / (uMapRange.y - uMapRange.x), 0.0, 1.0) * (63.0 / 64.0) + 0.5 / 64.0, 0.5)).rgb;
   float isoT = uCutQ == 1 ? max(max(iso(f.r, -0.20412, 1.0), iso(f.r, 0.27300, 1.0)), iso(f.r, 0.79588, 1.0)) : 0.0;
   col = mix(col, vec3(0.0), 0.18 * isoT);
-  return vec4(col, 1.0) * (uCutQ == 2 ? smoothstep(-10.5, -9.5, la) : body * max(hole, uMagF * smoothstep(MAG_RT * 0.95, MAG_RT * 1.08, R)));
+  return vec4(col, 1.0) * (uCutQ == 2 ? smoothstep(-10.5, -9.5, la) * kw : body * max(hole, uMagF * smoothstep(MAG_RT * 0.95, MAG_RT * 1.08, R)));
 }
 #endif
 // The face where the ray leaves the part cut away, premultiplied (the old sliceFace): the temperature's over the disk and its
@@ -1354,18 +1402,18 @@ vec4 face(vec3 rd) {
   // (the envelope takes the place as the wind's gas ends, inner: where only the pressures told, the wall of the funnel about the axis had
   // neither, and what is behind the face shone through a gap some 0.02 au wide, a dotted line)
   float inner = smoothstep(0.8 * R_IN, 1.3 * R_IN, exp(fl.b)), ex = l.a + log(max(inner, 1e-30)), shW = smoothstep(-EXCL_W, EXCL_W, ex);
-  float ldw = lsum(f.a, fl.g + log(max(inner * shW, 1e-30)) / LN10), la = lsum(ldw, f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10);
+  float lw = fl.g + log(max(inner * shW, 1e-30)) / LN10, ldw = lsum(f.a, lw), le = f.b + log(max(1.0 - shW * inner, 1e-30)) / LN10, la = lsum(ldw, le), kw = windEnd(R, az, la, lsum(f.a, le));
   vec4 pc;
-  if (uCutQ == 3) pc = layersFace(R, az, f, l, ex, ldw, la) * hole;
-  else if (uCutQ == 4) pc = ionFace(R, f, l, texture(uIon, g), la, hole, inner);
-  else if (uCutQ == 5) pc = mhdFace(R, f, l, texture(uIon, g), texture(uMhd, g).rg, la, hole, inner);
+  if (uCutQ == 3) pc = layersFace(R, az, f, l, ex, uEnvOn > 0.5 ? ldw : lw, la, kw) * hole;
+  else if (uCutQ == 4) pc = ionFace(R, f, l, texture(uIon, g), la, kw, hole, inner);
+  else if (uCutQ == 5) pc = mhdFace(R, f, l, texture(uIon, g), texture(uMhd, g).rg, la, kw, hole, inner);
   else {
     float q = uCutQ == 2 ? la : f.r + 2.20412;   // (the temperature's table is in units of 160 K)
     vec3 col = texture(uMap, vec2(clamp((q - uMapRange.x) / (uMapRange.y - uMapRange.x), 0.0, 1.0) * (63.0 / 64.0) + 0.5 / 64.0, 0.5)).rgb;
     // faint isotherms on the temperature's face
     float isoT = uCutQ == 1 ? max(max(iso(f.r, -0.20412, 1.0), iso(f.r, 0.27300, 1.0)), iso(f.r, 0.79588, 1.0)) : 0.0;   // 100, 300, 1000 K
     col = mix(col, vec3(0.0), 0.18 * isoT);
-    pc = vec4(col, 1.0) * (uCutQ == 2 ? smoothstep(-10.5, -9.5, la) : body * max(hole, uMagF * smoothstep(MAG_RT * 0.95, MAG_RT * 1.08, R)));
+    pc = vec4(col, 1.0) * (uCutQ == 2 ? smoothstep(-10.5, -9.5, la) * kw : body * max(hole, uMagF * smoothstep(MAG_RT * 0.95, MAG_RT * 1.08, R)));
   }
 #endif
   if (uMagF > 0.0) { float cover; vec4 m = magFace(p, R, az, uCutQ == 3, cover); float k = uMagF * side(R_IN * 1.05 - R); pc = pc * (1.0 - cover * k) + m * k; }
@@ -1376,7 +1424,7 @@ vec4 face(vec3 rd) {
 // the gas's own depth there is above e^-4.5, as the old line on the painted face only);
   // the snow line's 160 K in the disk, its dashes outlined (its round 8, the owner's "outlined dashes, not dashes on a solid
   // line": #6fd0ff 2.6 px over a dark halo 4.6 px at 0.6, each dash of the halo a pixel longer at either end, the gaps empty); the
-  // pebbles at the midplane (rock #b07a52 inside the snow line, ice #e3f1ff outside, 2.2 px, #f2f8ff 4 px where they pile up: just
+  // pebbles at the midplane (rock #b07a52 where that is warmer than 160 K, ice #e3f1ff where it is colder, 2.2 px, #f2f8ff 4 px where they pile up: just
   // outside the snow line and at a planet's pressure maximum; on a dark edge 0.8 px wider on either side at 0.45)
 #ifdef ASYM
   pc = mix(pc, vec4(0.812, 0.890, 1.0, 1.0), 0.5 * uLinesF * mix(kfD, kfU, up) * hole);
@@ -1387,21 +1435,22 @@ vec4 face(vec3 rd) {
   // (thin and faint on the ionization's face, where it is no source's own depth and stood out over those, marks.js depthLine: the owner,
   // 2026-12-25, "the lines of the borders look too strong")
   pc = mix(pc, vec4(1.0, 0.953, 0.875, 1.0), (uCutQ >= 4 ? 0.4 : 0.95) * px(abs(xt) / max(fwidth(xt), 1e-6), uCutQ >= 4 ? 1.1 : 1.5) * hole * side(f.g * LN10 + 4.5) * uAnnF * diskShare(R));
-  // (the dashes along both ln r and the height in the grid's scale heights, so that the part across the midplane has them too;
-  // sd: within a dash, its distance from the dash's ends in pixels)
-  float sPar = lnr * 9.0 + asin(clamp(p.z / r, -1.0, 1.0)) / gridH(lnr) * 0.8;
-  vec2 mid = texture(uMid, vec2(clamp((log(max(R, 1e-6)) - PEB_L0) / PEB_SPAN, 0.0, 1.0) * (PEB_N - 1.0) / PEB_N + 0.5 / PEB_N, 0.5)).rg;
-  // (the path: straight up from the midplane at the snow line, the surface's height's contour, straight to its end)
-  vec2 q2 = vec2(R, az), s2 = vec2(max(fwidth(R), 1e-9), max(fwidth(az), 1e-9));
-  // (on the temperature's face alone, whose 160 K it is: the owner, "the snow line on the temperature's cut is enough")
-  float zs = mid.g - az, dS = abs(zs) / max(fwidth(zs), 1e-6), sd = (0.275 - abs(fract(sPar - 0.225) - 0.5)) / max(fwidth(sPar), 1e-6), sOn = uCutQ == 1 ? hole * uAnnF * diskShare(R) : 0.0;
-  float se = min(min(segPx(q2, vec2(uSnow.x, 0.0), uSnow.xy, s2), segPx(q2, uSnow.zw, uSnowE, s2)), R > uSnow.x && R < uSnow.z ? dS : 1e4);
+  // (on the temperature's face alone, whose 160 K it is: the owner, "the snow line on the temperature's cut is enough"; as far as that is painted. se: its distance in pixels; sd: that from the nearest
+  // end of a dash along it, positive within the dash: 0.55 of their length are dashes, where the cosine is above that of 0.275 of a turn)
+#ifdef ASYM
+  vec2 sn = texture(uMhd, vec2(g.x, 0.5 * g.y)).ba;   // (the temperature is the same on both sides)
+#else
+  vec2 sn = texture(uMhd, g).ba;
+#endif
+  float se = edgePx(sn.x, vec2(lnr, asin(clamp(p.z / r, -1.0, 1.0)))), sd = (sn.y - cos(0.275 * 6.2831853)) / max(fwidth(sn.y), 1e-6), sOn = uCutQ == 1 ? hole * uAnnF * body : 0.0;
   pc = mix(pc, vec4(0.039, 0.051, 0.094, 1.0), 0.6 * px(se, 4.6) * clamp(sd + uDpr + 0.5, 0.0, 1.0) * sOn);
   pc = mix(pc, vec4(0.435, 0.816, 1.0, 1.0), px(se, 2.6) * clamp(sd + 0.5, 0.0, 1.0) * sOn);
-  float pk = mid.r, pOn = side(pk - 0.3) * side(R - R_IN) * side(1.03 * uEnvRc - R) * uAnnF * uPebF * (uCutQ >= 4 ? 0.0 : 1.0);
-  float pile = max(side(R - 1.02 * uSnow.x) * side(1.3 * uSnow.x - R), side(pk - 1.8) * side(R - max(uSnow.x, 2.0))), ez = abs(p.z) / max(fwidth(p.z), 1e-6);
+  // (the pebbles are icy where the midplane's temperature under them, the face's own, is below 160 K: at every place where the snow line stands on it)
+  float lnR = log(max(R, 1e-6)), pk = texture(uMid, vec2(clamp((lnR - PEB_L0) / uPebSpan, 0.0, 1.0) * (PEB_N - 1.0) / PEB_N + 0.5 / PEB_N, 0.5)).r, icy = side(-texture(uFace, gridUV(lnR, 0.0)).r);
+  float pOn = side(pk - 0.3) * side(R - R_IN) * side(1.03 * uEnvRc - R) * uAnnF * uPebF * (uCutQ >= 4 ? 0.0 : 1.0);
+  float pile = max(side(R - 1.02 * uSnow) * side(1.3 * uSnow - R), side(pk - 1.8) * side(R - max(uSnow, 2.0))), ez = abs(p.z) / max(fwidth(p.z), 1e-6);
   pc = mix(pc, vec4(0.039, 0.051, 0.094, 1.0), 0.45 * px(ez, mix(3.8, 5.6, pile)) * pOn);
-  pc = mix(pc, vec4(mix(mix(vec3(0.690, 0.478, 0.322), vec3(0.890, 0.945, 1.0), side(R - uSnow.x)), vec3(0.949, 0.973, 1.0), pile), 1.0), px(ez, mix(2.2, 4.0, pile)) * pOn);
+  pc = mix(pc, vec4(mix(mix(vec3(0.690, 0.478, 0.322), vec3(0.890, 0.945, 1.0), icy), vec3(0.949, 0.973, 1.0), pile), 1.0), px(ez, mix(2.2, 4.0, pile)) * pOn);
   // the star stays in front of the face; the face ends at uFaceR
   float b = dot(uCam, rd), c = dot(uCam, uCam) - uStarR * uStarR, disc = b * b - c;
   bool star = disc > 0.0 && -b - sqrt(max(disc, 0.0)) < t;

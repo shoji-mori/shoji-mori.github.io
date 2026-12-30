@@ -234,7 +234,7 @@ export const WORDS = {
       optical: { label: '可視光', note: '可視光・近赤外線での見え方です。表層と風が散乱した星の光が見えます。' },
       mir: { label: '中間赤外', note: '中間赤外線での見え方です。温かい表層が光り、内側ほど明るく見えます。' },
       mm: { label: 'ミリ波', note: 'ミリ波での見え方です。赤道面に沈んだ小石の熱放射が見えます。' },
-      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。CO を想定した模式的な計算で、吸収の強さは仮定した値です。輝線の強さは、ガスの温度と吸収の強さから求めます(局所熱平衡とレイリー・ジーンズ近似)。特定の輝線の観測と、強度の値を直接比べることはできません。' }
+      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。CO を想定した模式的な計算で、吸収の強さは仮定した値です。円盤では、上にあるガスが少ない高さと、低温で分子が塵に凍りつく所で、輝線を弱くしています。輝線の強さは、ガスの温度と吸収の強さから求めます(局所熱平衡とレイリー・ジーンズ近似)。特定の輝線の観測と、強度の値を直接比べることはできません。' }
     },
     // the telescope's beam (engine/beam.js): the look panel's choice (how: what tells an instrument's rows apart) and its note, and the circle's name at the picture's lower right
     beam: {
@@ -254,7 +254,7 @@ export const WORDS = {
       modes: { chan: 'チャンネル', m1: '平均速度', m0: '積分強度' },
       notes: {
         chan: 'この視線速度の近くで出る輝線を表示します。',
-        m1: '輝線の強度で重みをつけた平均の視線速度(モーメント 1)です。赤は遠ざかるガス、青は近づくガスを表します。',
+        m1: '輝線の強度で重みをつけた平均の視線速度(モーメント 1)です。赤は遠ざかるガス、青は近づくガスを表します。黒い所は、輝線が弱く、速度を表示していない所です。',
         m0: '輝線の強度を速度について積分した値(モーメント 0)です。'
       },
       keys: { chan: '輝線の輝度温度(K)', m1: '平均の視線速度(km/s、赤は遠ざかる)', m0: '輝線の積分強度(K km/s)' },
@@ -325,6 +325,7 @@ export const WORDS = {
       def: '既定', reset: (name) => `${name}を既定に戻す`, resetAll: 'すべて既定に戻す',
       heat: (d) => `熱電離の境界 ${d.rTI} au(粘性加熱だけで ${d.tTI} K になる半径)、スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は、内側円盤との比を保って変わります。ダストの内縁は 0.08 au に固定しています。`,
       wind: (d) => `風でガスが失われるため、降着率は内側ほど小さくなります。\n円盤外縁 (${d.rOut} au)　${d.out} M☉/年\n熱電離の境界 (${d.rTI} au)　${d.mdot} M☉/年\n星に達する量　${d.star} M☉/年`,
+      tooFast: 'この流量を運ぶには、外縁のガスが音速より速く内側へ流れる必要があります。この組み合わせは、円盤として成り立ちません。',
       disk: (d) => `惑星のギャップがない円盤として計算した値です。ガスの質量は ${d.m} 太陽質量です(1 au の面密度は 1700 g cm⁻² に固定しているため、半径を大きくすると質量も増えます)。Toomre の Q の最小値は ${d.Q} です(${d.R} au)。Q が 1 に近いほど、円盤の重力で渦状腕ができやすくなります。`
     },
     // (what lies around the disk: ui.js fillAround)
@@ -432,7 +433,7 @@ export const WORDS = {
       shows: '切り口の色', of: (q) => `切り口: ${q}`, face: '切り口を正面に向ける', seeOf: '切り口の色の透過(奥が透けて見える割合)', seeReset: '切り口の透過を既定に戻す',
       keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源と高温域', keyMhd: '磁場とガスのずれ(最も強い効果)', mhdKinds: { ohm: 'オーム散逸', hall: 'ホール効果', ambi: '両極性拡散', ideal: '熱・遠紫外線で電離' }, decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a0≤\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
       src: { fuv: '遠紫外線', x: 'X 線', cr: '宇宙線', slr: '短寿命核種(²⁶Al)', heat: '熱電離' },
-      tau1: '星の光が届く深さの目安(τ* ≈ 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線',
+      tau1: '星の光が届く深さの目安(τ* ≈ 1)', snow: 'スノーライン(160 K)', peb: '小石(茶:岩、白:氷)', field: '磁力線', mag: '磁気圏と星へ落ちるガス(この量は計算していません)', noField: '円盤の外(磁場を決めていないので、計算していません)',
       lay: { MRI: '乱流(熱電離)', DEAD: 'デッドゾーン', ACC: '降着層', BASE: '風の根元', WIND: '円盤風', WEAK: '弱い乱流', JET: 'ジェット',
         ENV: 'エンベロープ(落下するガス)', MAG: '磁気圏', STREAM: '星へ落ちるガス' },
       note: '手前を切り取り、選んだ量で断面を色分けします。切り口は円盤に固定されていて、ドラッグすると円盤と一緒に回ります。斜めから見た切り口には色を付けません。' },
@@ -661,7 +662,7 @@ export const WORDS = {
       optical: { label: 'Visible', note: 'Appearance in visible and near-infrared light. The starlight scattered by the surface and the wind is visible.' },
       mir: { label: 'Mid-IR', note: 'Appearance in the mid-infrared. The warm surface glows and is brighter closer to the star.' },
       mm: { label: 'Millimetre', note: 'Appearance at millimetre wavelengths. The thermal emission of the pebbles settled at the midplane is visible.' },
-      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape. This is a schematic calculation for a line like those of CO, with an assumed opacity. The line intensity follows from the temperature and the opacity of the gas (local thermodynamic equilibrium and the Rayleigh–Jeans approximation). The intensities cannot be compared directly with observations of a particular line.' }
+      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape. This is a schematic calculation for a line like those of CO, with an assumed opacity. In the disk the line is weakened at heights with little gas above, and where the gas is cold enough for the molecule to freeze onto the grains. The line intensity follows from the temperature and the opacity of the gas (local thermodynamic equilibrium and the Rayleigh–Jeans approximation). The intensities cannot be compared directly with observations of a particular line.' }
     },
     beam: {
       title: 'Telescope resolution',
@@ -679,7 +680,7 @@ export const WORDS = {
       modes: { chan: 'Channel', m1: 'Velocity', m0: 'Intensity' },
       notes: {
         chan: 'Shows the line emission near this line-of-sight velocity.',
-        m1: 'Line-of-sight velocity averaged with the line intensity as weight (moment 1). Red is receding gas, and blue is approaching gas.',
+        m1: 'Line-of-sight velocity averaged with the line intensity as weight (moment 1). Red is receding gas, and blue is approaching gas. Black marks where the line is too faint for a velocity to be shown.',
         m0: 'Line intensity integrated over velocity (moment 0).'
       },
       keys: { chan: 'Line brightness temperature\u00a0(K)', m1: 'Mean line-of-sight velocity (km/s, red\u00a0receding)', m0: 'Line integrated intensity (K\u00a0km/s)' },
@@ -738,6 +739,7 @@ export const WORDS = {
       def: 'Default', reset: (name) => `${name}: back to the default`, resetAll: 'Reset all to the defaults',
       heat: (d) => `Thermal ionization boundary ${d.rTI} au (the radius at which viscous heating alone gives ${d.tTI} K); snow line ${d.snow} au; midplane at 1 au ${d.t1} K. The α of the dead zone and of the outer disk keep their ratios to the inner disk’s. The dust’s inner rim is fixed at 0.08 au.`,
       wind: (d) => `The wind removes gas, so the accretion rate is lower closer to the star.\nDisk edge (${d.rOut} au)   ${d.out} M☉/yr\nIonization boundary (${d.rTI} au)   ${d.mdot} M☉/yr\nOnto the star   ${d.star} M☉/yr`,
+      tooFast: 'To carry this flow, the gas at the edge of the disk would have to move inward faster than sound. This combination is not a possible disk.',
       disk: (d) => `These values are for the disk without the planets’ gaps. The gas mass is ${d.m} solar masses (the surface density at 1 au is fixed at 1700 g cm⁻², so a larger disk has more mass). The minimum of Toomre’s Q is ${d.Q} (at ${d.R} au). The closer Q is to 1, the more easily the gravity of the disk forms spiral arms.`
     },
     around: {
@@ -834,7 +836,7 @@ export const WORDS = {
       shows: 'Colour of the cut', of: (q) => `Cut: ${q.toLowerCase()}`, face: 'Turn the cut to the front', seeOf: 'See-through of the cut’s colours (how much of what is behind shows)', seeReset: 'Cut: back to the default see-through',
       keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization sources and hot gas', keyMhd: 'Slip between field and gas (the strongest effect)', mhdKinds: { ohm: 'Ohmic dissipation', hall: 'Hall effect', ambi: 'Ambipolar diffusion', ideal: 'Ionized by heat or far UV' }, decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a0≤\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
       src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'short-lived nuclides (²⁶Al)', heat: 'thermal ionization' },
-      tau1: 'Starlight’s depth, roughly (τ* ≈ 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines',
+      tau1: 'Starlight’s depth, roughly (τ* ≈ 1)', snow: 'Snow line (160 K)', peb: 'Pebbles (brown: rock, white: ice)', field: 'Field lines', mag: 'Magnetosphere and gas falling to the star (not computed here)', noField: 'Outside the disk (not computed: the model sets no field there)',
       lay: { MRI: 'turbulence (thermally ionized)', DEAD: 'dead zone', ACC: 'accretion layer', BASE: 'wind base', WIND: 'disk wind', WEAK: 'weak turbulence',
         JET: 'jet', ENV: 'envelope (infalling gas)', MAG: 'magnetosphere', STREAM: 'infall onto the star' },
       note: 'The near part is cut away, and the cut face is coloured by the selected quantity. The cut is fixed to the disk and turns with it when you drag. A cut face seen at a slant is not coloured.' },

@@ -808,7 +808,7 @@ void main() {
 // ---- the newborn star seen from afar (au, its own axes: z its disk's axis): its envelope lit by the star, the disk, the wind, the
 // star and the jet ----
 // The envelope of the live model: Ulrich's infall (a point's streamline starts at mu0, from the cubic mu0^3 + (x - 1) mu0 - x mu = 0,
-// x = r / r_c, by Newton's method from mu; r_c the disk's radius, 30 au, as the model has it), 560 au across, emptied where the wind
+// x = r / r_c, by Newton's method; r_c the disk's radius, 30 au, as the model has it), 560 au across, emptied where the wind
 // holds it off: the engine's edge against the wind (its envelope's half share), mu = 0.8372 - 42.535 / (r + 37.69) and at least
 // 0.0698 + 0.04284 ln(r / 2 au), at most 0.69293 (latitude 4 deg at 2 au, 10 at 25, 24 at 60, 32 at 100, 41 at 200, 43.9 beyond
 // some 260; within a degree of it from 2 to 500 au), a bowl that opens outward. Its light as the engine lights it in the model look
@@ -847,10 +847,12 @@ uniform sampler2D uFil;    // the clouds' filaments (CLOUD_BAKE_FS)
 uniform float uHasEnv;     // 1 once uEnvT holds the live model's fields, 0 for the analytic fit
 const float L_ENV0 = ${Math.log(1.5).toFixed(6)}, L_ENVS = ${Math.log(560 / 1.5).toFixed(6)};
 const int N = 48;
+// (from 1, where the cubic is above its root and bends upward: each step comes down toward the root. From mu or 0.05, as until 2026-12-30, the first
+// step inside r_c went far past 1, and after the six mu0 was up to 0.08 off near 28 au)
 float mu0Of(float x, float mu) {
-  float m = clamp(mu, 0.05, 1.0);
+  float m = 1.0;
   for (int i = 0; i < 6; i++) m -= (m * m * m + (x - 1.0) * m - x * mu) / max(3.0 * m * m + x - 1.0, 0.05);
-  return clamp(m, max(abs(mu), 1e-4), 1.0);   // (not 0 on the plane: mu / mu0 there is 0)
+  return clamp(m, mu, 1.0);
 }
 // the small grains' phase (the engine's phaseGas: Henyey and Greenstein's, g 0.6, its forward peak softened)
 float phaseGas(float c) { float p = 0.64 / pow(1.36 - 1.2 * c, 1.5) / 0.4096; return p / (1.0 + p / 3.0); }
@@ -912,9 +914,10 @@ void main() {
         col += T * dt * lv * uExp * ((em.r * ph + ${f(envSelf)} * em.g) * uEnv * uEnvCol + em.b * ph * uWindK * uWindCol);
         T *= tr;
       } else {
-        float mu = abs(p.z) / r, x = r / max(uRc, 1.0), m0 = mu0Of(x, mu);
+        // (y: mu / m0 from the cubic, for on the plane outside r_c both are 0: the model's envYJS)
+        float mu = abs(p.z) / r, x = r / max(uRc, 1.0), m0 = mu0Of(x, mu), y = 1.0 - (1.0 - m0 * m0) / x;
         float q = 100.0 / r, rq = sqrt(r / 15.0);
-        float rho = sqrt(1.0 / kR) * q * sqrt(q) / sqrt(1.0 + mu / m0) / max(mu / m0 + 2.0 * m0 * m0 / x, 0.05) * (1.0 - smoothstep(364.0, 560.0, r));
+        float rho = sqrt(1.0 / kR) * q * sqrt(q) / sqrt(1.0 + y) / max(y + 2.0 * m0 * m0 / x, 0.05) * (1.0 - smoothstep(364.0, 560.0, r));
         vec2 c1 = cavLit(uEye + d * (ta + 0.25 * dt), kR), c2 = cavLit(uEye + d * (ta + 0.75 * dt), kR);
         float cv = 0.5 * (c1.x + c2.x), env = 1.0 - cv, sk = 0.5 * ((1.0 - c1.x) * c1.y + (1.0 - c2.x) * c2.y);
         float zr = mu / sqrt(max(1.0 - mu * mu, 1e-6));

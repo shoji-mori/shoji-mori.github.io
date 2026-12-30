@@ -133,7 +133,8 @@ const app = {
   setParam(k, v) { this.setParams({ ...this.state.par, [k]: v }); },
   // What lies around the disk (engine/surroundings.js; the owner, 2026-12-29: "it would be fun to zoom out to the scale of the molecular
   // cloud ... and to see a proplyd"): the quiet cloud, or a massive star near the disk, with its distance and the disk's mass-loss rate.
-  // A picture of its own, not part of the model. (byPlace: a place that shows it has set it, and it goes with the place)
+  // Its distance and the mass loss are the picture's alone; whether the disk has an envelope is the model's (engine.js setAround).
+  // (byPlace: a place that shows it has set it, and it goes with the place)
   setAround(o, { byPlace = false } = {}) {
     const next = aroundClean({ ...this.state.around, ...o });
     this.aroundBy = byPlace ? this.aroundBy ?? this.state.around.kind : null;   // (what the visitor had: through several such places)
@@ -452,7 +453,7 @@ const app = {
     this.state.planets = st.planets;
     this.state.par = st.par;
     this.state.asym = !!st.asym;
-    if (modelChanged) e.setModel({ planets: st.planets, par: st.par, asym: st.asym ? 1 : 0 });
+    if (modelChanged) e.setModel({ planets: st.planets, par: st.par, asym: st.asym ? 1 : 0, env: hasEnvelope(null, st.around) ? 1 : 0 });
     this.restClock = false;
     e.setClock({ t: st.time.t, speed: st.time.speed, run: false });
     this.state.time = { t: e.clock.t, speed: e.clock.speed };
@@ -565,7 +566,7 @@ async function start() {
   try {
     app.engine = new Engine(canvas, { quality: app.state.quality, lines: document.getElementById('lines') });
     // (and the link's display settings, so that the first picture is drawn with them: engine.js init)
-    await app.engine.init({ look: app.state.look, comp: { gas: !!s.gas, wind: !!s.wind, env: hasEnvelope(s.env ? null : 0, app.state.around) }, model: { planets: app.state.planets, par: app.state.par, asym: app.state.asym ? 1 : 0 }, tune: app.tuneNow() });
+    await app.engine.init({ look: app.state.look, comp: { gas: !!s.gas, wind: !!s.wind, env: hasEnvelope(s.env ? null : 0, app.state.around) }, model: { planets: app.state.planets, par: app.state.par, asym: app.state.asym ? 1 : 0, env: hasEnvelope(null, app.state.around) ? 1 : 0 }, tune: app.tuneNow() });
   } catch (err) {
     console.error(err);
     if (app.opening) app.opening.stop();

@@ -3,7 +3,7 @@
 import { program, made, FULLSCREEN_VS, texture, target, drawable, freeTarget, bindTex, GLError } from './gl.js';
 import { marchFS, showFS, LIVE_FS, KEPT_FS, METER_FS, CO_METER_FS, BLUR_FS, BEAM_FS } from './shaders.js';
 import { beamAu, FWHM_SIGMA, LOOK_OF_MODE } from './beam.js';
-import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
+import { FACE_MAPS, mapTexels, FACE_OPACITY, pebSpan, faceReach } from './face.js';
 import { DiskMap, mapSpan } from './diskmap.js';
 import { Exposure } from './expose.js';
 import { M, asymSm, Omega, snowLine } from '../model/disk.js';
@@ -65,8 +65,8 @@ export class Renderer {
     gl.getExtension('OES_texture_float_linear');
     drawable(gl, [[LIGHT(gl)], [LIGHT(gl), LIGHT(gl)], [LIGHT(gl), LIGHT(gl), LIGHT(gl)], LIVE(gl), METER(gl)]);
     // (the programs of a plain picture and of its first moves, made by the browser together: gl.js program, made. The variants, of the
-    // march for the gas line, for the parts seen through and for the one-sided wind, marchOf, and of the display pass, showNow, are
-    // kept as marchCo, marchSee, showStars and so on, each made when it is first needed)
+    // march for the gas line, for the parts seen through, for the ionization's look and for the one-sided wind, marchOf, and of the display
+    // pass, showNow, are kept as marchCo, marchSee, showStars and so on, each made when it is first needed)
     this.march = program(gl, FULLSCREEN_VS, marchFS(grid), 'march');
     this.sides = 1;              // (2 while the look's tables hold both sides: looks/*.js)
     this.show = program(gl, FULLSCREEN_VS, showFS(grid), 'show');
@@ -178,9 +178,9 @@ export class Renderer {
     this.layT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.lay });
     this.fluxT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.flux });
     this.ionT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.ion });
-    this.mhdT = texture(gl, { w: face.w, h: hs, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mhd });
-    this.midT = texture(gl, { w: face.mid.length / 2, h: 1, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mid });
-    this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, snow: face.snow, sides: face.sides || 1, low: face.low ?? 1e9, heat: face.heat };
+    this.mhdT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.mhd });
+    this.midT = texture(gl, { w: face.mid.length, h: 1, internal: gl.R16F, format: gl.RED, type: gl.FLOAT, data: face.mid });
+    this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, env: face.env, snow: face.snow, sides: face.sides || 1, low: face.low ?? 1e9, heat: face.heat, fieldR: face.fieldR };
   }
 
   // The cut's planes, through the axis: [nx, ny, 0, 1] each (w 0: not in use); the part removed is where p . n > 0 for every plane
@@ -384,12 +384,15 @@ export class Renderer {
   }
   // (and with the one-sided wind, where the look's tables hold both sides of the midplane, this.sides, the variant that reads the
   // side's half, shaders.js ASYM: of the plain march or of the variant above, made when first needed as they are)
-  marchNow() { return this.marchOf(this.look.mode === 4, this.seeing(), this.sides === 2); }
-  // (the one that tables will need which are still being made, a look's by its mode: the browser makes it meanwhile, engine.js askLook)
-  begin(mode, apart, asym) { return this.marchOf(mode === 4, this.seeing(mode, apart), asym && mode !== 2 && mode !== 3); }
-  marchOf(co, see, asym) {
-    const k = 'march' + (co ? 'Co' : '') + (see ? 'See' : '') + (asym ? 'Asym' : '');
-    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, marchFS(this.grid, { co, see, asym }), 'march' + (co ? ' co' : '') + (see ? ' see' : '') + (asym ? ' asym' : '')));
+  // (and in the look of what ionizes the gas, whose wind and envelope have their colours from the tables, looks/ion.js, the variant that
+  // takes them from there, shaders.js OWN)
+  marchNow() { return this.marchOf(this.look.mode === 4, this.seeing(), !!this.look.own, this.sides === 2); }
+  // (the one that tables will need which are still being made, a look's by its mode and whether its colours are its own: the browser
+  // makes it meanwhile, engine.js askLook)
+  begin(mode, apart, asym, own) { return this.marchOf(mode === 4, this.seeing(mode, apart), !!own, asym && mode !== 2 && mode !== 3); }
+  marchOf(co, see, own, asym) {
+    const k = 'march' + (co ? 'Co' : '') + (see ? 'See' : '') + (own ? 'Own' : '') + (asym ? 'Asym' : '');
+    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, marchFS(this.grid, { co, see, own, asym }), 'march' + (co ? ' co' : '') + (see ? ' see' : '') + (own ? ' own' : '') + (asym ? ' asym' : '')));
   }
   // the display pass's program, or the one that gathers the glow's source: the plain ones, or their variants with the stars' number
   // set (shaders.js STARS_N), made when first needed; and, while a cut shows a face that holds both sides of the midplane (the
@@ -448,6 +451,7 @@ export class Renderer {
     gl.uniform1f(m.u.uRmax, lk.rmax ?? o.rmax);
     gl.uniform1i(m.u.uCoMode, o.co.mode === 'chan' ? 0 : 1);
     gl.uniform1f(m.u.uCoV, o.co.v);
+    gl.uniform1f(m.u.uCoR, lk.reach ?? 1);
     gl.uniform1f(m.u.uCoDith, (CO_SPREAD[i % 16] + 0.5) / 16 - 0.5);
     gl.uniform4fv(m.u.uCoMarch, o.coMarch);
     gl.uniform1f(m.u.uTmax, o.far * cam.d);
@@ -774,7 +778,7 @@ export class Renderer {
     gl.uniform1i(s.u.uCutQ, q);
     gl.uniform2fv(s.u.uCutK, this.cutPaint(cam));
     gl.uniform1f(s.u.uFaceA, o.faceA ?? FACE_OPACITY);
-    gl.uniform1f(s.u.uFaceR, o.faceR ?? 80);
+    gl.uniform1f(s.u.uFaceR, o.faceR ?? faceReach(this.faceU?.rc));
     if (this.faceT) {
       give(gl, s, 'uFace', this.faceT.tex);
       give(gl, s, 'uLay', this.layT.tex);
@@ -782,13 +786,14 @@ export class Renderer {
       give(gl, s, 'uMid', this.midT.tex);
       give(gl, s, 'uIon', this.ionT.tex); give(gl, s, 'uMhd', this.mhdT.tex); gl.uniform4fv(s.u.uMhdK, o.slip || [1, 1, 1, 1]); gl.uniform1f(s.u.uVeil, o.veil ?? 1);
       gl.uniform1f(s.u.uHeat, this.faceU.heat);
-      const sn = this.faceU.snow;
-      gl.uniform4f(s.u.uSnow, sn.r, sn.top, sn.last[0], sn.last[1]);
-      gl.uniform2f(s.u.uSnowE, sn.end[0], sn.end[1]);
+      gl.uniform2fv(s.u.uFieldR, this.faceU.fieldR);
+      gl.uniform1f(s.u.uSnow, this.faceU.snow.r);
       gl.uniform3fv(s.u.uLayR, this.faceU.radii);
       if (s.u.uLayLow) gl.uniform1f(s.u.uLayLow, this.faceU.low);   // (the lower side's, in the variant for the one-sided wind)
       gl.uniform3fv(s.u.uCrest, this.faceU.crest);
       gl.uniform1f(s.u.uEnvRc, this.faceU.rc);   // (the envelope's cavity: Ulrich's r_c, the disk's radius, of the face's model)
+      gl.uniform1f(s.u.uEnvOn, this.faceU.env);   // (and whether the disk has an envelope)
+      gl.uniform1f(s.u.uPebSpan, +pebSpan(this.faceU.rc).toFixed(6));
     }
     gl.uniform1f(s.u.uJetF, o.show[3] > 0 && o.jet > 0 ? 1 : 0);
     gl.uniform1f(s.u.uLinesF, this.look && this.look.own ? 0 : o.flines ?? 1);   // (own: a look without the field lines, looks/ion.js)

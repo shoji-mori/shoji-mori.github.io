@@ -150,7 +150,8 @@ export const frontApart = (o, rOut) => { const x = Math.min(1, Math.max(0, 2 * (
 export const frontK = (o) => Math.max(1, frontOf(o.dist, o.loss) / frontOf(DIST_SPEC.def, LOSS_SPEC.def));
 // Whether the disk has its envelope, in every look: where its switch is on (env, the renderer's opt.env: 0 off, null by the eye's distance, or what
 // a stage of "how planets form" sets), but not near a massive star (around, the renderer's opt.around, or null), where the gas about the disk is
-// what the star's light drives off it. The one answer for the picture (renderer.js sceneFor), its names (names.js) and the gas line (engine.js coComp).
+// what the star's light drives off it. The one answer for the picture (renderer.js sceneFor), its names (names.js) and the gas line (engine.js coComp),
+// and, whatever the switch says (env null), for the model (engine.js setAround).
 export const hasEnvelope = (env, around) => env !== 0 && around?.kind !== 'massive';
 
 // ---- streamers ----

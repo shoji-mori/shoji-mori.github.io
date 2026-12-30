@@ -13,6 +13,7 @@ import { stamp } from './share.js';
 import { beamAu, beamAuText } from './engine/beam.js';
 import { PC } from './engine/surroundings.js';
 import { ION_COLORS } from './model/ionize.js';
+import { GREYS, LAYERS } from './engine/face.js';
 import { MARK_COLORS } from './engine/marks.js';
 
 const SANS = "Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif";
@@ -100,10 +101,10 @@ function drawLead(g, [x1, y1, x2, y2], mark, u) {
   g.restore();
 }
 
-// a text in lines as wide as w at most, broken after a space or a middle dot (not after a space that holds), as the page breaks it there
+// a text in lines as wide as w at most, broken after a space or a middle dot (not after a space that holds) or before a bracket, as the page breaks it there
 export function broken(g, text, w) {
   const out = [''];
-  for (const part of text.match(/[^ \u30fb]+[ \u30fb]?|[ \u30fb]/g)) { if (out.at(-1) && g.measureText((out.at(-1) + part).trimEnd()).width > w) out.push(part); else out[out.length - 1] += part; }
+  for (const part of text.match(/\(?[^ \u30fb(]+[ \u30fb]?|[ \u30fb(]/g)) { if (out.at(-1) && g.measureText((out.at(-1) + part).trimEnd()).width > w) out.push(part); else out[out.length - 1] += part; }
   return out.map((l) => l.trimEnd());
 }
 
@@ -177,7 +178,7 @@ function drawKey(g, spec, x, y, u) {
   }
   return { left: x, top: y, right: x + W, bottom: y + hgt };
 }
-// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the depths the sources reach (marks.js), the pebbles' two colours, the field)
+// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the depths the sources reach (marks.js), the pebbles' two colours, the field, the two greys close to the star, and the thin one where the model has no field)
 function line(g, kind, x, y, w, u) {
   g.save();
   if (kind === 'dash') {
@@ -192,6 +193,11 @@ function line(g, kind, x, y, w, u) {
     g.fillStyle = 'rgba(10,13,24,.45)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
     g.fillStyle = '#b07a52'; g.fillRect(x, y - u, w / 2, 2 * u);
     g.fillStyle = '#e3f1ff'; g.fillRect(x + w / 2, y - u, w / 2, 2 * u);
+  } else if (kind === 'mag') {
+    [GREYS.MAG, GREYS.STREAM].forEach((c, i) => { g.fillStyle = c; g.fillRect(x + i * w / 2, y - 4.5 * u, w / 2, 9 * u); });
+  } else if (kind === 'out') {
+    g.fillStyle = GREYS.OUT; g.globalAlpha = LAYERS.A.MHD; g.fillRect(x, y - 4.5 * u, w, 9 * u); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = u; g.strokeRect(x + 0.5 * u, y - 4 * u, w - u, 8 * u);
   } else {
     g.strokeStyle = kind === 'fl' ? 'rgba(207,227,255,.6)' : '#fff3df'; g.lineWidth = (kind === 'fl' ? 1 : 1.5) * u;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke();

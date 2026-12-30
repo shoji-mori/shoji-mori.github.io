@@ -44,24 +44,21 @@
 //   b  ln of the radius (au) where that line leaves the disk's base (fields.js: r0): the disk's inner edge there, ss(0.8 R_IN,
 //      1.3 R_IN), goes with the line's gas and its pressure (the old wind map's; the march's grains, none inside 2.5 R_IN, are
 //      not the face's)
-// mid: on PEB_N points even in ln R from 0.05 to 100 au, the pebbles along the midplane relative to the smooth disk's, with their
-// own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock inside the snow line, ice outside, thick where they pile up,
-// where this is above 0.3 and inside 31 au), and the snow surface's height (au; the old zIce, held at its ends beyond them): the
-// snow line is drawn where it equals |z|, smooth between the points, where the temperature's own contour, steep across the grid's
-// rows along the lit surface, came out in pieces. snow: the snow line's path's corners, its radius at the midplane (r), the snow
-// surface's height there (top), its last point (last), and the path's end at tau* = 0.01 at rIceS (end)
+// mid: on PEB_N points even in ln R from 0.05 to 100 au (farther for a disk of more than 30 au: pebSpan), the pebbles along the midplane relative to the smooth disk's, with their
+// own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock where the midplane is warmer than 160 K and ice where it is colder, by data's own r, thick where they pile up,
+// where this is above 0.3 and inside 31 au). snow: the snow line's radius that the page tells (r: disk.js snowLine, where the pebbles pile up), and the line's branch that stands there (path: snowEdge)
 // radii: where the regions that the radius alone decides begin (the old thresholds): the thermally ionized disk inside 0.95 R_TI
 // (mriAmp > 0.5), the accretion layer where its weight on the upper side times accAmp passes 0.5, the weak turbulence beyond the
-// middle of R_OT (outerAmp > 0.5).
+// middle of R_OT (outerAmp > 0.5). env: whether the disk has an envelope (the model's state.env): without one its region is not painted.
 
-import { M as MODEL_M } from '../model/disk.js';
-import { MODEL_UNITS, envRhoDrawn, surfaceIceRadius } from './fields.js';
+import { M as MODEL_M, reachK } from '../model/disk.js';
+import { MODEL_UNITS, envRhoDrawn } from './fields.js';
 import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
 import { against, diffusivities, fieldAt } from '../model/coupling.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
-const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
+const FACE_K = (() => { const M = MODEL_M, J = M.JET, c = Math.cos(M.ENV.TH_CAV); return { R_IN: M.MODEL.R_IN, MAG_RT: M.MAG.RT, WIND: [M.RB_JS, M.ZB_JS], JET: [J.RL, J.BASE, J.RC, Math.tan(J.CONE), J.Z0], CAV: [c, 1 - c * c], EXCL_W: M.EXCL.W }; })();
 
 // what flux's red has taken off (the display pass's footRef, shaders.js, adds it back): lnr, a node's ln r, and v, its row from 0 at
 // the midplane to 1 on the axis, where the feet of the lines that pass are near half an au
@@ -73,11 +70,17 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 //   b  ln of the gas between here and the far ultraviolet over what stops it (negative where it reaches)
 //   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
 
-// mhd (RG): how the magnetic field slips through the gas there (model/coupling.js): log10 of Ohm's diffusivity over Hall's, and of the ambipolar one's
+// mhd (RG): how the magnetic field slips through the gas there (model/coupling.js): log10 of Ohm's diffusivity over Hall's, and of the ambipolar one's. The
+// model sets a field only where its disk has gas, by that gas's pressure. fieldR: the two radii (au) at which it has fallen to FIELD_MIN, 1/160,000 of the
+// field at 1 au: 0.064, inside the dust's edge, and 68.7 au by default, 566 for a disk of 300 au. Between them the slip is painted by its colours;
+// past the outer one, whatever the envelope and the wind have there, by a grey (GREYS.OUT; shaders.js mhdFace); within the inner one, about the axis, the colours stay,
+// which there are those of gas that the far ultraviolet reaches, whatever the field. In its other two channels (BA) the snow line
+// on the temperature's face (snowEdge), the same on both sides
+const FIELD_MIN = 1e-6;   // (G)
 
 export function buildFace(F, D) {
   const M = D.M, { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV;
-  const { MODEL, ACC, NONIDEAL } = M;
+  const { ACC, NONIDEAL } = M;
   // (the gas of the calculations, disk.js: the disk's own is denser(R) times as dense as it is drawn, F.rho)
   const RHO1 = D.rhoMid(1);                 // the midplane's density at 1 au (g cm^-3), the density's unit
   const ENV1 = MODEL_UNITS.RHO_U / RHO1;    // the same for the model's units (Sigma(1 au) = 1 per au)
@@ -86,9 +89,11 @@ export function buildFace(F, D) {
   const ENVK = Math.exp(D.envLnRho0) / envRhoDrawn();
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
-  const ion = new Float32Array(4 * N * S), mhd = new Float32Array(2 * N * S), env1 = perEnv(), fields = new Map();
-  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio)
-  const fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), 200))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), 1e-6)); return B; };
+  const ion = new Float32Array(4 * N * S), mhd = new Float32Array(4 * N * S), env1 = perEnv(), fields = new Map();
+  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio. FIELD_MIN where the model's own is less, and at the least and the
+  // largest radius, both outside fieldR, is for the arithmetic alone, which divides by the field: nothing painted depends on it)
+  const rGas = 200 * reachK(M.ENV.RC), fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), rGas))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), FIELD_MIN)); return B; };
+  const fieldEnd = (R0, R1) => { for (let i = 0; i < 48; i++) { const R = Math.sqrt(R0 * R1); if (fieldAt(R) > FIELD_MIN) R0 = R; else R1 = R; } return R0; }, fieldR = [fieldEnd(1, 0.02), fieldEnd(1, rGas)];
   const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
@@ -99,7 +104,7 @@ export function buildFace(F, D) {
       // first derivative preserves the edge widths and avoids infinities in RGBA16F.
       const u = z / H, zh = u <= 32 ? u : 32 + Math.log1p(u - 32);
       // the wind with its grains and its share; the envelope's gas, Ulrich's at the infall rate, where it holds the place
-      const rr = Math.hypot(R, z), env = D.exclOn ? Math.exp(D.envLnRho0 + M.envLnRhoJS(Math.max(rr, 0.5), z / Math.max(rr, 1e-9))) * ENV1 : 0;
+      const rr = Math.hypot(R, z), env = Math.exp(D.envLnRho0 + M.envLnRhoJS(Math.max(rr, 0.5), z / Math.max(rr, 1e-9))) * ENV1;
       data[4 * k] = Math.log10(Math.max(F.temp[k], 1) / 160);
       data[4 * k + 1] = Math.max(R > 1e-4 ? D.lnTauLocJS(R, z) / Math.LN10 : -12, -12);
       data[4 * k + 2] = Math.log10(Math.max(env, 1e-40));
@@ -112,7 +117,7 @@ export function buildFace(F, D) {
         ion[4 * n + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
         ion[4 * n + 2] = held(q.fuv);
         ion[4 * n + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
-        mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 2 * n);
+        mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 4 * n);
       }
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));
@@ -120,7 +125,7 @@ export function buildFace(F, D) {
       lay[4 * k] = zh - M.zBase(R) / H;
       lay[4 * k + 1] = zh - M.zKinkHJS(R);
       lay[4 * k + 2] = Math.abs(zh - M.zAccHJS(R)) - 1.2 * ACC.W;
-      lay[4 * k + 3] = D.exclOn ? Math.min(Math.max(F.ex[k], -30), 30) : 3e4;   // (without the exclusion the wind's everywhere)
+      lay[4 * k + 3] = Math.min(Math.max(F.ex[k], -30), 30);
       if (low) {
         const o = 4 * (N + k), za = M.zAccLowJS(R, fA);
         flux[o] = low.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
@@ -129,7 +134,7 @@ export function buildFace(F, D) {
         lay[o] = lay[4 * k];
         lay[o + 1] = fA > 0.5 ? Math.min(lay[4 * k + 1], zh - za) : lay[4 * k + 1];
         lay[o + 2] = Math.abs(zh - za) - 1.2 * ACC.W;
-        lay[o + 3] = D.exclOn ? Math.min(Math.max(low.ex[k], -30), 30) : 3e4;
+        lay[o + 3] = Math.min(Math.max(low.ex[k], -30), 30);
       }
     }
   }
@@ -146,48 +151,77 @@ export function buildFace(F, D) {
     if (wl > 0.5) lowR = b;
   }
   const c = M.crestJS(), crest = c ? [c.R, c.a, c.h] : [1e9, 0, 1];
-  // the snow line, the old face's path (g.ice): from the midplane at the snow line straight up to the snow surface, along it (zIce:
-  // where the temperature, rising toward the lit surface, passes 160 K, by bisection up to tau* = 0.01; none where it does not, the
-  // path then straight across. The highest such place, looked for from above: just outside a line that a gap's warmth has moved out there is
-  // another, hardly above the midplane) to its last point on the old path's 200 radii up to rIceS, and straight from there to tau* = 0.01 at
-  // rIceS, where even the lit surface is colder. The display pass draws the straight parts as segments and the surface as the
-  // contour of its height, so that no steep ramp between the table's points stands in for a straight part (its ends overshot)
-  const mid = new Float32Array(2 * PEB_N), lum = D.state.lum, TICE = MODEL.TICE, rSn = D.snowLine(), rIceS = surfaceIceRadius(lum);
-  const zIce = (R) => {
-    const top = D.zOfTau(R, -4.6), H = M.Hof(R), f = (zz) => D.tempAt(R, zz / H, D.lnTauJS(R, zz), lum) - TICE;
-    if (isNaN(top) || f(0) >= 0 || f(top) < 0) return NaN;
-    let k = 31;
-    while (f(top * k / 32) >= 0) k--;
-    let lo = top * k / 32, hi = top * (k + 1) / 32;
-    for (let it = 5; it < 36; it++) { const m = 0.5 * (lo + hi); if (f(m) < 0) lo = m; else hi = m; }
-    return 0.5 * (lo + hi);
-  };
-  const R1 = rSn * 1.0005, z1 = zIce(R1);
-  let last = [R1, z1];
-  for (let i = 1; i < 200; i++) { const R = R1 * Math.pow(rIceS / R1, i / 199), z = zIce(R); if (!isNaN(z)) last = [R, z]; }
-  // (to the midplane itself where the end falls in a gap so empty that the starlight gets there: zOfTau has no height then. A planet of three
-  // Jupiters at 10 au, at the least viscosity, around a star of 0.2 L_sun)
-  const ends = (R) => D.zOfTau(R, -4.6) || 0;
-  const snow = isNaN(z1) || !(rIceS > R1) ? { r: rSn, top: 0, last: [rSn, 0], end: [rSn, ends(rSn)] } : { r: rSn, top: z1, last, end: [rIceS, ends(rIceS)] };
-  for (let i = 0; i < PEB_N; i++) {
-    const R = Math.exp(PEB_L[0] + PEB_L[1] * i / (PEB_N - 1));
-    mid[2 * i] = D.pebbleAll(R) * M.pebEdge(R);
-    mid[2 * i + 1] = R <= R1 ? snow.top : R >= snow.last[0] ? snow.last[1] : zIce(R);
-  }
-  // (where the surface is not found between, the path's straight line across: linear in ln R between the points either side)
-  for (let i = 0; i < PEB_N; i++) {
-    if (!isNaN(mid[2 * i + 1])) continue;
-    let a = i - 1, b = i + 1;
-    while (b < PEB_N && isNaN(mid[2 * b + 1])) b++;
-    const za = a >= 0 ? mid[2 * a + 1] : snow.top, zb = b < PEB_N ? mid[2 * b + 1] : snow.last[1];
-    for (let k = i; k < b; k++) mid[2 * k + 1] = za + (zb - za) * (k - a) / (b - a);
-    i = b - 1;
-  }
-  return { data, lay, flux, ion, mhd, heat: Math.log10(heatT() / 160), mid, snow, radii, crest, rc: M.ENV.RC, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
+  const mid = new Float32Array(PEB_N), span = pebSpan(M.ENV.RC), rSn = D.snowLine(), { edge, path } = snowEdge(grid, data, F.temp, rSn), snow = { r: rSn, path };
+  for (let i = 0; i < PEB_N; i++) { const R = Math.exp(PEB_L[0] + span * i / (PEB_N - 1)); mid[i] = D.pebbleAll(R) * M.pebEdge(R); }
+  for (let n = 0; n < N * S; n++) for (const c of [0, 1]) mhd[4 * n + 2 + c] = edge[2 * (n % N) + c];
+  return { data, lay, flux, ion, mhd, heat: Math.log10(heatT() / 160), mid, snow, radii, crest, fieldR, rc: M.ENV.RC, env: D.state.env, w: NR, h: NV, ...(low ? { sides: 2, low: lowR } : {}) };
 }
-// The snow surface can reach 70.2 au at 20 solar luminosities. Preserve at least
-// the previous log resolution of the pebble channel (512 nodes up to 40 au).
-export const PEB_N = 1024, PEB_L = [Math.log(0.05), Math.log(100 / 0.05)];
+// The snow line on the temperature's face: where the temperature that the face is painted by (data's r, read between the nodes as the display reads it) passes 160 K, every branch of it, and nothing
+// where it does not. A cell of the grid with corners on both sides of 160 K has a straight piece of it, between the places on its sides where the temperature passes (two pieces, with the corners by turns).
+// edge, two numbers a node:
+//   how far the nearest piece is, in ln r and latitude, so over r (the plane maps onto these two with its angles kept), and negative where it is colder than 160 K. The display draws the line where
+// this is 0, for it changes as fast everywhere: the temperature is all but flat under the lit surface and rises across a few rows at it, so that a line drawn by how it changes from one pixel to the
+// next came out in pieces, and with others where it only comes near 160 K
+//   the cosine of the dashes' phase there, 1 in the middle of a dash: they are laid along the branch by its own length, nine to a factor e in r and 0.8 to a scale height (the grid's) up. A branch is
+// counted from the midplane, or from where the starlight's depth is largest on it, and so has a dash there however short it is, and by a whole number of them if it closes or comes back to the
+// midplane, which mirrors it. (They stand still on the disk as the view moves. Counted by the place alone, 9 ln r + 0.8 z/H, as those of the line before, they would leave out what runs along the
+// contours of that: twice the usual gap at the corner over the midplane by default, and a whole small branch at some settings)
+// path: the branch that stands on the midplane nearest to the radius at, as [R, z, R, z, ...] (au) from there to where the face is no longer painted; the line's name stands on it (names.js)
+// (The nodes without a temperature, above 30 H and inside 0.01 au, fields.js, bound none of it. Until 2026-12-30 the line was a path: straight up from the midplane at at, along the highest place in each
+// column where the temperature passes 160 K, and straight again over the radii that have none and to the end. Three Jupiters at 15 au, at the least viscosity, around a star of 0.2 L_sun, had
+// a straight piece from 3.7 to 7.0 au through gas of up to 183 K)
+export function snowEdge(grid, data, temp, at) {
+  const { NR, NV, lnr, LAM } = grid, N = NR * NV, T = (k) => data[4 * k], hot = (k) => data[4 * k] > 0;
+  // (a cell's side goes by a number: from the node s >> 1 along the row or, where s is odd, up the column. place: where the temperature passes on it, [ln r, latitude, ln tau*]; next: the sides that the
+  // line goes on to from there)
+  const nodes = (s) => [s >> 1, (s >> 1) + (s & 1 ? NR : 1)], place = new Map(), next = new Map();
+  const join = (s, o) => {
+    if (!next.has(s)) { const [m, n] = nodes(s), t = T(m) / (T(m) - T(n)), on = (a, b) => a + t * (b - a); next.set(s, []); place.set(s, [on(lnr[m % NR], lnr[n % NR]), on(LAM[m], LAM[n]), on(data[4 * m + 1], data[4 * n + 1]) * Math.LN10]); }
+    next.get(s).push(o);
+  };
+  for (let j = 0; j + 1 < NV; j++) for (let i = 0; i + 1 < NR; i++) {
+    const k = j * NR + i, u = k + NR, h = hot(k);
+    if ((h === hot(k + 1) && h === hot(u) && h === hot(u + 1)) || !(temp[k] && temp[k + 1] && temp[u] && temp[u + 1])) continue;
+    // (the sides in turn about the cell; of four, those about the corners that the middle does not go with)
+    const c = [2 * k, 2 * k + 3, 2 * u, 2 * k + 1].filter((s) => { const [m, n] = nodes(s); return hot(m) !== hot(n); });
+    const middle = c.length === 4 && ((T(k) * T(u + 1) - T(k + 1) * T(u)) / (T(k) + T(u + 1) - T(k + 1) - T(u)) > 0) !== h;
+    for (const [p, q] of c.length === 2 ? [[0, 1]] : middle ? [[0, 3], [1, 2]] : [[0, 1], [2, 3]]) { join(c[p], c[q]); join(c[q], c[p]); }
+  }
+  // the branches, each from the midplane or its other end to the end, or once around
+  const foot = (s) => s < 2 * NR && !(s & 1), all = [...next.keys()], left = new Set(all), lines = [];
+  for (const s of [...all.filter(foot), ...all.filter((x) => next.get(x).length === 1), ...all]) {
+    if (!left.has(s)) continue;
+    const b = []; for (let o = s; o !== undefined; o = next.get(o).find((x) => left.has(x))) { left.delete(o); b.push(o); }
+    lines.push(b.length > 2 && next.get(s).includes(b.at(-1)) ? [...b, s] : b);
+  }
+  // their pieces, from x, y and phase f, and each node's nearest: asked of its neighbours, over the grid up and down
+  const P = [], near = new Int32Array(N).fill(-1), d2 = new Float64Array(N).fill(81), edge = new Float32Array(2 * N);
+  const along = ({ x, y, dx, dy, l2 }, k) => Math.min(Math.max(((lnr[k % NR] - x) * dx + (LAM[k] - y) * dy) / l2, 0), 1);
+  const ask = (k, n) => { if (n < 0 || n === near[k]) return; const p = P[n], t = along(p, k), x = lnr[k % NR] - p.x - t * p.dx, y = LAM[k] - p.y - t * p.dy, d = x * x + y * y; if (d < d2[k]) { d2[k] = d; near[k] = n; } };
+  for (const b of lines) {
+    const q = b.map((s) => place.get(s)), L = [0]; for (let i = 1; i < q.length; i++) L.push(L[i - 1] + Math.hypot(9 * (q[i][0] - q[i - 1][0]), 0.8 * (q[i][1] - q[i - 1][1]) / grid.h(q[i][0])));
+    const len = L.at(-1), back = b[0] === b.at(-1) || (foot(b[0]) && foot(b.at(-1))), turns = 2 * Math.PI * (back && len ? Math.max(Math.round(len), 1) / len : 1), from = foot(b[0]) ? 0 : L[q.reduce((m, p, i) => (p[2] > q[m][2] ? i : m), 0)];
+    for (let i = 1; i < q.length; i++) {
+      const [x, y] = q[i - 1], dx = q[i][0] - x, dy = q[i][1] - y, n = P.push({ x, y, dx, dy, l2: Math.max(dx * dx + dy * dy, 1e-20), f: turns * (L[i - 1] - from), df: turns * (L[i] - L[i - 1]) }) - 1;
+      for (const k of [...nodes(b[i - 1]), ...nodes(b[i])]) ask(k, n);
+    }
+  }
+  for (const w of [1, -1]) for (let m = 0; m < NV; m++) {
+    const o = (w > 0 ? m : NV - 1 - m) * NR, p = o - w * NR;
+    for (let i = 0; i < NR; i++) { if (m) for (let c = Math.max(i - 1, 0); c <= Math.min(i + 1, NR - 1); c++) ask(o + i, near[p + c]); if (i) ask(o + i, near[o + i - 1]); }
+    for (let i = NR - 2; i >= 0; i--) ask(o + i, near[o + i + 1]);
+  }
+  for (let k = 0; k < N; k++) { const p = P[near[k]]; edge[2 * k] = Math.sqrt(d2[k]) * (hot(k) ? 1 : -1); edge[2 * k + 1] = p ? Math.cos(p.f + along(p, k) * p.df) : 1; }
+  const off = (b) => Math.abs(place.get(b[0])[0] - Math.log(at)), stand = lines.flatMap((b) => [b, [...b].reverse()]).filter((b) => foot(b[0])).sort((a, b) => off(a) - off(b))[0] || [], path = [];
+  for (const s of stand) { const [x, y, lt] = place.get(s); if (!(lt > -4.6)) break; path.push(Math.exp(x) * Math.cos(y), Math.exp(x) * Math.sin(y)); }
+  return { edge, path };
+}
+
+// mid's points go to 100 au, farther than the pebbles are drawn (31 au): until 2026-12-30 they held the snow surface's height too, which reaches 70.2 au at 20 solar luminosities.
+// Their span in ln R goes with the radius rc of a disk of more than 30 au (1000 au for 300: 1 % of the radius between two points, in place of 0.7).
+export const PEB_N = 1024, PEB_L = [Math.log(0.05), Math.log(100 / 0.05)], pebSpan = (rc) => PEB_L[1] + Math.log(reachK(rc));
+// The radius (au) that the face of a disk of the radius rc is painted to.
+export const faceReach = (rc) => 80 * reachK(rc);
 
 // How much of the disk is left at R (au) on the cut's face, for a disk of radius rc: its gas ends in a steep cutoff, exp -(R/rc)^3, and
 // from about 1.3 rc on the envelope's falling gas is the denser. The temperature's face and the regions' had no such end: they went on
@@ -210,19 +244,23 @@ export function faceAlpha(face, grid, q, C, o) {
   // (the density, the old face's sum, as the display pass makes it)
   const lsum = (x, y) => Math.max(x, y) + Math.log10(1 + Math.pow(10, -Math.abs(x - y)));
   const inner = sm(0.8 * R_IN, 1.3 * R_IN, Math.exp(at(face.flux, 2))), ex = at(face.lay, 3) + Math.log(Math.max(inner, 1e-30));
-  const shW = sm(-FACE_K.EXCL_W, FACE_K.EXCL_W, ex), ldw = lsum(at(face.data, 3), at(face.flux, 1) + Math.log10(Math.max(inner * shW, 1e-30)));
-  const la = lsum(ldw, at(face.data, 2) + Math.log10(Math.max(1 - shW * inner, 1e-30)));
-  if (q === 2) return sm(-10.5, -9.5, la) * reach;
+  const shW = sm(-FACE_K.EXCL_W, FACE_K.EXCL_W, ex), lw = at(face.flux, 1) + Math.log10(Math.max(inner * shW, 1e-30)), ldw = lsum(at(face.data, 3), lw);
+  const le = at(face.data, 2) + Math.log10(Math.max(1 - shW * inner, 1e-30)), la = lsum(ldw, le);
+  // (the wind's part toward the end of its cylinder: windEnd in shaders.js)
+  const lo = q === 2 ? -10.5 : -11.5, k = (1 - sm(0.85, 1, az / FACE_K.WIND[1])) * (1 - sm(0.85, 1, R / FACE_K.WIND[0])), kw = k + (1 - k) * sm(lo, lo + 1, lsum(at(face.data, 3), le)) / Math.max(sm(lo, lo + 1, la), 1e-6);
+  if (q === 2) return sm(-10.5, -9.5, la) * kw * reach;
   const xl = at(face.data, 1) * Math.LN10;
   const left = diskShare(R, face.rc ?? MODEL_M.ENV.RC);
-  // (what ionizes the gas: the whole disk, and the wind and the envelope over it as thinly as on the regions' face)
-  if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la); return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin + (out - thin) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
+  // (what ionizes the gas: the whole disk, and the wind and the envelope over it as thinly as on the regions' face. The slip the same, and as thinly in grey past the field's end)
+  if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la) * kw; return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin * kw + (out - thin * kw) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
   if (q !== 3) return left * sm(-6, -4.5, xl) * Math.max(hole, o.magVis * sm(FACE_K.MAG_RT * 0.95, FACE_K.MAG_RT * 1.08, R)) * reach;
-  let al = LAYERS.A.ENV + (1 - LAYERS.A.ENV) * left;
+  // (a disk without an envelope: nothing of its region, and the wind's by its own gas alone)
+  const bare = face.env === 0, E = bare ? 0 : LAYERS.A.ENV;
+  let al = E + (1 - E) * left;
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
   else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
-    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, la);
-    al = env + (LAYERS.A.WIND - env) * (ex > 0 ? sm(-11.5, -10.5, ldw) : 0);
+    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : E * sm(-11.5, -10.5, la) * kw;
+    al = env + (LAYERS.A.WIND * kw - env) * (ex > 0 ? sm(-11.5, -10.5, bare ? lw : ldw) : 0);
   }
   return al * hole * reach;
 }
@@ -255,6 +293,14 @@ export const LAYERS = {
   MRI: '#cd6f49', DEAD: '#232b4c', ACC: '#f5b75b', BASE: '#496b96', WIND: '#a8c6fe', WEAK: '#b28b81', JET: '#ffe4a8', ENV: '#ad89d6', MAG: '#6f61be', STREAM: '#ff6a9a',
   A: { WIND: 0.3, JET: 0.6, ENV: 0.34, MAG: 0.6, STREAM: 0.9, ION: 0.26, MHD: 0.1 }
 };
+// ... and where a cut shows a quantity: it is computed neither for the magnetosphere nor for the gas falling to the star, which have two greys there, no
+// colour of any quantity's (at least 7.8 from every one in OKLab x 100, 19 from each other). As opaque as the quantity's own colours: through the
+// regions' see-through ones the curtains' pink and the closed region's purple behind the face would give the greys a hue. (Until 2026-12-30
+// they were in the regions' colours, whose purple is all but Ohm's below)
+// OUT: where the model sets no field, on the cut of its slip (fieldR). It is painted as thinly as the wind and the envelope there (LAYERS.A.MHD), white that shows as a dark
+// grey: 3.6 at the least from the four ways' colours as thinly painted. (A third grey as strong as the two has no room: between them it is within 10 of both, darker
+// it goes under in the dark behind, and lighter it is the near-white of the temperature's scale, all but white itself)
+export const GREYS = { MAG: '#686868', STREAM: '#a0a0a0', OUT: '#ffffff' };
 // the ways the field slips through the gas (q 5), by which particles it holds: neither (Ohm's), the electrons (Hall's), the ions too (ambipolar); and where there
 // are so many of them that it hardly slips (ideal). (Told apart by colour-blind eyes too: 10 at the least in OKLab)
 export const MHD = { ohm: '#6b5bb5', hall: '#2fa3bf', ambi: '#d9a83c', ideal: '#d2563f' };

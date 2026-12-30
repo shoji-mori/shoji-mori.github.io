@@ -139,9 +139,10 @@ const SHEET = {
     return f;
   },
   migrate(w) {
-    // (at a low viscosity a deep gap keeps the planet back, at the least Jupiter for some 100 million years: the axis goes up with it by whole decades. Which of the
-    // two that are marked takes longer than the gas lasts says what is read there: neither, Jupiter, or both; an Earth, at the axis's end, takes 1.9 million years at the most)
-    const time = (m) => F.arrival(m, 5.2), core = time(10), jupiter = time(317.8), late = jupiter > F.T_DISK, up = Math.max(7, Math.ceil(Math.log10(3 * jupiter)));
+    // (at a low viscosity a deep gap keeps the planet back, at the least Jupiter for some 100 million years: the axis goes up by whole decades until the curve is in the frame to both
+    // its ends, 1 and 1000 Earth masses, where it is the highest, and with it the two planets that are marked. Which of these two takes longer than the gas lasts says what is read
+    // there: neither, Jupiter, or both; an Earth, at the axis's end, takes 1.9 million years at the most)
+    const time = (m) => F.arrival(m, 5.2), core = time(10), jupiter = time(317.8), late = jupiter > F.T_DISK, up = Math.max(7, Math.ceil(Math.log10(Math.max(time(1), core, jupiter, time(1000)))));
     const f = new Frame({ lo: 1, hi: 1000, at: decades(0, 3) }, { lo: 1e3, hi: 10 ** up, at: decades(3, up) }, w.mass, w.move);
     // (the lifetime's name where the curve leaves it room: at the left while it is Jupiter's end that comes near that line)
     if (core < F.T_DISK && jupiter > 0.5 * F.T_DISK) f.life(w.life, L + 4, 'start'); else f.life(w.life);

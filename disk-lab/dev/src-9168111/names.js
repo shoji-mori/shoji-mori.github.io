@@ -5,7 +5,7 @@
 // (engine.js seen).
 
 import { DISK_OFF } from './layout.js';
-import { PEB_L, PEB_N, ionAt } from './engine/face.js';
+import { ionAt } from './engine/face.js';
 import { RING } from './engine/lines.js';
 import { PC, MASSIVE_U, STREAMERS, AROUND_DEF, mainAt, onLane, frontOf, frontApart, hasEnvelope } from './engine/surroundings.js';
 import { NEAR, ARMS, LOCAL, KPC, sunAt, centreAt, toDisk, fromSolar, today } from './engine/where.js';
@@ -83,17 +83,21 @@ export function names(e, app) {
   };
   const pebbles = () => e.lookId !== 'ion' && (mode() === 3 || (mode() === 0 && e.r.opt.see[1] > 0.3));
 
-  // The isotherm of water's sublimation on the temperature's face (engine/face.js: its path, snow, and its height by the radius, mid):
-  // near the star on the part that stands on the midplane, farther out on the part under the lit surface, at half the picture's reach
-  const isotherm = () => !!(e.r.cut.kind && e.face && e.faceQ() === 1 && e.face.snow.top > 0);
+  // The isotherm of water's sublimation on the temperature's face (engine/face.js: the branch of it that stands on the midplane, snow.path):
+  // near the star on the part that stands there, farther out on the part under the lit surface, at half the picture's reach
+  const isotherm = () => !!(e.r.cut.kind && e.face && e.faceQ() === 1 && e.face.snow.path.length);
   const iceAt = (v) => {
     if (!isotherm()) return on(app.numbers().snowR, side(v));
-    // (f: from below 1, 0.6 of the way up the standing part; to its top at 1.6; along the surface from there)
-    const { snow, mid } = e.face, f = 0.5 * span(v) / snow.r;
-    if (f < 1.6) return on(snow.r, side(v), snow.top * (0.6 + 0.4 * Math.max(0, (f - 1) / 0.6)));
-    const R = Math.min(snow.r * f / 1.6, 0.9 * snow.last[0], 1.1 * e.model.MODEL.R_OUT);
-    const u = (Math.log(R) - PEB_L[0]) / PEB_L[1] * (PEB_N - 1), i = Math.floor(u);
-    return on(R, side(v), mid[2 * i + 1] + (mid[2 * i + 3] - mid[2 * i + 1]) * (u - i));
+    // (stand: how high the branch goes up over its foot; top: the highest it is there, under the lit surface, just below which the gas is a little colder than 160 K: between the two the
+    // line runs in toward the star and back out, some 0.1 au by default)
+    const { path } = e.face.snow, r = path[0]; let stand = 0, top = 0, end = r;
+    for (let i = 0, up = true; i < path.length; i += 2) { end = Math.max(end, path[i]); if (Math.abs(path[i] / r - 1) > 0.02) up = false; else { top = Math.max(top, path[i + 1]); if (up) stand = path[i + 1]; } }
+    // (f: from below 1, 0.6 of the way up the standing part; to its end at 1.5, and to the surface over it at 1.6; along that from there)
+    const f = 0.5 * span(v) / r, part = (a, b) => Math.min(Math.max((f - a) / (b - a), 0), 1), z = stand * (0.6 + 0.4 * part(1, 1.5)), R = Math.min(r * f / 1.6, 0.9 * end, 1.1 * e.model.MODEL.R_OUT); let high = 0, k = 0;
+    if (f >= 1.6) for (let i = 2; i < path.length; i += 2) { const a = path[i - 2], b = path[i]; if ((a <= R) !== (b <= R)) high = Math.max(high, path[i - 1] + (path[i + 1] - path[i - 1]) * (R - a) / (b - a)); }
+    if (high) return on(R, side(v), high);
+    while (path[k + 1] < z) k += 2;
+    return on(path[k], side(v), z + (top - stand) * part(1.5, 1.6));
   };
 
   // What ionizes the gas (model/ionize.js), on the face painted by it: each source where its region is the widest in the picture, of ten

@@ -25,7 +25,7 @@
 // falling gas the lines it falls along, from the disk's inner edge to the star. They turn with the star.
 
 import { M, pebbleAll, planets, state, asymSm, asymS, tMidCut } from '../model/disk.js';
-import { PEB_IN, pebInner } from './fields.js';
+import { PEB_IN, pebInner, pebReach } from './fields.js';
 
 const { MODEL, BP, ss, zBase, r0Of, diskHeights, chiS, bpOf, fieldRP, cutOut, xCrestJS, phaseWind, pebEdge, SigmaJS, sobol2, mriAmpJS, Hof } = M;
 
@@ -81,13 +81,13 @@ const LOOPS = [0.6 * RT, RT].map((L) => dipole(L)), FALLING = dipole(RT * (1 + D
 const DPH = Math.PI / 9;   // (the falling gas's lines: 20 degrees apart, where the curtain is dense)
 
 // The optical depth across the pebbles' sheet (in the old sheetT, L7245-7257) at radii even in ln R, from its inner end (as the picture
-// draws it: fields.js pebInner) to the wind's last radius: thousands of points a frame look through the sheet, and what it takes to find its depth is the model's functions
+// draws it: fields.js pebInner) to its outer one (pebReach): thousands of points a frame look through the sheet, and what it takes to find its depth is the model's functions
 // of the radius alone (the planets' rings, the snow line's temperature). Kept for the model it was made for.
-const SHEET = { t: new Float64Array(2048), x0: 0, k: 0, gen: -1, planets: null, lum: NaN };
+const SHEET = { t: new Float64Array(2048), x0: 0, k: 0, end: 0, gen: -1, planets: null, lum: NaN };
 function sheetNow() {
   const S = SHEET, n = S.t.length;
   if (S.gen === M.parGen && S.planets === planets && S.lum === state.lum) return S;
-  S.x0 = Math.log(PEB_IN[0] * MODEL.R_IN); S.k = (n - 1) / (Math.log(M.RB_JS) - S.x0);
+  S.end = pebReach(); S.x0 = Math.log(PEB_IN[0] * MODEL.R_IN); S.k = (n - 1) / (Math.log(S.end) - S.x0);
   for (let i = 0; i < n; i++) {
     const R = Math.exp(S.x0 + i / S.k), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, tMidCut(R));
     const tau = MODEL.K_D * MODEL.SD0 * SigmaJS(R) * pebEdge(R) * pebbleAll(R) * (0.5 + 0.5 * ice);
@@ -176,9 +176,10 @@ export class FieldLines {
     if ((cam[2] > 0) === (P[2] > 0)) return 1;
     const t = cam[2] / (cam[2] - P[2]);
     const cx = cam[0] + (P[0] - cam[0]) * t, cy = cam[1] + (P[1] - cam[1]) * t, Rc = Math.sqrt(cx * cx + cy * cy);
-    if (Rc < PEB_IN[0] * MODEL.R_IN || Rc > M.RB_JS) return 1;
+    const S = sheetNow();
+    if (Rc < PEB_IN[0] * MODEL.R_IN || Rc > S.end) return 1;
     const dx = P[0] - cam[0], dy = P[1] - cam[1], dz = P[2] - cam[2], mu = Math.abs(dz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const S = sheetNow(), x = (Math.log(Rc) - S.x0) * S.k, i = Math.min(Math.floor(x), S.t.length - 2), tau = S.t[i] + (x - i) * (S.t[i + 1] - S.t[i]);
+    const x = (Math.log(Rc) - S.x0) * S.k, i = Math.min(Math.floor(x), S.t.length - 2), tau = S.t[i] + (x - i) * (S.t[i + 1] - S.t[i]);
     const tr = Math.exp(-tau / Math.max(mu, 0.03));
     // (the pebbles seen through: their sheet a transparency, as the picture's, the old L7256: f e^-tau + 1 - f)
     const f = this.pebSee * (1 - veil);

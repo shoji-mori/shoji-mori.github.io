@@ -1,8 +1,8 @@
 // The engine's heavy work: the model's fields on the grid (fields.js, 0.6 s), the cut's face (face.js, 0.16 s) and a look's
 // tables (looks/, 0.08 to 0.3 s), made in a worker (worker.js), so that the page stays responsive meanwhile and the picture goes
 // on while the model is made again. Requests are answered in turn:
-//   { type: 'fields', model }     the fields of the model, set first as `model` says ({ planets, par, asym }: engine.js setModel,
-//                                 the model's setModel), or as it is:
+//   { type: 'fields', model }     the fields of the model, set first as `model` says ({ planets, par, asym, env }: engine.js
+//                                 setModel, the model's setModel), or as it is:
 //                                 { rho, tauR } (copies: the worker keeps its own)
 //   { type: 'bake', id, comp }    the look's tables from the last fields: { tables, uniforms, ... } (looks/); with apart, the parts
 //                                 kept apart in them (looks/model.js, continuum.js: for the parts seen through and their colours)
@@ -37,7 +37,7 @@ function refined(r) {
   if (r.tables) out.tables = Object.fromEntries(Object.entries(r.tables).map(([name, t]) => [name, table(t)]));
   for (const k of ['rho', 'tauR', 'kStar']) if (r[k]) out[k] = on(r[k], 1);
   if (r.kParts) out.kParts = r.kParts.map((x) => x && on(x, 1));
-  if (r.lay) Object.assign(out, { data: on(r.data, 4), lay: on(r.lay, 4), flux: on(r.flux, 4), ion: on(r.ion, 4), mhd: on(r.mhd, 2), w: GRID_DEF.NR, h: GRID_DEF.NV });
+  if (r.lay) Object.assign(out, { data: on(r.data, 4), lay: on(r.lay, 4), flux: on(r.flux, 4), ion: on(r.ion, 4), mhd: on(r.mhd, 4), w: GRID_DEF.NR, h: GRID_DEF.NV });
   return out;
 }
 
@@ -101,7 +101,7 @@ export class Work {
       this.wait.delete(id);
       // The fallback shares the model module with the live page. Never expose
       // a candidate to the names or renderer between the fields and the bake.
-      const shown = { planets: Model.planetList(), par: Model.parChosen(), asym: Model.state.asym };
+      const shown = { planets: Model.planetList(), par: Model.parChosen(), asym: Model.state.asym, env: Model.state.env };
       const amp = Model.planets.map(q => q.amp);
       try {
         p.resolve(handle(p.m, true).reply);

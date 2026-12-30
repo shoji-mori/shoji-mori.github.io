@@ -163,6 +163,12 @@ export const toomre = (R) => cs(R) * Om(R) / (Math.PI * G * gas(R));
 // (within the disk's radius and a half: farther out the taper has taken the gas away)
 export const diskMass = () => { let m = 0; const n = 400, a = Math.log(MODEL.R_IN), b = Math.log(4 * MODEL.R_OUT); for (let i = 0; i < n; i++) { const R = Math.exp(a + (b - a) * (i + 0.5) / n); m += 2 * Math.PI * R * R * gas(R) * (b - a) / n; } return m * AU ** 2 / MSUN; };
 export const toomreLeast = () => { let at = { Q: Infinity, R: 0 }; for (let i = 0; i <= 120; i++) { const R = 1.5 * MODEL.R_OUT * (0.02 / 1.5) ** (i / 120), Q = toomre(R); if (Q < at.Q) at = { Q, R }; } return at; };
+// How fast the gas at the disk's edge moves in, on the mean over its column, to carry the accretion rate there: v = Mdot / (2 pi R Sigma) (km/s), of
+// the disk without its planets as the two above, and how that compares with the speed of sound at the midplane there (mach). The rate follows from the
+// wind (mdotAccJS): the smaller its lever arms, the more gas it takes on the way, and the more has to come in at the edge for the same
+// rate further in, without a bound. By default 0.0046 km/s, 0.016 of the speed of sound. Past that speed the gas would be gone
+// within R / c_s = 1 / (h Omega), three turns at 30 au: gas that falls in, not a disk that goes round. The page says so (ui.js modelShown), and leaves the numbers as they are.
+export const edgeInflow = () => { const R = MODEL.R_OUT, v = M.mdotAccJS(R) * MSUN / YR / (2 * Math.PI * R * AU * gas(R)); return { v: v / 1e5, mach: v / cs(R) }; };
 export const HEAVY = { many: 2, edge: 100, cools: 50 };   // (cools, au: from about there on the arms cool fast enough to break)
 export const toomreHeavy = (R) => { const T = R < 20 ? temp(R) : Math.max(10, temp(20) * Math.sqrt(20 / R)); return Math.sqrt(PROBE.k * T / (PROBE.mu * PROBE.mH)) * Om(R) / (Math.PI * G * HEAVY.many * PROBE.SIG1 / R); };
 

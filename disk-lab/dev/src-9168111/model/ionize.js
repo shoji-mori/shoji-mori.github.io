@@ -24,7 +24,7 @@
 // The columns are those of the model's gas: 1700 g cm^-2 at 1 au, the gaps in it, the envelope's on the star's side of the point. The
 // wind's own is left out (thin beside them).
 
-import { M, gapLnAll, envLnRho0, exclOn } from './disk.js';
+import { M, gapLnAll, envLnRho0 } from './disk.js';
 
 export const ION = { CR: 1e-17, S_CR: 96, SLR: 7.6e-19, X: [6.0e-11, 0.0035, 0.4, 1.0e-14, 1.64, 0.65], FUV: [0.03, 1], XE_FUV: 3e-5, HEAT: 0.875, SIG1: 1700 };
 export const heatT = () => ION.HEAT * M.PAR.tTI;
@@ -54,7 +54,7 @@ export function columns(R, z) {
 }
 // the starlight's optical depth to grams, and the envelope's column in the model's units to grams
 export const PER_TAU = ION.SIG1 / (Math.exp(M.MODEL.LNTAU1) * Math.sqrt(2 * Math.PI) * M.MODEL.H0);
-export const perEnv = () => (exclOn ? Math.exp(envLnRho0) * ION.SIG1 : 0);
+export const perEnv = () => Math.exp(envLnRho0) * ION.SIG1;
 
 // The rates at R and z: tauR, the starlight's optical depth there through the disk, envN, the envelope's column toward the star (both
 // fields.js's; the model's units). The X-rays' radius is the fit's, the distance from the axis (Bai & Goodman 2009, under their equation 21: "the
