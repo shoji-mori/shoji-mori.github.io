@@ -76,9 +76,10 @@ export const year = (R) => Math.pow(R, 1.5);                              // (an
 const Om = (R) => 2 * Math.PI / (year(R) * YR), vK = (R) => PROBE.vK1 * 1e5 / Math.sqrt(R);
 const cs = (R) => Math.sqrt(PROBE.k * temp(R) / (PROBE.mu * PROBE.mH));
 export const thick = hGas;                                                // (the gas's scale height over R, by its temperature: c_s / v_K)
-// (the pressure's slope over a tenth of the radius either way: the model's temperature steps where the inner disk's turbulence ends)
-const lnP = (R) => Math.log(rhoMid(R) * cs(R) ** 2);
-export const eta = (R) => -0.5 * thick(R) ** 2 * (lnP(1.1 * R) - lnP(R / 1.1)) / (2 * Math.log(1.1));
+// (the slope of the one pressure, pressSlopeJS, of the disk without planets: over a scale height either way, for the model's temperature steps where the inner
+// disk's turbulence ends. Until 2026-12-30 over a tenth of the radius. From 0.12 to 45 au the headwind is within 1 % of what it was, but where the temperature falls
+// within less than that: by up to 61 % more or 47 % less from 0.62 to 0.87 au, and by up to 4.5 % from 15 to 18 au)
+export const eta = (R) => -0.5 * thick(R) ** 2 * M.pressSlopeJS(R);
 export const headwind = (R) => eta(R) * vK(R) / 100;                       // (m s^-1)
 export const grain = (R) => 3 - 2 * icy(R);                               // (g cm^-3: rock 3, ice 1)
 

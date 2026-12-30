@@ -237,6 +237,49 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0, fine = 1) {
       } else vPa[q] = 29.78 / Math.sqrt(Math.max(Rk[qa], 1e-3));
     }
   }
+  // The lines in the plane (the face's field lines: foot) where neighbouring lines cross. At a height the lines' radius does not
+  // grow with the foot everywhere: beyond the hot inner disk's edge the disk is half as thick, the lines leave it lower, and those
+  // of feet some 0.96 to 1.08 of that edge's radius come to lie inside those of smaller feet, by 4 to 9 % of the radius (the
+  // default: feet 0.215 to 0.241 au; before the hot disk ended at R_HOT, 0.689 to 0.745 au). Three lines pass through a point
+  // there, and the pair found by halving is one of the three: the gas is that line's. But the table of feet, whose contours the
+  // face draws as lines, then stepped within a node from one family to the other, from the foot 0.20 au to 0.26 au near the disk
+  // and to 0.37 au far up, and a line of a foot just under the step (0.195 au is one of the twelve) stood dotted along it.
+  //   So for the foot alone the two families are joined across each such crossing. Between the least radius of the fold (Rlo)
+  // and the greatest before it (Rhi) both the inner family (feet up to the fold's first) and the outer one (from its last) have
+  // a line through every point, and the foot taken goes over from the inner one's to the outer one's as the radius goes from Rlo
+  // to Rhi (a smoothstep: at either end the table has the family's own foot and its own slope, so that no corner is left; a
+  // line of a foot at the band's edge, drawn from a table with a corner there, wavered from node to node). Outside that band
+  // every line is where the model has it; within it the lines keep their order and go over from the one family's places to the
+  // other's. Rj: Rk so joined (the radius at which each foot is then found; null where no height has a crossing), folded: the
+  // heights that have one.
+  let Rj = null;
+  const folded = new Uint8Array(NHa);
+  for (let k = 0; k < NHt; k++) {
+    const R = (f) => (Rj || Rk)[f * NHa + k];
+    let top = -Infinity, fTop = 0;
+    for (let f = 0; f < NF; f++) {
+      const Rf = Rk[f * NHa + k];
+      if (Rf >= top) { top = Rf; fTop = f; continue; }
+      // (a fold: from the greatest radius so far, at fTop, the radius falls, to low, and passes it again at e)
+      let e = f, low = Rf;
+      while (e < NF && Rk[e * NHa + k] < top) { low = Math.min(low, Rk[e * NHa + k]); e++; }
+      // (a fold that the outermost line ends in is left as it is)
+      if (e === NF) break;
+      if (!Rj) Rj = Float64Array.from(Rk);
+      folded[k] = 1;
+      let s = fTop; while (s > 0 && R(s) > low) s--;
+      low = Math.max(low, R(s));
+      let m = e - 1; while (Rk[m * NHa + k] > low && m > fTop + 1) m--;
+      // the foot (as an index, with its fraction) at which a family has the radius x: the inner one between s and fTop, the
+      // outer one between m, the fold's least, and e
+      const inv = (x, a, b, Rof) => { while (b - a > 1) { const c = (a + b) >> 1; if (Rof(c) > x) b = c; else a = c; } return a + Math.min(Math.max((x - Rof(a)) / Math.max(Rof(b) - Rof(a), 1e-300), 0), 1); };
+      const Ro = (g) => Rk[g * NHa + k], foot = (x) => { const a = inv(x, s, fTop, R), b = inv(x, m, e, Ro); return a + (b - a) * ss(low, top, x); };
+      const fs = foot(low), fe = foot(top), row = [];
+      for (let g = Math.ceil(fs); g <= fe; g++) { let a = low, b = top; for (let it = 0; it < 48; it++) { const c = 0.5 * (a + b); if (foot(c) > g) b = c; else a = c; } row.push(0.5 * (a + b)); }
+      row.forEach((x, i) => { Rj[(Math.ceil(fs) + i) * NHa + k] = x; });
+      f = e - 1;
+    }
+  }
   // (without an envelope nothing is drawn of it, and with ln 0 for its density the wind's pressure is infinitely the greater)
   const { EXCL } = M, lnRho0 = D.envLnRho0, ENV_RHO = D.state.env ? envRhoDrawn() : 0;
   // The exclusion past the cylinder. The wind is drawn inside its cylinder alone (its gas fades out toward the top and the side, so
@@ -292,6 +335,13 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0, fine = 1) {
         out.rho = Math.exp(lnMap) * g * grains * lowK;
         out.rho0 = Math.exp(lrN + hard) * g * lowK;
         out.lr = lr; out.lnFoot = F0 + (f0 + t) * dF; out.foot = Math.exp(out.lnFoot); out.lnR0 = Math.log(mix(A.r0, B.r0));
+        // (the foot for the face's lines where lines cross at this height: from the radii joined across the crossing, Rj above)
+        if (folded[k0] || folded[k0 + 1]) {
+          const Jat = (f) => Rj[f * NHa + k0] * (1 - u) + Rj[f * NHa + k0 + 1] * u;
+          let lo = 0, hi = NF - 1;
+          while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Jat(m) > R) hi = m; else lo = m; }
+          out.lnFoot = F0 + (lo + Math.min(Math.max((R - Jat(lo)) / Math.max(Jat(hi) - Jat(lo), 1e-12), 0), 1)) * dF;
+        }
         out.rise = Math.exp(-WIND_RISE * Math.min(lnMap - mix(A.lnBase, B.lnBase), 0));
         out.vR = mix(v(vRa, f0), v(vRa, f1)); out.vP = mix(v(vPa, f0), v(vPa, f1)); out.vZ = mix(v(vZa, f0), v(vZa, f1));
       }

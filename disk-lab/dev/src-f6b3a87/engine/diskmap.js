@@ -1,7 +1,8 @@
 // The disk map: the old engine's own shader (DISKMAP_FS, taken out of disk3d.js word for word with the model, see
 // tools/extract-model.mjs), drawn on (ln R, phi) for the moment and the view: the turbulent factors of the gas's density, of the
 // irradiated skin's brightness (the corrugated surface's slopes toward the star and the shadows its crests cast, the planets'
-// wakes) and of the pebbles' surface density, and the starlight on each gap (the fourth channel, the old gapLight). The march
+// wakes) and of the pebbles' surface density, and the planets' waves alone, for the speed at which they push the gas of the gas
+// line (the fourth channel: WAVE_GLSL; it held the starlight on each gap, the old gapLight, which this march does not read). The march
 // reads it once a step (diskMap in shaders.js), as the old march did.
 //
 // Compiled with TURB3D_OFF: the map of before the old round 18m, one pattern for the whole height of the disk. In the outer disk,
@@ -86,6 +87,22 @@ float armsOf(float R, float phi){
 }
 float waves(float R, float phi, float fp){ return (1.0 + wake(R, phi, fp)) * armsOf(R, phi) - 1.0; }
 `;
+// The planets' waves alone (the map's fourth channel), by which they push the gas of the gas line (shaders.js coGas). A sound wave moves
+// its gas along its own way, at c_s for each unit of density that it adds, and a planet's wave goes away from the planet on both sides: on
+// its crest the gas moves outward outside the orbit and inward inside it. So this is the excess of each planet's crest, delta Sigma /
+// Sigma_0 (wake1), with the sign of R - a, summed over the planets. It is the model's own: without the waves' emphasis (uWakeX), which is
+// the picture's; without their weakening for an eye far off (uWave holds their strength, where uPl's w has that in it) and the widening
+// of the crests by a pixel's footprint (fp 0; the map's own texels widen them still, and lower them: the default planet's by up to 5 %
+// where the map is 1024 of them wide, a planet's at 0.3 au by up to 11 %); and with none of the eddies, which the gas's factor holds too.
+// (Until 2026-12-30 the march took that factor less 1 for the waves: the crest inside the orbit pushed the gas outward as well, the
+// emphasis and the eye's distance changed the gas's speed, and eddies without a planet pushed it outward.)
+const WAVE_GLSL = `uniform float uWave[MAXP];
+float waveOf(float R, float phi){
+  float s = 0.0;
+  for (int i = 0; i < MAXP; i++) { if (i >= uNP) break; s += sign(R - uPl[i].x) * wake1(vec4(uPl[i].xyz, uWave[i]), R, phi, 0.0, 0.0); }
+  return s;
+}
+`;
 // ln of the map's outer end over its inner one, 0.05 au: 60 au, as the old engine has it, or twice the disk's radius where that is more (a
 // disk of 100 au had no spiral arms from 60 au out: a circle showed where they stopped)
 export const mapSpan = () => Math.log(Math.max(60, 2 * MODEL.R_OUT) / 0.05);
@@ -102,7 +119,7 @@ function source() {
   src = swapOnce(src, '* exp(-dtau) *', '* exp(-dtau * shade) *');
   // (the second layer: in place of the accretion layers' streaks, which the old march drew only with ?acclayer=1 and this one does not)
   src = swapOnce(src, 'void main(){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;\n  float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;',
-    'uniform float uZFrom;\n' + ARMS_GLSL + 'void mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
+    'uniform float uZFrom;\n' + ARMS_GLSL + WAVE_GLSL + 'void mapAt(float phi){\n  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;');
   src = swapOnce(src, 'fragAcc = accAmp(R) > 0.0 ? vec4(accTurb(lnR, phi, Om, fp, uAccK.x * hR, uSeed + 61.0, uAccC.x), accTurb(lnR, phi, Om, fp, uAccK.y * hR, uSeed + 83.0, uAccC.y), 0.0, 0.0) : vec4(1.0);', '');
   src = swapOnce(src, 'Om = OMEGA0 * exp(-1.5 * lnR), A = turbAmp(R);', 'Om = OMEGA0 * exp(-1.5 * lnR), A = uCalm * turbAmp(R);');
   src = swapOnce(src, 'float At = turbAmp(R * tm);', 'float At = uCalm * turbAmp(R * tm);');
@@ -111,14 +128,20 @@ function source() {
   src = swapOnce(src, 'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wk));',
     'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wake(R, phi, fp)) - 0.3 * max(0.0, armsOf(R - H0 * pow(R, 1.25), phi) - armsOf(R, phi)));');
   src = swapOnce(src, '* exp(-dtau * shade) * (1.0 + 2.0 * wk) * sh', '* exp(-dtau * shade) * (1.0 + 2.0 * wake(R, phi, fp)) * pow(armsOf(R, phi), 0.5) * sh');
+  // (the waves' emphasis as wake1 is asked for it, and in the fourth channel the waves alone: WAVE_GLSL)
+  src = swapOnce(src, 'float wake1(vec4 pl, float R, float phi, float fp){', 'float wake1(vec4 pl, float R, float phi, float fp, float emph){');
+  src = swapOnce(src, 'WAKE_A * exp(-ax / WAKE_L), uWakeX);', 'WAKE_A * exp(-ax / WAKE_L), emph);');
+  src = swapOnce(src, 'wake1(uPl[i], R, phi, fp);', 'wake1(uPl[i], R, phi, fp, uWakeX);');
+  src = swapOnce(src, '* (1.0 + 0.8 * wk), gapLight(R));', '* (1.0 + 0.8 * wk), 0.0);');
   src += `
 void main(){
   float phi = (gl_FragCoord.y / uMapRes.y - 0.5) * TAU;
   vec2 on = vec2(1.0);
   if (LNR_MIN + (gl_FragCoord.x + 2.0) / uMapRes.x * LNR_SPAN > log(uZFrom)) { mapAt(phi + ${G(+GOLDEN.toFixed(6))}); on = fragColor.rg; }
   mapAt(phi);
-  vec2 h = holed(LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN);
-  fragColor *= h.xyxx;
+  float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;
+  vec2 h = holed(lnR);
+  fragColor = vec4(fragColor.rgb * h.xyx, waveOf(exp(lnR), phi));
   fragAcc = vec4(fragColor.rg, on * h);
 }`;
   return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
@@ -144,8 +167,6 @@ export class DiskMap {
     this.gen = new Int32Array(16); this.res = new Float32Array(16);
     this.gapTD = new Float32Array(2 * GT_N);
     this.gapT = texture(gl, { w: GT_N, h: 1, internal: gl.RG32F, format: gl.RG, type: gl.FLOAT, data: this.gapTD, filter: gl.NEAREST });
-    this.lightD = new Float32Array(128 * MAXP).fill(1);
-    this.lightT = texture(gl, { w: 128, h: MAXP, internal: gl.R32F, format: gl.RED, type: gl.FLOAT, data: this.lightD, filter: gl.NEAREST });
     this.rows = null;
     this.gapR = [1e9, 0];
     this.mp = M.mpValues(); this.mpGen = M.parGen;
@@ -174,28 +195,26 @@ export class DiskMap {
     const thermal = (p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.q / (hp * hp * hp); };
     const wakes = planets.map((p) => p.amp * (stir?.full ? 1 : wakeFor(cam.pos, p.a)) * Math.min(1, thermal(p)));
     const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);
-    const pl = new Float32Array(4 * MAXP);
+    const pl = new Float32Array(4 * MAXP), wave = new Float32Array(MAXP);
     for (let i = 0; i < MAXP; i++) {
       const p = act[i];
       // (the planet's azimuth now, planetPhiOf, L7608: phi0 + Omega(a) t)
       pl.set(p ? [p.a, p.d, (p.phi0 + 0.5236 * Math.pow(p.a, -1.5) * time) % (2 * Math.PI), wakes[planets.indexOf(p)]] : [PLANET.A, 0, 0, 0], 4 * i);
+      wave[i] = p ? p.amp * Math.min(1, thermal(p)) : 0;   // (the same whatever the eye's distance: WAVE_GLSL)
     }
-    // (the model's parameters: R_TI, the eddies' span and the alphas, the old mpUpload's uMP)
+    // (the model's parameters: R_TI, the eddies' span, R_HOT and the alphas, the old mpUpload's uMP)
     if (this.mpGen !== M.parGen) { this.mp = M.mpValues(); this.mpGen = M.parGen; }
-    // the gap-light rows and the gaps' table, again when a gap changes (or the parameters: the gaps' shape follows their viscosity)
+    // the gaps' table, again when a gap changes (or the parameters: the gaps' shape follows their viscosity)
     const key = act.map((p) => p.a + '/' + p.q + '/' + p.d).join(',') + ':' + M.parGen;
     if (key !== this.rows) {
       this.rows = key;
-      this.lightD.fill(1);
-      act.slice(0, MAXP).forEach((p, i) => this.lightD.set(p.light, 128 * i));
       M.fillGapTable(act, this.gapTD);
-      gl.bindTexture(gl.TEXTURE_2D, this.lightT.tex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 128, MAXP, gl.RED, gl.FLOAT, this.lightD);
       gl.bindTexture(gl.TEXTURE_2D, this.gapT.tex);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GT_N, 1, gl.RG, gl.FLOAT, this.gapTD);
     }
     const on = act.filter((p) => p.d > 0);
-    const gapR = on.length ? [Math.min(...on.map((p) => p.a - 1.02 * M.gapK(p.a, p.q).dR2)), Math.max(...on.map((p) => p.a + 1.02 * M.gapK(p.a, p.q).dR2))] : [1e9, 0];
+    // (the innermost and the outermost end of the gaps' walls, and a node of the table more, 0.37 %, for its own last step)
+    const gapR = on.length ? [Math.min(...on.map((p) => p.gap.ends[0])) / 1.004, Math.max(...on.map((p) => p.gap.ends[1])) * 1.004] : [1e9, 0];
     this.gapR = gapR;   // (the march reads the gaps' table too: the gas disk inside the dust's edge)
     // from this radius out the pattern changes with height: the disk's outer third and beyond, but outside the wakes of the planets, which
     // are waves of its whole height (they end at 2.5 times the orbit, wake1; a small planet's, too weak to see, does not count)
@@ -214,6 +233,7 @@ export class DiskMap {
     gl.uniform1f(u.uPixA, pixA);
     gl.uniform1i(u.uNP, Math.min(act.length, MAXP));
     gl.uniform4fv(u.uPl, pl);
+    gl.uniform1fv(u.uWave, wave);
     gl.uniform2fv(u.uGapR, gapR);
     gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
     gl.uniform1f(u.uZFrom, this.zFrom);
@@ -230,7 +250,6 @@ export class DiskMap {
     gl.uniform1iv(u.uFpGeneration, this.gen);
     gl.uniform1fv(u.uFpResidual, this.res);
     gl.uniform1fv(u.uFpPeriod, phasePeriods);
-    bindTex(gl, 6, this.lightT.tex, u.uPlLight);
     bindTex(gl, 7, this.gapT.tex, u.uGapT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

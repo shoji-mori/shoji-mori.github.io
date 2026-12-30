@@ -276,9 +276,10 @@ export const CLOSEUPS = {
   // ring of them lies in the page's picture. How quickly they come is drawn; that those farther out fall behind and those inside go ahead
   // is the orbits' own shear)
   trap(b, t, o) {
-    const W = 0.3, SPAN = 1.4 * W, at = patch(o, W), SPIN = 0.42, press = (R) => Math.exp(-0.5 * ((R - 1) / (R > 1 ? 0.3 : 0.1)) ** 2);
+    const W = 0.3, SPAN = 1.4 * W, at = patch(o, W), SPIN = 0.42, q = M.qOfM(1), gap = M.gapDepth({ a: 5.2, q, amp: 1 }), top = M.trapOf(gap, 5.2, [], q).R;
+    const lnP = (R) => M.lnPressJS(top * R) + M.gapLnJS(top * R, gap, 5.2, q), most = lnP(1), press = (R) => Math.exp(lnP(R) - most);
     b.back = { a: [0.012, 0.018, 0.034], b: [0.03, 0.042, 0.07], haze: 0.5, stars: 0, glow: 0, flow: [0.02, 0.02] };
-    // (the gas, by its pressure: a bank of it along the orbit, steep to the gap's side)
+    // (the gas, by its pressure, the model's own (lnPressJS), over that at the ring: a bank of it along the orbit, steep to the gap's side)
     for (let i = 0; i < 110; i++) { const R = 1 + W * (2.7 * ((0.5 + 0.7548776662 * i) % 1) - 1.35), w = 2 * SPAN, a = ((w * ((0.5 + 0.5698402910 * i) % 1) + (Math.pow(R, -1.5) - 1) * SPIN * t) % w + w) % w - SPAN, p = at(R, a); b.add('puff', p[0], p[1], p[2] - 0.35, 0.34, { c: [0.34, 0.47, 0.78], a: 0.42 * press(R) * ss(SPAN, 0.7 * SPAN, Math.abs(a)), seed: i, heat: 0.3 }); }
     for (let i = 0; i <= 26; i++) { const p = at(1, SPAN * (i / 13 - 1)); b.add('glow', p[0], p[1], p[2] - 0.3, 0.24, { c: [0.5, 0.68, 1], a: 0.2 }); }
     for (let i = 0; i < 470; i++) {

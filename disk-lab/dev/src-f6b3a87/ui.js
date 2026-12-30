@@ -730,7 +730,7 @@ export class UI {
       spec.sw = ion ? SOURCES.map((k) => [ION_COLORS[k], w.src[k]]) : Object.entries(MHD).map(([k, col]) => [col, w.mhdKinds[k]]);
       $('.sw', key).replaceChildren(...spec.sw.map(([col, name]) => h('div', {}, h('i', { style: `background:${col}` }), name)));
     } else if (lay) {
-      const names = ['MRI', 'DEAD', 'ACC', 'BASE', 'WIND', 'WEAK'].concat(this.app.state.show.jet ? ['JET'] : [], this.e.model.state.env ? ['ENV'] : [], this.keyMag ? ['MAG', 'STREAM'] : []);
+      const names = (this.e.model.zoneDrawn() ? ['MRI'] : []).concat(['DEAD', 'ACC', 'BASE', 'WIND', 'WEAK'], this.app.state.show.jet ? ['JET'] : [], this.e.model.state.env ? ['ENV'] : [], this.keyMag ? ['MAG', 'STREAM'] : []);
       const rgba = (k) => `rgba(${hexRGB(LAYERS[k]).map((x) => Math.round(255 * x)).join(',')},${LAYERS.A[k] ?? 1})`;
       $('.sw', key).replaceChildren(...names.map((k) => h('div', {}, h('i', { style: `background:${rgba(k)}` }), w.lay[k])));
       spec.sw = names.map((k) => [rgba(k), w.lay[k]]);
@@ -784,8 +784,8 @@ export class UI {
     const full = on.length >= PL_MAX;
     body.append(list, h('div', { class: 'panelRow' },
       h('button', { type: 'button', class: 'chip', disabled: full, on: { click: () => this.setPlacing(true) } }, wm.place)),
-      // (which gaps are outside the tests of their formulas, while there are any: modelShown)
-      h('p', { class: 'note untested', role: 'status', hidden: true }),
+      // (which gaps are outside the tests of their formulas, and which have walls that the gas would not keep, while there are any: modelShown)
+      h('p', { class: 'note untested', role: 'status', hidden: true }), h('p', { class: 'note falls', role: 'status', hidden: true }),
       h('p', { class: 'note' }, full ? this.join(wm.full, note) : note));
   }
 
@@ -1131,11 +1131,11 @@ export class UI {
     const asym = $('#panel .asym input');
     if (asym) asym.checked = !!st.asym;
     if (document.querySelector('#panel .derived[data-g]')) {
-      const d = this.e.model.M.parDerived(), au = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
+      const d = this.e.model.M.parDerived(), z = this.app.numbers().elsasser, au = (v) => (v >= 10 ? String(Math.round(v)) : v >= 1 ? v.toFixed(2) : v.toPrecision(2));
       for (const p of document.querySelectorAll('#panel .derived[data-g]')) {
         const g = p.dataset.g;
         const Q = g === 'disk' && toomreLeast();
-        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), snow: au(this.e.model.snowLine()), t1: String(Math.round(this.e.model.tMidCut(1))), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
+        p.textContent = Q ? wp.disk({ m: String(+diskMass().toPrecision(2)), Q: Q.Q.toFixed(1), R: String(+Q.R.toPrecision(2)) }) : g === 'heat' ? wp.heat({ rTI: au(d.rTI), rHot: au(d.rHot), edge: au(d.edge), zone: d.zone, beta: au(d.betaSat), elsasser: z && { L: au(z.L), R: au(z.R), holds: z.L > 1 }, snow: au(this.e.model.snowLine()), t1: String(Math.round(this.e.model.tMidCut(1))), tTI: String(Math.round(this.e.model.M.PAR.tTI)) })
           : g === 'wind' && d.mdotStar != null ? wp.wind({ star: sci(d.mdotStar), mdot: sci(this.e.model.M.PAR.mdot), out: sci(d.mdotOut), rTI: au(d.rTI), rOut: this.app.numbers().rOut })
           : '';
         p.hidden = !p.textContent;
@@ -1174,12 +1174,15 @@ export class UI {
       if (document.activeElement !== rm) rm.value = String(sliderOfM(p[2]));
     }
     // (the planets whose gaps are outside the range in which the formulas were tested, named as their rows are: with the state's planets, and the parameters
-    // of the model that the picture shows)
-    const untested = $('#panel .untested');
-    if (untested) {
-      const out = st.planets.flatMap((p, i) => (p[1] && this.e.model.gapBeyond(p[0], p[2]).length ? [i + 1] : [])), text = out.length ? this.w.model.untested(out) : '';
-      if (untested.textContent !== text) untested.textContent = text;
-      untested.hidden = !text;
+    // of the model that the picture shows; and those on whose gaps' walls the gas's angular momentum falls outward, in that model with all its planets: a planet that is
+    // being moved is spoken of as the picture still has it)
+    const m = this.e.model, notes = { untested: (p) => m.gapBeyond(p[0], p[2]).length > 0, falls: (p, i) => !!m.planets[i] && m.gapFalls(m.planets[i]) };
+    for (const [k, is] of Object.entries(notes)) {
+      const note = $('#panel .' + k);
+      if (!note) continue;
+      const out = st.planets.flatMap((p, i) => (p[1] && is(p, i) ? [i + 1] : [])), text = out.length ? this.w.model[k](out) : '';
+      if (note.textContent !== text) note.textContent = text;
+      note.hidden = !text;
     }
   }
 
@@ -1880,11 +1883,11 @@ export class UI {
     this.starsShown();
     this.updateLabels(full);
     this.viewShown();
-    // (the magnetosphere's regions join the key as the eye comes within reach of them, and the envelope's leaves it with the model that has none; and the grey of the cut
+    // (the magnetosphere's regions join the key as the eye comes within reach of them, and the envelope's and the turbulent zone's leave it with the model that has none; and the grey of the cut
     // of the field's slip is in it while such a place is in the picture. In Learn the key is a graph: there is no line to bring)
     const { cut } = this.app.state, slip = cut?.kind && cut.q === 'mhd' && !this.app.story?.on;
-    const mag = (this.e.r.magVis || 0) > 0.5, env = !!this.e.model.state.env, out = !!slip && (full ? this.e.noField() : !!this.keyOut);
-    if (mag !== !!this.keyMag || env !== (this.keyEnv ?? true) || out !== !!this.keyOut) { this.keyMag = mag; this.keyEnv = env; this.keyOut = out; this.updateKey(this.app.faceMaps); }
+    const mag = (this.e.r.magVis || 0) > 0.5, env = !!this.e.model.state.env, zone = this.e.model.zoneDrawn(), out = !!slip && (full ? this.e.noField() : !!this.keyOut);
+    if (mag !== !!this.keyMag || env !== (this.keyEnv ?? true) || zone !== (this.keyZone ?? true) || out !== !!this.keyOut) { this.keyMag = mag; this.keyEnv = env; this.keyZone = zone; this.keyOut = out; this.updateKey(this.app.faceMaps); }
     if (this.app.state.look === 'co' && full) this.coKey();
   }
 

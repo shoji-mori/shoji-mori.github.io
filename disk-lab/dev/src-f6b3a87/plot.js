@@ -15,8 +15,6 @@ export { H, W };
 
 // How long a body `d` cm across takes from 5 au to the disk's inner edge, as the words have it (yr; kept for the model's values as they are); 100 km across: BIG, below
 const fell = new Map(), fallsIn = (d) => { if (fell.gen !== M.parGen) { fell.clear(); fell.gen = M.parGen; } if (!fell.has(d)) fell.set(d, F.descent(d / 2, 5, undefined, 24).years); return fell.get(d); };
-// Where a row of values turns from rising to falling: the index of the highest such place (-1: nowhere in it)
-export const topOf = (v) => v.reduce((k, x, i) => (x > v[i - 1] && x >= v[i + 1] && !(x <= v[k]) ? i : k), -1);
 const SHEET = {
   // the speed of gas that falls in and keeps its spin, and that of an orbit: as one meets the other at the disk's edge, 30 au
   birth(w) {
@@ -66,20 +64,19 @@ const SHEET = {
     for (const [a, name, dx, dy, anchor] of [[1e-3, w.dust, 7, -2, 'start'], [100, w.metre, 0, -15, 'middle'], [1e6, w.big, -7, -2, 'end']]) if (name) f.out.push(f[a === 100 ? 'followed' : 'dot'](a, time(a)), f.word(f.X(a) + dx, f.Y(time(a)) + dy, name, anchor));
     return f;
   },
-  // the gas's pressure at the midplane, over that at 5 au, with a Jupiter's gap at 5.2 au, and which way the pebbles go
+  // the gas's pressure at the midplane (the one that its rotation and the ring of pebbles follow: lnPressJS), over that at 5 au, with a Jupiter's gap at 5.2 au, and
+  // which way the pebbles go
   trap(w) {
-    const a = 5.2, q = M.qOfM(1), p = (r) => F.gas(r) * F.thick(r) / (r * r * r) * r, at5 = p(5), gap = M.gapDepth({ a, q, amp: 1 }), fn = (r) => p(r) / at5 * Math.exp(M.gapLnJS(r, gap, a, q));
-    // outside the planet, by hundredths of an au to the frame's end: where the pressure turns from rising to falling (the highest such place, or none), and the gap's floor
-    const END = 17, rs = Array.from({ length: Math.round(100 * (END - a)) }, (_, i) => a + 0.01 * i), v = rs.map(fn), k = topOf(v), floor = Math.min(...v.slice(0, k < 0 ? v.length : k));
-    // (the whole of the gap, and under its floor room for a word: a deeper one takes the axis down by whole decades)
-    const LO = 1.5e-4, down = Math.max(0, Math.ceil(Math.log10(6 * LO / floor)));
+    const a = 5.2, q = M.qOfM(1), p = (r) => Math.exp(M.lnPressJS(r) - M.lnPressJS(5)), gap = M.gapDepth({ a, q, amp: 1 }), fn = (r) => p(r) * Math.exp(M.gapLnJS(r, gap, a, q));
+    // its maximum outside the planet, where the model has the ring (trapOf; there is one at every setting of the page, from 6.8 to 13.5 au), and the gap's floor, the least between the two
+    const END = 17, top = M.trapOf(gap, a, [], q).R, floor = Math.min(...Array.from({ length: 200 }, (_, i) => fn(a + (top - a) * i / 200)));
+    // (the whole of the gap, and under its floor 12 px or more, room for a word: a deeper one takes the axis down by whole decades)
+    const LO = 1.5e-4, room = 12 / (H - T - B), down = Math.max(0, Math.ceil((room * Math.log10(30 / LO) - Math.log10(floor / LO)) / (1 - room)));
     const f = new Frame({ lo: 1.5, hi: END, at: [[2, '2'], [3, '3'], [5, '5'], [10, '10']] }, { lo: LO / 10 ** down, hi: 30, at: [...decades(-3 - down, -4), [0.001, '0.001'], [0.01, '0.01'], [0.1, '0.1'], [1, '1'], [10, '10']] }, w.orbit, w.press);
-    f.curve((r) => p(r) / at5, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 }); f.say(f.X(3.4), f.Y(p(3.4) / at5) - 7, w.smooth, 'start', 'ref');
-    if (k >= 0) {
-      // (the pebbles' way: from farther out, inward)
-      const y = f.Y(v[k]), x = f.X(rs[k]), from = f.X(Math.max(13.5, Math.min(1.35 * rs[k], END)));
-      f.out.push(`<path d="M${f1(from)} ${f1(y + 18)}H${f1(x + 9)}m4 -3l-4 3l4 3" stroke="${SOLID}" stroke-width="1.6"/>`, f.followed(rs[k], v[k], SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'));
-    }
+    f.curve(p, REF, { dash: true, w: 1.2 }); f.curve(fn, GAS, { n: 260 }); f.say(f.X(3.4), f.Y(p(3.4)) - 7, w.smooth, 'start', 'ref');
+    // (the pebbles' way: from farther out, inward)
+    const y = f.Y(fn(top)), x = f.X(top), from = f.X(Math.max(13.5, Math.min(1.35 * top, END)));
+    f.out.push(`<path d="M${f1(from)} ${f1(y + 18)}H${f1(x + 9)}m4 -3l-4 3l4 3" stroke="${SOLID}" stroke-width="1.6"/>`, f.followed(top, fn(top), SOLID), f.word(W - R + 1, y - 10, w.peak, 'end'));
     f.say(f.X(a), H - B - 5, w.planet, 'middle', 'ref');
     return f;
   },

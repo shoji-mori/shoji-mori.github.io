@@ -47,8 +47,8 @@
 // mid: on PEB_N points even in ln R from 0.05 to 100 au (farther for a disk of more than 30 au: pebSpan), the pebbles along the midplane relative to the smooth disk's, with their
 // own outer edge (pebbleAll x pebEdge: the old face's pebble line, rock where the midplane is warmer than 160 K and ice where it is colder, by data's own r, thick where they pile up,
 // where this is above 0.3 and inside 31 au). snow: the snow line's radius that the page tells (r: disk.js snowLine, where the pebbles pile up), and the line's branch that stands there (path: snowEdge)
-// radii: where the regions that the radius alone decides begin (the old thresholds): the thermally ionized disk inside 0.95 R_TI
-// (mriAmp > 0.5), the accretion layer where its weight on the upper side times accAmp passes 0.5, the weak turbulence beyond the
+// radii: where the regions that the radius alone decides begin (the old thresholds): the thermally ionized disk inside 0.95 R_HOT
+// (mriAmp > 0.5: disk.js turbEdge; 0, and so none, where that is inside the dust's edge: zoneDrawn), the accretion layer where its weight on the upper side times accAmp passes 0.5, the weak turbulence beyond the
 // middle of R_OT (outerAmp > 0.5). env: whether the disk has an envelope (the model's state.env): without one its region is not painted.
 
 import { M as MODEL_M, reachK } from '../model/disk.js';
@@ -71,7 +71,7 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 //   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
 
 // mhd (RG): how the magnetic field slips through the gas there (model/coupling.js): log10 of Ohm's diffusivity over Hall's, and of the ambipolar one's. The
-// model sets a field only where its disk has gas, by that gas's pressure. fieldR: the two radii (au) at which it has fallen to FIELD_MIN, 1/160,000 of the
+// model sets a field only where its disk has gas, by that gas's pressure and, in the hot, turbulent zone, by the turbulence's alpha. fieldR: the two radii (au) at which it has fallen to FIELD_MIN, 1/160,000 of the
 // field at 1 au: 0.064, inside the dust's edge, and 68.7 au by default, 566 for a disk of 300 au. Between them the slip is painted by its colours;
 // past the outer one, whatever the envelope and the wind have there, by a grey (GREYS.OUT; shaders.js mhdFace); within the inner one, about the axis, the colours stay,
 // which there are those of gas that the far ultraviolet reaches, whatever the field. In its other two channels (BA) the snow line
@@ -90,9 +90,10 @@ export function buildFace(F, D) {
   // (the lower side's fields, with the one-sided wind, and the asymmetry's share, the old asymF(): see the top)
   const low = F.low || null, S = low ? 2 : 1, fA = D.asymSm();
   const ion = new Float32Array(4 * N * S), mhd = new Float32Array(4 * N * S), env1 = perEnv(), fields = new Map();
-  // (the field of a radius: as strong all the way up. By steps of 0.01 in ln R, which show in neither ratio. FIELD_MIN where the model's own is less, and at the least and the
+  // (the field of a radius: as strong all the way up. By steps of 0.001 in ln R, which show in neither ratio: at the edge of the turbulent zone, where the field
+  // falls from the turbulence's own, it changes by up to two thirds over 0.01. FIELD_MIN where the model's own is less, and at the least and the
   // largest radius, both outside fieldR, is for the arithmetic alone, which divides by the field: nothing painted depends on it)
-  const rGas = 200 * reachK(M.ENV.RC), fieldOf = (R) => { const k = Math.round(100 * Math.log(Math.min(Math.max(R, 0.02), rGas))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 100)), FIELD_MIN)); return B; };
+  const rGas = 200 * reachK(M.ENV.RC), fieldOf = (R) => { const k = Math.round(1000 * Math.log(Math.min(Math.max(R, 0.02), rGas))); let B = fields.get(k); if (B === undefined) fields.set(k, B = Math.max(fieldAt(Math.exp(k / 1000)), FIELD_MIN)); return B; };
   const fieldEnd = (R0, R1) => { for (let i = 0; i < 48; i++) { const R = Math.sqrt(R0 * R1); if (fieldAt(R) > FIELD_MIN) R0 = R; else R1 = R; } return R0; }, fieldR = [fieldEnd(1, 0.02), fieldEnd(1, rGas)];
   const data = new Float32Array(4 * N), lay = new Float32Array(4 * N * S), flux = new Float32Array(4 * N * S);
   for (let j = 0; j < NV; j++) {
@@ -138,15 +139,15 @@ export function buildFace(F, D) {
       }
     }
   }
-  const w = D.accW()[0], RT = NONIDEAL.R_TI;
-  let lo = 0.75 * RT, hi = 1.15 * RT;
+  const w = D.accW()[0], RH = NONIDEAL.R_HOT;
+  let lo = 0.75 * RH, hi = 1.15 * RH;
   for (let it = 0; it < 50; it++) { const m = 0.5 * (lo + hi); if (w * M.accAmpJS(m) > 0.5) hi = m; else lo = m; }
-  const radii = [0.95 * RT, w > 0.5 ? hi : 1e9, 0.5 * (NONIDEAL.R_OT[0] + NONIDEAL.R_OT[1])];
+  const radii = [D.zoneDrawn() ? D.turbEdge() : 0, w > 0.5 ? hi : 1e9, 0.5 * (NONIDEAL.R_OT[0] + NONIDEAL.R_OT[1])];
   // (the same for the lower side's layer, by its own weight)
   let lowR = 1e9;
   if (low) {
     const wl = D.accW()[1];
-    let a = 0.75 * RT, b = 1.15 * RT;
+    let a = 0.75 * RH, b = 1.15 * RH;
     for (let it = 0; it < 50; it++) { const m = 0.5 * (a + b); if (wl * M.accAmpJS(m) > 0.5) b = m; else a = m; }
     if (wl > 0.5) lowR = b;
   }
@@ -254,14 +255,11 @@ export function faceAlpha(face, grid, q, C, o) {
   // (what ionizes the gas: the whole disk, and the wind and the envelope over it as thinly as on the regions' face. The slip the same, and as thinly in grey past the field's end)
   if (q === 4 || q === 5) { const thin = q === 4 ? LAYERS.A.ION : LAYERS.A.MHD, out = thin * sm(-11.5, -10.5, la) * kw; return (Math.max(at(face.lay, 0), -4 - xl) > 0 ? thin * kw + (out - thin * kw) * Math.min(hole, inner) : (out + (1 - out) * left) * hole) * reach; }
   if (q !== 3) return left * sm(-6, -4.5, xl) * Math.max(hole, o.magVis * sm(FACE_K.MAG_RT * 0.95, FACE_K.MAG_RT * 1.08, R)) * reach;
-  // (a disk without an envelope: nothing of its region, and the wind's by its own gas alone)
-  const bare = face.env === 0, E = bare ? 0 : LAYERS.A.ENV;
-  let al = E + (1 - E) * left;
+  // (a disk without an envelope: nothing of its region, and the wind's by its own gas alone. The envelope's by its own gas, what the wind leaves of it, and none in its cavity)
+  const bare = face.env === 0, cav = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r), env = bare || cav ? 0 : LAYERS.A.ENV * sm(-11.5, -10.5, le);
+  let al = env + (1 - env) * left;
   if (o.jet && az > FACE_K.JET[4] && R < Math.min(FACE_K.JET[0] + FACE_K.JET[1] * az, FACE_K.JET[2] + FACE_K.JET[3] * az)) al = LAYERS.A.JET;
-  else if (Math.max(at(face.lay, 0), -4 - xl) > 0) {
-    const env = az / r > FACE_K.CAV[0] * (1 - FACE_K.CAV[1] * (face.rc ?? MODEL_M.ENV.RC) / r) ? 0 : E * sm(-11.5, -10.5, la) * kw;
-    al = env + (LAYERS.A.WIND * kw - env) * (ex > 0 ? sm(-11.5, -10.5, bare ? lw : ldw) : 0);
-  }
+  else if (Math.max(at(face.lay, 0), -4 - xl) > 0) al = env + (LAYERS.A.WIND * kw - env) * (ex > 0 ? sm(-11.5, -10.5, bare ? lw : ldw) : 0);
   return al * hole * reach;
 }
 

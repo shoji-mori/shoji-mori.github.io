@@ -19,8 +19,10 @@ export const SPIN = { from: 10, to: 1 };
 const spinWay = (pic, run) => pic.memo('way', () => wayIn(SPIN.from, SPIN.to, run, (R) => Math.pow(R, 0.8), (R) => turnRate(R, 10, 13)));
 
 // ---- the MRI: how far apart the two parcels are (au) at the stage's time s: from too little to be seen, as fast as it grows at the most
-// (model/mhd.js FASTEST: e^(3/4) for each radian of the orbit, 0.8 of a turn all in all), and then held
-export const MRI = { R: 0.42, P: 13.5, wave: 0.25, most: 0.12, full: 11.6 };
+// (model/mhd.js FASTEST: e^(3/4) for each radian of the orbit, 0.8 of a turn all in all), and then held. At 0.14 au, inside the hot, turbulent zone as the model
+// has it by default (from the dust's edge, 0.08 au, to 0.21 au: disk3d-model.js R_HOT). Until 2026-12-30 at 0.42 au, when that zone went out to 0.66 au: every
+// length of this stage and of the next is a third of what it was, and their views a third as far (places.js)
+export const MRI = { R: 0.14, P: 13.5, wave: 0.0833, most: 0.04, full: 11.6 };
 export const apart = (s) => MRI.most * Math.exp(-FASTEST.rate * TAU / MRI.P * Math.max(0, MRI.full - s));
 // (a field line through the disk at the angle w about the star: straight, or bent by the two parcels it holds, one outward and behind, one inward and
 // ahead; a: how far out; a place on it at the height z)
@@ -88,38 +90,39 @@ export const PROCESSES = {
     pic.ring(MRI.R, 'orbit', 0.4, 1, [4, 5]);
     for (let k = n - 1; k >= 0; k--) {
       const hero = !k, w = end + spin * s + TAU * k / n, A = hero ? a : a * (0.45 + 0.5 * rnd(k, 1, 74)), f = hero ? 1 : 0.42;
-      pic.thread(Array.from({ length: 61 }, (_, j) => bent(pic, w, A, 0.36 * (j / 60 - 0.5) * 1.3)), (hero ? 1 : 0.5) * fade, hero ? 1.5 : 1, hero ? 1.6 : 1);
+      pic.thread(Array.from({ length: 61 }, (_, j) => bent(pic, w, A, 0.12 * (j / 60 - 0.5) * 1.3)), (hero ? 1 : 0.5) * fade, hero ? 1.5 : 1, hero ? 1.6 : 1);
       for (const [g, ink] of [[1, 'gas'], [-1, 'flow']]) {
         const P = bent(pic, w, A, g * MRI.wave / 4), R = MRI.R + g * A;
         // (its way: at the rate that its orbit has, which it has left behind or run ahead of)
         if (hero) pic.tail(Array.from({ length: 24 }, (_, j) => { const b = apart(s - 0.07 * j), q = bent(pic, end + spin * (s - 0.07 * j), b, g * MRI.wave / 4); return q; }), ink, 0.8 * fade, 2.4, true);
         pic.glow(P, hero ? 12 : 7, (hero ? 0.95 : 0.4) * fade, ink); pic.dot(P, hero ? 4.4 : 2.4, ink, f * fade);
-        if (hero && a > 0.045) { if (g > 0) pic.middle([P[0], P[1], P[2] - 0.055], o.words.outer, ink); else pic.word(P, o.words.inner, 13, ink); }
-        if (hero && a > 0.03) { const w1 = w - g * A / MRI.R, h = g * MRI.wave / 4, k1 = 0.35 * ss(0.03, 0.09, a); pic.arrow(pic.round(R, w1, h), pic.round(R, w1 + g * k1, h), 'field', 0.9 * fade); }
+        if (hero && a > 0.015) { if (g > 0) pic.middle([P[0], P[1], P[2] - 0.0183], o.words.outer, ink); else pic.word(P, o.words.inner, 13, ink); }
+        if (hero && a > 0.01) { const w1 = w - g * A / MRI.R, h = g * MRI.wave / 4, k1 = 0.35 * ss(0.01, 0.03, a); pic.arrow(pic.round(R, w1, h), pic.round(R, w1 + g * k1, h), 'field', 0.9 * fade); }
       }
       if (hero) pic.spot = pic.round(MRI.R, w, 0);
     }
-    if (s > 1.2 && a < 0.05) pic.word(bent(pic, end + spin * s, a, 0.19), o.words.line, 9);
+    if (s > 1.2 && a < 0.0167) pic.word(bent(pic, end + spin * s, a, 0.0633), o.words.line, 9);
     pic.tell = { turns: s / MRI.P, a, x: apart(s) / apart(0) };
   },
   // the MRI full grown: the lines a tangle that never rests, the gas by and by in, its angular momentum out
   eddy(pic, t, o) {
     const on = ss(0.2, 4, t), own = (R) => turnRate(R, MRI.R, MRI.P);
     for (let k = 0; k < 26; k++) {
-      const R0 = 0.2 + 0.52 * rnd(k, 1, 75), w0 = TAU * k / 26 + own(R0) * t, c = [1, 2, 3, 4].map((m) => [m, (0.6 + rnd(k, m, 76)) / m ** 0.8, TAU * rnd(k, m, 77), (0.5 + 0.5 * rnd(k, m, 78)) * (k & m ? 1 : -1)]);
-      const q = (z, d) => c.reduce((x, [m, g, p, v]) => x + g * Math.sin(TAU * m * z / 0.34 + p + d + v * t), 0), H = 0.085;
+      const R0 = 0.0667 + 0.1733 * rnd(k, 1, 75), w0 = TAU * k / 26 + own(R0) * t, c = [1, 2, 3, 4].map((m) => [m, (0.6 + rnd(k, m, 76)) / m ** 0.8, TAU * rnd(k, m, 77), (0.5 + 0.5 * rnd(k, m, 78)) * (k & m ? 1 : -1)]);
+      const q = (z, d) => c.reduce((x, [m, g, p, v]) => x + g * Math.sin(TAU * m * z / 0.1133 + p + d + v * t), 0), H = 0.0283;
       pic.thread(Array.from({ length: 49 }, (_, j) => { const z = H * (2 * j / 48 - 1), e = on * (1 - 0.65 * Math.abs(z / H)), R = R0 * (1 + 0.075 * e * q(z, 0)); return pic.round(R, w0 + 0.16 * e * q(z, 1.7), z); }), k % 4 ? 0.42 : 0.85, k % 4 ? 0.85 : 1.15);
     }
-    // (the gas and the lines go round as fast as each other at one radius, and the faster the nearer to the star)
-    const go1 = pic.memo('in', () => wayIn(0.78, 0.09, 1, (R) => R, own));
+    // (the gas and the lines go round as fast as each other at one radius, and the faster the nearer to the star. In to 0.055 au: the gas goes on past the dust's edge to
+    // the star's magnetosphere, 0.05 au)
+    const go1 = pic.memo('in', () => wayIn(0.26, 0.055, 1, (R) => R, own));
     for (let i = 0; i < 130; i++) {
       const T = 13, go = rnd(i, 1, 79) + t / T, turn = Math.floor(go), u = go - turn, a0 = TAU * rnd(i, turn, 80), v1 = 1.5 + 2 * rnd(i, 2, 79), p = TAU * rnd(i, 3, 79);
       const at = (v) => { const [R, ph] = go1(v), e = 0.05 * on * Math.sin(v1 * v * T + p); return pic.round(R * (1 + e), a0 + ph * T + 0.6 * Math.cos(v1 * v * T + p) * on * 0.12, 0.35 * Hof(R) * Math.sin(1.3 * v1 * v * T + 2 * p)); };
       pic.tail(Array.from({ length: 10 }, (_, j) => at(Math.max(0, u - 0.0085 * j))), 'flow', (0.3 + 0.55 * on) * ss(0, 0.06, u) * (1 - ss(0.93, 1, u)), 1.9, true);
     }
-    for (let k = 0; k < 6; k++) { const e = ((t / 5.4 + k / 6) % 1), r = 0.22 * Math.pow(1.35 / 0.22, e), c = 2.4 * k + own(r) * t * 0.6; pic.band(Array.from({ length: 21 }, (_, j) => pic.round(r, c + 0.8 * (j / 20 - 0.5))), 1.5, TURN, 0.6 * on * ss(0, 0.15, e) * (1 - ss(0.7, 1, e))); }
+    for (let k = 0; k < 6; k++) { const e = ((t / 5.4 + k / 6) % 1), r = 0.0733 * Math.pow(1.35 / 0.22, e), c = 2.4 * k + own(r) * t * 0.6; pic.band(Array.from({ length: 21 }, (_, j) => pic.round(r, c + 0.8 * (j / 20 - 0.5))), 1.5, TURN, 0.6 * on * ss(0, 0.15, e) * (1 - ss(0.7, 1, e))); }
     pic.spot = pic.round(MRI.R, -0.9 + own(MRI.R) * 0.2 * t);
-    if (t > 2) { pic.middle(pic.round(0.55, -1.15), o.words.inward, 'flow'); pic.middle(pic.round(0.92, -0.36), o.words.outward, 'turn'); }
+    if (t > 2) { pic.middle(pic.round(0.1833, -1.15), o.words.inward, 'flow'); pic.middle(pic.round(0.3067, -0.36), o.words.outward, 'turn'); }
   },
   // gas on field lines that lean outward and go round with the disk: flung up and out
   sling(pic, t, o) {
@@ -177,7 +180,7 @@ export const PROCESSES = {
 // what the dust layer shows under each (solids.js BED), and how much it dims the disk
 const SHEAR = { flux: 0.5, shade: [0.1, 0.32, 0.84, 0.4] }, CUT = { n: 0, shade: [0, 0, 0, 1] };
 export const BEDS = {
-  spin: { lo: 0.6, hi: 50, R0: 10, P: 13, ...SHEAR }, mri: { lo: 0.12, hi: 2.6, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.4 }, eddy: { lo: 0.12, hi: 2.6, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.3 },
+  spin: { lo: 0.6, hi: 50, R0: 10, P: 13, ...SHEAR }, mri: { lo: 0.04, hi: 0.87, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.4 }, eddy: { lo: 0.04, hi: 0.87, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.3 },
   sling: CUT, brake: CUT, tied: CUT, ohm: CUT, hall: CUT, ambi: CUT, zones: CUT
 };
 // what the cut's face brings out where a stage tells of one way in which the field slips (shaders.js mhdFace): Ohm's, Hall's, the ambipolar one, and where it hardly slips

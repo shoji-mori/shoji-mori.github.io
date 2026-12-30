@@ -15,8 +15,10 @@
 // place it reaches is its own. It is stopped by some 0.03 g cm^-2 (Perez-Becker & Chiang 2011: 0.01 to 0.1; Mori et al. 2019 take
 // 0.03 for the vertical column), here with the star's own rays behind 1 g cm^-2 as well, about what the same depth measures along
 // rays that graze the surface at 0.03, so that the outer disk in the crest's shadow and the gas behind the envelope are left out.
-// And where the gas is nearly as hot as the alkali metals need to ionize by its heat (the model's T_TI, 1000 K: the turbulent inner
-// disk inside R_TI) it needs no source: from 0.875 of it on, the midplane's temperature where the cut's regions begin that disk.
+// And where the gas is nearly as hot as the alkali metals need to ionize by its heat (the model's T_TI, 1000 K: the hot, turbulent inner
+// disk) it needs no source: from 0.875 of it on, which was the midplane's temperature where the cut's regions begin that disk while it reached
+// to R_TI. Since the accretion rate ends it farther in, at R_HOT (2026-12-30), the midplane is still at 1496 K at that edge, 0.213 au, and at
+// 875 K at 0.251 au: the heat's own region reaches a little past the turbulence's.
 //
 // How ionized the gas is (electrons, below) follows from the rate, the density and the temperature: the owner, 2026-12-25, "calculate
 // the distribution of the ionization degree properly, by the density model".

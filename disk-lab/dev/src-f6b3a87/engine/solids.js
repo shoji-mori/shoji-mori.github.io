@@ -372,8 +372,9 @@ const DRAW = {
   },
   // pebbles come in to the planet's outer gap edge, where the pressure is the highest, and stay; those inside have gone on to the star
   trap(pic, t, o) {
-    // (without a planet, for the visitor has taken it away: where a Jupiter's would be)
-    const p = o.planet, a = p ? p.a : 5.2, q = M.qOfM(1), Rt = p && p.trap && p.trap.R > a ? p.trap.R : M.trapOf(M.gapDepth({ a, q, amp: 1 }), a, [], q).R, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
+    // (without a planet, for the visitor has taken it away: where a Jupiter's would be; and so for a planet too light to have a pressure maximum, trap.s 0, whose
+    // trap.R is its wall's end: the picture's planet is a Jupiter, and pebbles gathered where the pressure only falls)
+    const p = o.planet, a = p ? p.a : 5.2, q = M.qOfM(1), Rt = p && p.trap && p.trap.s > 0 && p.trap.R > a ? p.trap.R : M.trapOf(M.gapDepth({ a, q, amp: 1 }), a, [], q).R, T = 26, spin = (R) => turnRate(R, 9, 11), kept = pic.memo('way', () => ({}));
     // (the way in ends where this planet's pressure peak is: worked out again when the planet is another or has moved)
     if (kept.to !== Rt) Object.assign(kept, { to: Rt, way: wayIn(3.7 * a, Rt, T * 0.6, (R) => Math.max(0.25, Math.min(1, (R - Rt) / 1.5 + 0.12)) * R, spin) });
     const { way } = kept;

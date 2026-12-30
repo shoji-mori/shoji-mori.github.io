@@ -15,8 +15,8 @@ import { wordsOf } from './story.js';
 const $ = (s, el = document) => el.querySelector(s);
 // How far from the star what a stage follows is as the stage begins, au: where its magnifier looks (engine/solids.js, each stage's spot). None
 // for those that show the whole from farther off, or another star
-export const WHERE = { matter: 14, unstable: 20.5, settle: 3, snow: 2.1, drift: 11, clump: 2.1, oligarch: 2.9, pebble: 5.2, gas: 5.2, trap: 8.7, migrate: 5.2, scatter: 20.2, impact: 0.83, moon: 1, ages: 1,
-  spin: 6, mri: 0.42, eddy: 0.42, sling: 2.8, brake: 3, tied: 5, ohm: 0.8, hall: 5, ambi: 5 };
+export const WHERE = { matter: 14, unstable: 20.5, settle: 3, snow: 2.1, drift: 11, clump: 2.1, oligarch: 2.9, pebble: 5.2, gas: 5.2, trap: 8.4, migrate: 5.2, scatter: 20.2, impact: 0.83, moon: 1, ages: 1,
+  spin: 6, mri: 0.14, eddy: 0.14, sling: 2.8, brake: 3, tied: 5, ohm: 0.8, hall: 5, ambi: 5 };
 // The line round the disk: |x/a|^N + |y/b|^N = 1, between an ellipse and the stage's own shape; how
 // wide the opening at its foot is (px to either side), for the words in it and the dock
 const N = 2.5, OPEN = 344;

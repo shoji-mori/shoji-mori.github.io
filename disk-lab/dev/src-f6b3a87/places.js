@@ -21,11 +21,12 @@ export const PLACES = [
   // dark channel between the pebbles' ring and the inner disk, both in the picture on an upright phone too; the old page's view, from
   // azimuth 160 across it, had it on plain darkness)
   // (2026-12-30: 1.28 times farther than until then, d 8.6 and fitW 2. The gap takes the thickness that the gas's temperature gives now and is
-  // half again as wide, its inner wall 6 au from the planet instead of 3.8: from the old distance an upright phone showed the gap alone)
+  // half again as wide, its inner wall's line up to 5 au from the planet and its top to 7, instead of 3.8: from the old distance an upright phone showed the
+  // gap alone)
   { id: 'planet', view: { p: 1, el: 32, az: 112, d: 11, tz: 0.3 }, fitW: 2.56, look: 'model', wavesOut: 2 },
   // (wavesOut: with the waves exaggerated the place is this many times farther, where they show (the old page's round 22u, the
   // owner's choice after a review of the stills, WAVES_OUT: its button changed next to nothing at the place's own distance))
-  // (the whole of the ring outside the planet's gap, some 16 au in radius, from the side the whole is seen from: the planet stands at the
+  // (the whole of the ring outside the planet's gap, some 15 au in radius, from the side the whole is seen from: the planet stands at the
   // right, clear of the ring's name)
   { id: 'mm', view: { el: 50, az: 0.61, d: 64 }, fitW: 18, look: 'mm' },
   { id: 'heat', view: { el: 6, az: -65, d: 2.4 }, fitW: 1.3, look: 'model', cut: { kind: 'half', q: 'T' } },
@@ -86,8 +87,8 @@ export const STAGES = [
 const SIDE_ON = { el: 27, az: 0.61 }, half = (q) => ({ kind: 'half', q });
 export const PROCESSES = [
   { id: 'spin', chapter: 0, view: { ...SIDE_ON, el: 40, d: 62 }, fitW: 16, see: [0.45, 0], names: ['star'] },
-  { id: 'mri', chapter: 1, view: { ...SIDE_ON, el: 34, d: 2.5 }, fitW: 0.66, see: [0.6, 0], names: [] },
-  { id: 'eddy', chapter: 1, view: { ...SIDE_ON, el: 34, d: 3.4 }, fitW: 0.9, see: [0.8, 0], names: [] },
+  { id: 'mri', chapter: 1, view: { ...SIDE_ON, el: 34, d: 0.833 }, fitW: 0.22, see: [0.6, 0], names: [] },
+  { id: 'eddy', chapter: 1, view: { ...SIDE_ON, el: 34, d: 1.133 }, fitW: 0.3, see: [0.8, 0], names: [] },
   { id: 'sling', chapter: 2, view: { ...SIDE_ON, d: 32 }, fitW: 6.6, see: [1, 0], cut: half('none'), names: ['star'], keep: ['wind', 'jet'] },
   { id: 'brake', chapter: 2, view: { ...SIDE_ON, d: 24 }, fitW: 5.6, see: [1, 0], cut: half('layers'), names: ['star'], keep: [] },
   { id: 'tied', chapter: 3, view: { ...SIDE_ON, d: 27 }, fitW: 6.6, see: [1, 0], cut: half('ion'), names: ['star'], keep: [] },
@@ -150,7 +151,7 @@ export const LANDMARKS = [
   { id: 'disk', size: 30, view: { d: 53.8 }, disk: 1 },
   { id: 'planet', size: 10, view: { d: 14 } },
   { id: 'snow', size: 1.2, view: { d: 4.2 } },
-  { id: 'mri', size: 0.69, view: { d: 2.4 } },
+  { id: 'mri', size: 0.22, view: { d: 0.78 } },
   { id: 'rim', size: 0.08, view: { d: 0.42 } },
   { id: 'mag', size: 0.05, view: { d: 0.15 } },
   { id: 'star', size: 0.0093, view: { d: 0.04 } }
