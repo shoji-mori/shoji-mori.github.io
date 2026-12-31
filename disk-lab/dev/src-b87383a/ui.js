@@ -784,8 +784,8 @@ export class UI {
     const full = on.length >= PL_MAX;
     body.append(list, h('div', { class: 'panelRow' },
       h('button', { type: 'button', class: 'chip', disabled: full, on: { click: () => this.setPlacing(true) } }, wm.place)),
-      // (which gaps are outside the tests of their formulas, and which have walls that the gas would not keep, while there are any: modelShown)
-      h('p', { class: 'note untested', role: 'status', hidden: true }), h('p', { class: 'note falls', role: 'status', hidden: true }),
+      // (which gaps are outside the tests of their formulas, which have walls that the gas would not keep, and which are one with a neighbour's, while there are any: modelShown)
+      ...['untested', 'falls', 'joined'].map((k) => h('p', { class: `note ${k}`, role: 'status', hidden: true })),
       h('p', { class: 'note' }, full ? this.join(wm.full, note) : note));
   }
 
@@ -1174,9 +1174,9 @@ export class UI {
       if (document.activeElement !== rm) rm.value = String(sliderOfM(p[2]));
     }
     // (the planets whose gaps are outside the range in which the formulas were tested, named as their rows are: with the state's planets, and the parameters
-    // of the model that the picture shows; and those on whose gaps' walls the gas's angular momentum falls outward, in that model with all its planets: a planet that is
-    // being moved is spoken of as the picture still has it)
-    const m = this.e.model, notes = { untested: (p) => m.gapBeyond(p[0], p[2]).length > 0, falls: (p, i) => !!m.planets[i] && m.gapFalls(m.planets[i]) };
+    // of the model that the picture shows; those on whose gaps' walls the gas's angular momentum falls outward, and those whose gaps are one with that of a
+    // neighbour still there, in that model with all its planets: a planet that is being moved is spoken of as the picture still has it)
+    const m = this.e.model, notes = { untested: (p) => m.gapBeyond(p[0], p[2]).length > 0, falls: (p, i) => !!m.planets[i] && m.gapFalls(m.planets[i]), joined: (p, i) => m.joins.some((j) => (j.i === i && st.planets[j.o]?.[1]) || (j.o === i && st.planets[j.i]?.[1])) };
     for (const [k, is] of Object.entries(notes)) {
       const note = $('#panel .' + k);
       if (!note) continue;

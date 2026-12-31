@@ -172,7 +172,7 @@ vec2 stands(vec3 c, float t) { return dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec
 float most(vec3 c) { return max(c.r, max(c.g, c.b)); }
 
 uniform sampler2D uTA, uTB, uTC;       // the cumulative tables (looks/*.js): body, skin, flow
-uniform sampler2D uDiskMap;            // the disk map (diskmap.js): the factors of the gas, of the skin, of the pebbles; the planets' waves alone (coWave)
+uniform sampler2D uDiskMap;            // the disk map (diskmap.js): r and b the factors of the gas and of the pebbles; a and g the planets' waves alone (coWave)
 uniform sampler2D uDiskMapZ;           // its second layer: the factors of the gas and of the skin here and a golden angle further round
 uniform float uZFrom;                  // from this radius out the pattern changes with height (au)
 uniform float uDmSpan;                 // ln of its outer end over its inner one (diskmap.js mapSpan)
@@ -612,18 +612,17 @@ void magLight(inout vec3 K, vec3 ro, vec3 rd, float jitter, vec2 cs, bool hit, v
 // optical depth. From 2048 steps a ray's steps are no longer halved, and from 4096 they lengthen, doubling every 1024 (the old's
 // CO_IT). The pebbles at the midplane absorb as a sheet, as the old's in this look (their vertical optical depth at 1.3 mm, uTB,
 // times the disk map's pebble factor, over |cos| of the ray's angle to the axis, at least 0.15). The disk map acts on the disk's
-// gas alone: its gas factor on the disk's share of the opacity, and the planets' waves on its velocity. A sound wave moves its gas
-// along its own way, and a planet's wave goes away from the planet on both sides of its orbit: a tightly wound one gives
-//   delta v_R = sgn(R - a) c_s delta Sigma / Sigma_0
-// (the review of build 43, by its reading of Rafikov 2002, appendix A, and Bollati et al. 2021, section 3.1): inward on the crest inside
-// the orbit, outward on the one outside. sgn(R - a) delta Sigma / Sigma_0, summed over the planets, is the map's fourth channel (coWave;
-// diskmap.js WAVE_GLSL): the waves as the model has them, without their emphasis and whatever the eye's distance, and no eddies. The push
-// here is half of that speed. The half is this page's choice: a linear wave would have 1, but the crest drawn for a giant planet is no
-// linear wave's, and its speed is not known to that precision. c_s is the gas's own where it is, sqrt(k T / (2.34 m_H)) at the line's
-// source as T (until 2026-12-30, as in the old, the drawn thickness's h v_K: 1.8 times it at the midplane at 10 au). It counts by the
-// disk's share of all the gas there by mass (looks/co.js: one fluid), of the disk without the waves, a first order: the wave's own gas is not
-// added to that share. (Until 2026-12-31 by the disk's share of the gas with CO.) The wave's motion around the star is
-// left out: that linear law has it as -c_s^2 delta Sigma / (R (Omega - Omega_p) Sigma_0), which cannot be carried to the orbit itself.
+// gas alone: its gas factor on the disk's share of the opacity, and the planets' waves on its velocity. On a planet's crest, which adds the
+// share delta to the gas's density, the gas goes by an isothermal simple wave's speeds,
+//   u = F sgn(R - a) c_s ln(1 + delta) outward, and v = u (c_s / v_K(R)) / |1 - (R / a)^1.5| along the rotation,
+// F taking them to 0 toward the planet (diskmap.js WAVE_GLSL: the law, its references and what it leaves out). The sums over the planets of
+// u / c_s and of v v_K / c_s^2 are the map's a and g (coWave): the waves as the model has them, without their emphasis and whatever the
+// eye's distance, and no eddies. c_s here is the gas's own where it is, sqrt(k T / (2.34 m_H)) at the line's source as T, not the smooth disk's
+// (until 2026-12-30, as in the old, the drawn thickness's h v_K: 1.8 times it at the midplane at 10 au). About the default planet, by the
+// midplane's temperature of the smooth disk, u and v are 0.124 and 0.036 km/s on the crest 1 au outside the orbit, 0.187 and 0.027 at 2 au,
+// 0.100 and 0.0055 at 5 au. They count by the disk's share of all the gas there by mass (looks/co.js: one fluid), of the disk without the
+// waves, a first order: the wave's own gas is not added to that share. (Until 2026-12-31 by the disk's share of the gas with CO; and until
+// that day u was half of c_s delta, whatever the distance from the planet, and v was left out.)
 // Nothing is marched outside the ellipsoid the line fades out at (R / 40, z / 30 au, times uCoR).
 //   The channel map (uCoMode 0): four velocities across a channel 0.25 km/s wide around uCoV, their mean intensity. The moments (1):
 // CO_N = 4 CO_Q velocities spread evenly over the ray's window, the velocities of its gas with line opacity in front of the opaque
@@ -641,18 +640,19 @@ uniform vec4 uCoMarch;                 // the march's tier (the old MARCH): the 
 const int CO_Q = 6;
 const float CO_SKIP = 6.0;             // a group of velocities more than this many widths outside a step's sweep is not updated
 const vec3 CO_IT = vec3(2048.0, 4096.0, 1024.0);
-const float CO_H0 = ${G(M.MODEL.H0)}, CO_CS2 = ${G(CO_CS2)};   // H = H0 R^1.25; c_s^2 = CO_CS2 T (km/s, K)
+const float CO_H0 = ${G(M.MODEL.H0)}, CO_CS2 = ${G(CO_CS2)}, CO_VK = ${G(M.PROBE.vK1)};   // H = H0 R^1.25; c_s^2 = CO_CS2 T (km/s, K); v_K = CO_VK R^-1/2 (km/s, au)
 float gCoEnv = 0.0;                    // the envelope's share of the line's gas at the last sample (see the steps' halving)
 // erf, to 1.5e-7 (Abramowitz & Stegun 7.1.26)
 vec4 erfA(vec4 x) {
   vec4 a = abs(x), t = 1.0 / (1.0 + 0.3275911 * a);
   return sign(x) * (1.0 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp(-a * a));
 }
-// the planets' waves at p: the excess of their crests, less than 0 inside a planet's orbit (the disk map's fourth channel; none past the
-// map's end)
-float coWave(vec3 p) {
-  float u = (log(max(length(p.xy), 1e-3)) - DM_LN0) / DM_SPAN;
-  return texture(uDiskMap, vec2(u, atan(p.y, p.x) / 6.2831853 + 0.5)).a * min(1.0 - smoothstep(0.98, 1.0, u), uDmK);
+// the planets' waves at p: the gas's speed on their crests outward, in c_s, and along the rotation, in c_s^2 / v_K, both less than 0 inside
+// a planet's orbit (the disk map's a and g: diskmap.js WAVE_GLSL; none past the map's end)
+vec2 coWave(vec3 p) {
+  float u = (log(max(length(p.xy), 1e-3)) - DM_LN0) / DM_SPAN, on = min(1.0 - smoothstep(0.98, 1.0, u), uDmK);
+  vec4 m = texture(uDiskMap, vec2(u, atan(p.y, p.x) / 6.2831853 + 0.5));
+  return vec2(on * m.a, on * m.g);
 }
 // the gas at p for the line along rd: (the line-centre opacity per au, the source, K, the velocity along rd, km/s, positive away from
 // the eye, the line's width, km/s)
@@ -665,13 +665,17 @@ vec4 coGas(vec3 p, vec3 rd) {
 #endif
   vec4 L = texture(uTA, uv), V = texture(uTV, uv);
   gCoEnv = L.w;
-  float R = max(length(p.xy), 1e-6), k = 0.0, wake = 0.0;
+  float R = max(length(p.xy), 1e-6), k = 0.0;
   if (L.x > -40.0) {
     k = exp(L.x) * (1.0 + L.z * (diskMapAt(p).r - 1.0));
-    wake = texture(uTC, uv).r * 0.5 * sqrt(CO_CS2 * L.y) * coWave(p);
+    // (the planets' waves, by the disk's share of the gas there: outward and along the rotation)
+    float cs = sqrt(CO_CS2 * L.y), share = texture(uTC, uv).r;
+    vec2 wave = coWave(p);
+    V.x += share * cs * wave.x;
+    V.y += share * cs * (cs * sqrt(R) / CO_VK) * wave.y;
   }
   vec2 eR = p.xy / R;
-  float u = (V.x + wake) * dot(eR, rd.xy) + V.y * (eR.x * rd.y - eR.y * rd.x) + (p.z < 0.0 ? -V.z : V.z) * rd.z;
+  float u = V.x * dot(eR, rd.xy) + V.y * (eR.x * rd.y - eR.y * rd.x) + (p.z < 0.0 ? -V.z : V.z) * rd.z;
   return vec4(k, L.y, u, max(V.w, 0.03));
 }
 // the old's geometric step at p

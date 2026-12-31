@@ -2,8 +2,12 @@
 // tools/extract-model.mjs), drawn on (ln R, phi) for the moment and the view: the turbulent factors of the gas's density, of the
 // irradiated skin's brightness (the corrugated surface's slopes toward the star and the shadows its crests cast, the planets'
 // wakes) and of the pebbles' surface density, and the planets' waves alone, for the speed at which they push the gas of the gas
-// line (the fourth channel: WAVE_GLSL; it held the starlight on each gap, the old gapLight, which this march does not read). The march
-// reads it once a step (diskMap in shaders.js), as the old march did.
+// line (WAVE_GLSL). The march reads it once a step (diskMap in shaders.js), as the old march did.
+//
+// Where they are: in the first layer r has the gas's factor, b the pebbles', a the waves' part along the radius and g their part along
+// the rotation; in the second, which every look reads for the gas and the skin, the factors of the two here and a golden angle on. (The
+// first layer's a held the starlight on each gap, the old gapLight, which this march does not read; its g the skin's factor, until
+// 2026-12-31, which nothing read there any more.)
 //
 // Compiled with TURB3D_OFF: the map of before the old round 18m, one pattern for the whole height of the disk. In the outer disk,
 // which is what is seen from the side, such a pattern stands up in pillars, so there it changes with height (as the old round 18m made
@@ -12,7 +16,7 @@
 // layer holds, for the march to read two planes at once, the gas's and the skin's factors here and a golden angle on.
 
 import { program, FULLSCREEN_VS, texture, target, freeTarget, bindTex, GLError } from './gl.js';
-import { M, planets, wakeFor, R_OUT_SPEC } from '../model/disk.js';
+import { M, planets, wakeFor, hGas, hillOf, R_OUT_SPEC } from '../model/disk.js';
 
 const { MODEL, PLANET, PLANETS, G } = M;
 const MAXP = PLANETS.MAX, GT_N = 2048, NO_CLUMPS = new Float32Array(16);
@@ -87,20 +91,40 @@ float armsOf(float R, float phi){
 }
 float waves(float R, float phi, float fp){ return (1.0 + wake(R, phi, fp)) * armsOf(R, phi) - 1.0; }
 `;
-// The planets' waves alone (the map's fourth channel), by which they push the gas of the gas line (shaders.js coGas). A sound wave moves
-// its gas along its own way, at c_s for each unit of density that it adds, and a planet's wave goes away from the planet on both sides: on
-// its crest the gas moves outward outside the orbit and inward inside it. So this is the excess of each planet's crest, delta Sigma /
-// Sigma_0 (wake1), with the sign of R - a, summed over the planets. It is the model's own: without the waves' emphasis (uWakeX), which is
-// the picture's; without their weakening for an eye far off (uWave holds their strength, where uPl's w has that in it) and the widening
-// of the crests by a pixel's footprint (fp 0; the map's own texels widen them still, and lower them: the default planet's by up to 5 %
-// where the map is 1024 of them wide, a planet's at 0.3 au by up to 11 %); and with none of the eddies, which the gas's factor holds too.
+// The planets' waves alone, by which they push the gas of the gas line (shaders.js coGas). A sound wave moves its gas along its own way, and
+// a planet's wave goes away from the planet on both sides of the orbit: on its crest the gas moves outward outside the orbit and inward
+// inside it. With delta = delta Sigma / Sigma_0, the excess of a planet's crest at R (wake1), the wave alone in gas at one temperature that
+// stood still before it (a simple wave: the Riemann invariant v - c_s ln Sigma, which comes from ahead of the crest, is the same on it) has
+//   u = F sgn(R - a) c_s ln(1 + delta)                      along the radius, outward,
+//   v = u (c_s / v_K(R)) / |1 - (R / a)^1.5|                along the rotation, faster where it is positive.
+// For a small delta ln(1 + delta) is delta, and the two are the linear, tightly wound wave's (Goodman & Rafikov 2001; Rafikov 2002, appendix
+// A; Bollati et al. 2021, arXiv:2103.00016, section 3.1): v = c_s^2 delta / (R |Omega - Omega_p|), with that wave's sign, faster outside
+// the orbit, where the wave overtakes the gas, and slower inside it.
+//   F = smoothstep(l, 2 l, |R - a|), l the greater of the gas's own thickness at the planet (hGas a, not the drawn one) and of the planet's
+// Hill radius, is this page's choice: nearer than l the gas goes by the planet's pull and has no wave that has formed yet, so none is
+// pushed there (and v's divisor, 0 at the orbit, is not reached); from 2 l on the law holds in full. Both speeds are a weak wave's:
+// near a planet of a Jupiter's mass, whose crest adds as much gas again, they are rough.
+//   The map keeps, summed over the planets, what does not depend on the gas's temperature: x: u / c_s and y: v / (c_s^2 / v_K(R)). Each by its
+// own, for neither can be had from the summed delta, nor one from the other: ln and the divisor are each planet's.
+// delta is the model's own: without the waves' emphasis (uWakeX), which is the picture's; without their weakening for an eye far off (uWave's
+// x holds their strength, where uPl's w has that in it; its y has l) and the widening of the crests by a pixel's footprint (fp 0; the map's
+// own texels widen them still, and lower them: the default planet's by up to 5 % where the map is 1024 of them wide, a planet's at 0.3 au by
+// up to 11 %); and with none of the eddies, which the gas's factor holds too.
 // (Until 2026-12-30 the march took that factor less 1 for the waves: the crest inside the orbit pushed the gas outward as well, the
-// emphasis and the eye's distance changed the gas's speed, and eddies without a planet pushed it outward.)
-const WAVE_GLSL = `uniform float uWave[MAXP];
-float waveOf(float R, float phi){
-  float s = 0.0;
-  for (int i = 0; i < MAXP; i++) { if (i >= uNP) break; s += sign(R - uPl[i].x) * wake1(vec4(uPl[i].xyz, uWave[i]), R, phi, 0.0, 0.0); }
-  return s;
+// emphasis and the eye's distance changed the gas's speed, and eddies without a planet pushed it outward. Until 2026-12-31 it was half of c_s
+// delta along the radius, the half this page's choice, right up to the orbit, and nothing along the rotation.)
+const WAVE_GLSL = `uniform vec2 uWave[MAXP];
+vec2 waveOf(float R, float phi){
+  float u = 0.0, v = 0.0;
+  for (int i = 0; i < MAXP; i++) {
+    if (i >= uNP) break;
+    float a = uPl[i].x, off = abs(R - a), l = uWave[i].y;
+    if (off <= l) continue;
+    float push = smoothstep(l, 2.0 * l, off) * sign(R - a) * log(1.0 + wake1(vec4(uPl[i].xyz, uWave[i].x), R, phi, 0.0, 0.0));
+    u += push;
+    v += push / abs(1.0 - pow(R / a, 1.5));
+  }
+  return vec2(u, v);
 }
 `;
 // ln of the map's outer end over its inner one, 0.05 au: 60 au, as the old engine has it, or twice the disk's radius where that is more (a
@@ -128,7 +152,7 @@ function source() {
   src = swapOnce(src, 'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wk));',
     'float sh = exp(-2.0 * max(0.0, wake(R - H0 * pow(R, 1.25), phi, fp) - wake(R, phi, fp)) - 0.3 * max(0.0, armsOf(R - H0 * pow(R, 1.25), phi) - armsOf(R, phi)));');
   src = swapOnce(src, '* exp(-dtau * shade) * (1.0 + 2.0 * wk) * sh', '* exp(-dtau * shade) * (1.0 + 2.0 * wake(R, phi, fp)) * pow(armsOf(R, phi), 0.5) * sh');
-  // (the waves' emphasis as wake1 is asked for it, and in the fourth channel the waves alone: WAVE_GLSL)
+  // (the waves' emphasis as wake1 is asked for it; the waves alone, WAVE_GLSL, have none)
   src = swapOnce(src, 'float wake1(vec4 pl, float R, float phi, float fp){', 'float wake1(vec4 pl, float R, float phi, float fp, float emph){');
   src = swapOnce(src, 'WAKE_A * exp(-ax / WAKE_L), uWakeX);', 'WAKE_A * exp(-ax / WAKE_L), emph);');
   src = swapOnce(src, 'wake1(uPl[i], R, phi, fp);', 'wake1(uPl[i], R, phi, fp, uWakeX);');
@@ -140,9 +164,10 @@ void main(){
   if (LNR_MIN + (gl_FragCoord.x + 2.0) / uMapRes.x * LNR_SPAN > log(uZFrom)) { mapAt(phi + ${G(+GOLDEN.toFixed(6))}); on = fragColor.rg; }
   mapAt(phi);
   float lnR = LNR_MIN + gl_FragCoord.x / uMapRes.x * LNR_SPAN;
-  vec2 h = holed(lnR);
-  fragColor = vec4(fragColor.rgb * h.xyx, waveOf(exp(lnR), phi));
+  vec2 h = holed(lnR), wave = waveOf(exp(lnR), phi);
+  fragColor.rgb *= h.xyx;
   fragAcc = vec4(fragColor.rg, on * h);
+  fragColor.a = wave.x; fragColor.g = wave.y;   // (the skin's factor is in the second layer; this one's place for it has the waves' part along the rotation)
 }`;
   return defs.reduce((s, d) => s.replace('#version 300 es\n', '#version 300 es\n#define ' + d + '\n'), src);
 }
@@ -195,12 +220,13 @@ export class DiskMap {
     const thermal = (p) => { const hp = MODEL.H0 * Math.pow(p.a, 0.25); return p.q / (hp * hp * hp); };
     const wakes = planets.map((p) => p.amp * (stir?.full ? 1 : wakeFor(cam.pos, p.a)) * Math.min(1, thermal(p)));
     const act = planets.filter((p, i) => p.d > 0 || wakes[i] > 0);
-    const pl = new Float32Array(4 * MAXP), wave = new Float32Array(MAXP);
+    const pl = new Float32Array(4 * MAXP), wave = new Float32Array(2 * MAXP);
     for (let i = 0; i < MAXP; i++) {
       const p = act[i];
       // (the planet's azimuth now, planetPhiOf, L7608: phi0 + Omega(a) t)
       pl.set(p ? [p.a, p.d, (p.phi0 + 0.5236 * Math.pow(p.a, -1.5) * time) % (2 * Math.PI), wakes[planets.indexOf(p)]] : [PLANET.A, 0, 0, 0], 4 * i);
-      wave[i] = p ? p.amp * Math.min(1, thermal(p)) : 0;   // (the same whatever the eye's distance: WAVE_GLSL)
+      // (the wave's strength, the same whatever the eye's distance, and how near the planet's orbit it pushes nothing, au: WAVE_GLSL)
+      if (p) wave.set([p.amp * Math.min(1, thermal(p)), Math.max(hGas(p.a) * p.a, hillOf(p))], 2 * i);
     }
     // (the model's parameters: R_TI, the eddies' span, R_HOT and the alphas, the old mpUpload's uMP)
     if (this.mpGen !== M.parGen) { this.mp = M.mpValues(); this.mpGen = M.parGen; }
@@ -233,7 +259,7 @@ export class DiskMap {
     gl.uniform1f(u.uPixA, pixA);
     gl.uniform1i(u.uNP, Math.min(act.length, MAXP));
     gl.uniform4fv(u.uPl, pl);
-    gl.uniform1fv(u.uWave, wave);
+    gl.uniform2fv(u.uWave, wave);
     gl.uniform2fv(u.uGapR, gapR);
     gl.uniform1f(u.uWakeX, wakeX);   // (the waves' emphasis, the old page's button: engine.js setWaves)
     gl.uniform1f(u.uZFrom, this.zFrom);

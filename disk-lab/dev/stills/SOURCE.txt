@@ -1,6 +1,5 @@
 Disk Lab stills: the places (fifteen since 2026-12-29) as the page shows them at first, with their names and keys, in Japanese and English, wide (2400 x 1200)
-and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-24: snow and heat by v2.5
-(commit f759b7a), mm and deadzone by v2.6 on 2026-12-28 (commits f42d3d8 and cbf32a6), core, cloud, proplyd, near, galaxy and solar by v2.6 on 2026-12-29 (commit 993837a), the others by v2.4 (commit 4ca7f33; v2.5 and v2.6 draw them alike). src/stills.js shows them.
+and tall (1200 x 1500). Drawn by this page's own engine on a GPU, 2026-12-31, all sixty by v2.6 (commit daa1c61). og.jpg is the place "whole" with w=1200&h=630 and the names off, made half as large. src/stills.js shows them.
 
 To make them again (from the repository's root, in a browser with WebGL 2 on a screen with 2 device pixels a CSS pixel):
   python3 ver2/tools/disk-lab-v2/serve.py --root . --port 8686 --save-dir DIR
@@ -10,63 +9,63 @@ To make them again (from the repository's root, in a browser with WebGL 2 on a s
   cwebp -q 86 -m 6 -sharp_yuv NAME.png -o disk-lab/stills/NAME.webp
 Then write the sums below anew (shasum -a 256 ./*.webp); to check them: grep webp SOURCE.txt | grep '^[0-9a-f]\{64\}' | shasum -a 256 -c
 
-0800a1a35c393de0bad6bcc9e1cceea470aa052f6d7566e006fcf8fbb1f81db4  ./afar-en-tall.webp
-0174880ca4ebc720463dbb8eff3960fad5af495edcfc765bed73dc3636ef3904  ./afar-en-wide.webp
-d73bebe7cd99972bdef08568eaeb5f76e031ec35760f3066000a3f1358084520  ./afar-ja-tall.webp
-ace9109515ef6f154d77d5d4e135ee74344ca6b2273738da98f3b3aa2686b0ac  ./afar-ja-wide.webp
-0363ed2227d5e49473885978f47dfcf19be6603af832630e102bccff0a7a2dfd  ./cloud-en-tall.webp
-626f899e083986c30d5187cfaf3028f611f7ea29fc5cccfba8ab2bed75240c4b  ./cloud-en-wide.webp
-00a17553962a9214926a98b98cf82dae26ad20d6853ca798b224521a76a260b0  ./cloud-ja-tall.webp
-c2cbe5810e30ccdccd259646e04e32dbbe9f53685917bef1b9660e5b558c39ec  ./cloud-ja-wide.webp
-37b9a03c3c6bcba4c73a98db98d2fd8e23ae7aebab88ec6c182d369ffb54127d  ./core-en-tall.webp
-56e598e3cc61e5181790d04d36e96b19099411dae9e01c13aa356dda0a67323e  ./core-en-wide.webp
-d72609fa38b1591fe7f8c0814f1fe7d7f417fb0c8b2d5715d71a2a7b90f9b321  ./core-ja-tall.webp
-6cced7e18792d47994d72660cde69091f99d4d6a7b1dd63a050edf82962495d6  ./core-ja-wide.webp
-c31d1b49e783156fd61cbe62e3f3bbad4a9ccca0fa922b0556bc8387b1e3cf0e  ./deadzone-en-tall.webp
-b41993c3ae7a331c16e18a7fe851e011bc820c597c15345cbfc467207196b8e5  ./deadzone-en-wide.webp
-19e4fe1320bcf3627d07ad62e30224445afaef22f94f6fb9606c08757373cd94  ./deadzone-ja-tall.webp
-cc21b8dc83123bda6e880e784f1598f7cb9652b63d07e3c369762cf45bc3af1d  ./deadzone-ja-wide.webp
+e089e4a1fab63bdd2a96f82d5d832320e07cdf61e1b76029c890ec59ece3611f  ./afar-en-tall.webp
+3af0344ba21c81a087f7c7d4406eb8ea5c91f5f9a107c889159d8a23019d3792  ./afar-en-wide.webp
+ed76409d37907d3dc504058c5fe1178809e2c750438b4fd1f09e809831255c5d  ./afar-ja-tall.webp
+ec86cff59d802437ea7d0e0991c18d7af83462124b23e433f8d6854c22e163a4  ./afar-ja-wide.webp
+2ec96f2934efe6b88a2bc0450fd0b67147b71a561d3ee03eaa83eddb4eabd701  ./cloud-en-tall.webp
+5fc88450dc02b9c3485c9b8b905f8d039a2ffcd1698a2920e8a6696ca6d5ec47  ./cloud-en-wide.webp
+46ad1a725c12562cbb3e30692849087d37d53425324c9a4a2db5a62631c4b0c5  ./cloud-ja-tall.webp
+cf0bf490339d7acd7901cb6d0c0c1c9b63b9f41d4ab223f79f54d780f680d5bb  ./cloud-ja-wide.webp
+a2f171ac2dcf45753b60710596084d906620ea612f03967683cace6f132d3615  ./core-en-tall.webp
+9029281e512a7e9f397ebe0fd83026f9e9104c9edf11ef13671473b9ffd40da2  ./core-en-wide.webp
+c8e5eb4b30e6b7f122afa92b26f7932e659970091b2755109d98b15943b7e290  ./core-ja-tall.webp
+cb196079182f810d59c732b2d3dac221b10f9414687ac2e0f470436b0299fc1d  ./core-ja-wide.webp
+19d66bcc479a06e85482838761d2c735352e9734b865db5d143a8859080d7b59  ./deadzone-en-tall.webp
+d0e52283e83d2f4de4ed484d72214f52e516117728218bcbf88ed9e581f1b4f6  ./deadzone-en-wide.webp
+c0e3af2750c53f686f3cd8e457ba2b49aa259c1fd659fcd2c9f24c43db65a7ec  ./deadzone-ja-tall.webp
+4a6da5f49bad6d02a9635f91903575108ae303d4ef8bedc711e30619347a6428  ./deadzone-ja-wide.webp
 e8826a62255a4a40796a3ceb6cfb34aa67cb8838c833b169902b94b5fea1c753  ./galaxy-en-tall.webp
 f1d6aa2ae0a5abf5d0ee15b069560a15a3915622879a3915afe2268309dfd1fd  ./galaxy-en-wide.webp
 d09140e0ab1766d484a1bce62fa6d4d6ff335b44cefe6a79913c7e16a0627d18  ./galaxy-ja-tall.webp
 1f5ed5dbf5814030402d96c69fb1846bbbcc1d5f350a4126d4d60fe655349135  ./galaxy-ja-wide.webp
-88f2f5473f87def809b71deaa148ab9b86f6683a90f64d5926845f056f2687ce  ./heat-en-tall.webp
-32e6bee56780f59120c44591f44024c179fd10488e69de92d082361538385172  ./heat-en-wide.webp
-dded518ced5eb32b18d1341d825fb8a123187efcd53ce3faa617c0441de6591c  ./heat-ja-tall.webp
-52e9f5afd107322302bb19a7ec155847e2d7cea53d3fe300cb21c42ea0a9efd7  ./heat-ja-wide.webp
-3c16b8ec0462713e7fe5e46410665b18cf063edc71f4bf4de580b934a4c71d62  ./mm-en-tall.webp
-d244e9a9c02417f7f53f0aab92902a46e256898efc9463e0c82e7214d9c4b8e9  ./mm-en-wide.webp
-b1dae3914e4399cf4b25832af4d1bdbe644c6626791d02383b6e5ac6e6cdd2f5  ./mm-ja-tall.webp
-d6db45c6c221de9443fe6f76e7c164735aeb2e1f7631cc4baa26e4ba7cd87ea7  ./mm-ja-wide.webp
+7888ed769daff052b9a58a606fc33de6658ff873a3ca58ab5c4e3bf9944f5fe7  ./heat-en-tall.webp
+17dee7060a3014551659f9c682d2c6b279d62c094981584902799467f79829ae  ./heat-en-wide.webp
+68a17c1b6b07f40bf1dcdfdb0329a41baaf3f63606ed4344475e1050a5b280ef  ./heat-ja-tall.webp
+d512056f573c4d672370f4b30f9db98426ff6084cd3cb195af2b43071371b932  ./heat-ja-wide.webp
+1348f14601bb49cbcf01161fb7d0cc84f523966632e1b6570609317c43083da7  ./mm-en-tall.webp
+cfa0778d30609f7666953a7736b5db3cb6f20a2798f0860238bd632ca4e9278b  ./mm-en-wide.webp
+91d4124f5604d9336cec770c5e18a256f3b98fcd202f1189501f78c1f6fcb4db  ./mm-ja-tall.webp
+053860c25632125715d22b7a7ffa5f42521a5a2ff2c8595edf3067c481379cec  ./mm-ja-wide.webp
 9ecc38d8877888589780752beb330d675cceb9358f71333f4b19b8c24dad8d99  ./near-en-tall.webp
 66ce230ee88555af3262556381ae72b0fa791ac323fe2def2813dbc2a6cc321a  ./near-en-wide.webp
 d87a444cd8876c311d9fe93f00578e2986d3e3e0e51e7ad39f56473f2282a39a  ./near-ja-tall.webp
 8f89e9d473e3cfd4dea256a986f1d48a1ca909541187c3aa11d3642ddf3cbb99  ./near-ja-wide.webp
-823e36410ce44d7df6737aace1491c4f52a80918309407521973f2aa09f2e602  ./planet-en-tall.webp
-ea6a728e39576a1905daf4aeef101867f34bd0256310bc07832deb2055fbd06a  ./planet-en-wide.webp
-81195382379d5024fbfb15964c52e34be1c7ee8d4b20c2238958777781114116  ./planet-ja-tall.webp
-77f9ce59356fb22fee7ff32f83f98a53ebf0f11209cfef9df8382bc5157cb18a  ./planet-ja-wide.webp
-ce0e3d38003e40b9c359809a4b1e0a2e8eafd07f4e32fee02d7fd94e7c66f1c0  ./proplyd-en-tall.webp
-47b7915db9ae751775ca11898f9849e16f498d8314aa7fe165db0a3ce9544b7f  ./proplyd-en-wide.webp
-4bc42cd2e8e40638893f43bbf1aa5913a45a96d5aa067a9ff0f8a8805b06baa8  ./proplyd-ja-tall.webp
-9d45b14dd313ef737953758eed5b5e8260c962d3625c5d8f7271e1d0bd05bc25  ./proplyd-ja-wide.webp
-cf624cefd380892c2044c79fa8d576f7f4cc885a2fc64899798b64d39f8a7507  ./snow-en-tall.webp
-80b56d618d721e9a7b70b9cbcae1903329af3fd8b7efab41bb8c50a8ef0f5b23  ./snow-en-wide.webp
-e5d664471dd6e100647e6ea4e86ef18d29f4f6bdeffc76474519e7ad5704b642  ./snow-ja-tall.webp
-23ee5101df7ba10c7e053f3400a7446c9f5fdf906676af79fa5a972af0408cdc  ./snow-ja-wide.webp
-4a730c4922d2c9e83ba93497114ababa38739d23f9a0dd413dcfc871722228fc  ./solar-en-tall.webp
-1ec66bb40a73d03b00f806d26e0833d15f360c68b993be43b948b6a9134e4c0d  ./solar-en-wide.webp
-c5bff01b90d8b0eed35cdc4ef01785ce5e18b5eb966ea1dd3890e81f338c5b76  ./solar-ja-tall.webp
-4aa475e5b4a93fc1bee4afae6b054e74d0b9524abc1f619ec7c7113b87e356d1  ./solar-ja-wide.webp
-3a3291e25f93466553743ed0a4689fbd679566fd907a0ed1437b54d010f2333b  ./star-en-tall.webp
-1bfa652dc74b715d48fe296842e6f5141af410983e47dc58063939db1acbe1f5  ./star-en-wide.webp
-0f6e9c2b5a5c8f84bd26353ac79ece6b39ae1e8eea858da7bd2919d5fa56cf6e  ./star-ja-tall.webp
-0b61cc8dc3c1de4aa28541a03cc0d30baea495328609da5aa1aa3001598f6b47  ./star-ja-wide.webp
-460a35f7c2acbc06bf96e5daaa37a1ad020f95c8e8203a8a2b9746fa2b0e3254  ./whole-en-tall.webp
-4120221192863ee2b10219ca11a696fddb772a2db48b427d2659c57b56dc83ce  ./whole-en-wide.webp
-2c325840af38f35d194647763294d0d32e7c4038c3dda44bc37b44e58e89d296  ./whole-ja-tall.webp
-e9eb9a19c88cc6efa28ed3a37ba1463366fd4da58ae954a13a16ea0dd13d6b89  ./whole-ja-wide.webp
-2099db78278e93e0184e07dbd614c056a6f27801597a174e1d67d62709b5702d  ./wind-en-tall.webp
-d16c484fc3a1c9ee940e2bd8d1c7c1e69d299e43b795e9a1f056daf9d39c4ad1  ./wind-en-wide.webp
-de2a7d62b406b722eedf0a70b2debdaff9b88d3c95ad363c596fd56383efa495  ./wind-ja-tall.webp
-2ea04c3eb61b051237c3b8261750e188678597d19b96c92f9e8b48f3b21342cf  ./wind-ja-wide.webp
+ab2ba3295ed95f45f89be82177475ffc7577922b2ae7fd5cd82447a6ab3e92d9  ./planet-en-tall.webp
+f94d75a9667fdaa964280bcdedd28debad5debad5e527821f0a64f55f9ab8092  ./planet-en-wide.webp
+0398d367747f41503cec6534e432e6f0f9879f304f2be3c16b11cd42822bb493  ./planet-ja-tall.webp
+2b0df70c25eb7d40e3c4f6ee2a0f0e3594cd07e815c9b7694fb03bf49b1c1603  ./planet-ja-wide.webp
+36a205d183c4758fb85e8ba99efcd935075499f37c40fe0b995613a1e56cde96  ./proplyd-en-tall.webp
+95283fbcbbcb129b5d37fe054494fd1bba095dc86ad4998e3859257c5d7ddd81  ./proplyd-en-wide.webp
+ffa32e05c13ffa1381221a319728cd4060152af31ec50ffc84e1a18d3ac6f3f8  ./proplyd-ja-tall.webp
+42df989e6e3b52b3dfd98db8d621a411d262313793610e395457eb44917db33c  ./proplyd-ja-wide.webp
+1716cbc694acf0919f4622b44051ed1d2444e9abeb9deaf4e9f8ddc51fabbe54  ./snow-en-tall.webp
+4d13144e8dce512f1343d88afc42551a92a5c65443132309009b9f3ccdeb0e12  ./snow-en-wide.webp
+a97c7521aad1ed4440cb35b013d3135849a0baaeeaf16b230ddac23e5dec6a6c  ./snow-ja-tall.webp
+3c81b0b624d09477253b182a8a6440ebab5a6ed94aef57b0ef0d3600b7da1184  ./snow-ja-wide.webp
+8d882e4ef3a671a9aa905a3d5802ff629524c3066cbb4975b90318ed2475eee2  ./solar-en-tall.webp
+5dce61e37e025bfedd9420930e0724f2feffcced79b5a74017b20a67c538aac9  ./solar-en-wide.webp
+23eeba0d692f64567ab30c526e83d7835a19d4d1474f631c4b63c3440d866112  ./solar-ja-tall.webp
+bdc2b2506e281b8cfcb17ac67c6dd961ae345106202f7060533368cc86629d9f  ./solar-ja-wide.webp
+7e7774f63f395656d6cceef64b000d6ab260aa3d9b41345af7171871fa480d23  ./star-en-tall.webp
+bbd00df3bf6c35dec80c534dda0016bf435c2d7caee95e3e2a7270ad5ff4dc62  ./star-en-wide.webp
+25cae5bda0bde55730f45a1ffa99a4c75fdd00fb13294f3e1f092be6135c1759  ./star-ja-tall.webp
+b1a1eb016e9d85d316d7abc4fe773e909e14a41ab179bf00b9ec24b6d1acc10e  ./star-ja-wide.webp
+a711d2b1c969f6e013475c77c4ed2f91c25a193714c6a052f726c1e312fead66  ./whole-en-tall.webp
+d180b9616d44eb768f15f7e1b17c07e5ea388b58540dffc6962c1e75b8ddb213  ./whole-en-wide.webp
+60cea460f6d4197534a825803843d728b23b172efd27e682f3032b727ec8af21  ./whole-ja-tall.webp
+943cfde0aa6a59d29377effb0d464925e9d92eaa0de6c5cad561b7c9834db2ba  ./whole-ja-wide.webp
+4c599c808bbcdd7ba99656f0cad8bf3430516b099dfab1639230505aaa7ec4fa  ./wind-en-tall.webp
+1aa3b95212051ab9e323aaedff01a0fc0da465fa565add563ec3e08a044f94d0  ./wind-en-wide.webp
+9b46871da7c2f4a627f58d90490cdb9ed9107e36d352e7dc9d6b032ac0473618  ./wind-ja-tall.webp
+2a482ded1ca7d423974a6c9146eda90fedb26c57b33989dc497f6473643d2b3b  ./wind-ja-wide.webp

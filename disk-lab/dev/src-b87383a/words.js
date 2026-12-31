@@ -234,7 +234,7 @@ export const WORDS = {
       optical: { label: '可視光', note: '可視光・近赤外線での見え方です。表層と風が散乱した星の光が見えます。' },
       mir: { label: '中間赤外', note: '中間赤外線での見え方です。温かい表層が光り、内側ほど明るく見えます。' },
       mm: { label: 'ミリ波', note: 'ミリ波での見え方です。赤道面に沈んだ小石の熱放射が見えます。' },
-      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。CO を想定した模式的な計算で、吸収の強さは仮定した値です。円盤では、上にあるガスが少ない高さと、低温で分子が塵に凍りつく所で、輝線を弱くしています。輝線の強さは、ガスの温度と吸収の強さから求めます(局所熱平衡とレイリー・ジーンズ近似)。特定の輝線の観測と、強度の値を直接比べることはできません。' }
+      co: { label: 'ガス輝線', note: 'ガスが出す輝線での見え方です。ドップラー効果により、ガスの動きが色と形に現れます。CO を想定した模式的な計算で、吸収の強さは仮定した値です。円盤では、上にあるガスが少ない高さと、低温で分子が塵に凍りつく所で、輝線を弱くしています。輝線の強さは、ガスの温度と吸収の強さから求めます(局所熱平衡とレイリー・ジーンズ近似)。特定の輝線の観測と、強度の値を直接比べることはできません。惑星の波がガスを動かす速さは、弱い波の理論から求めた値で、重い惑星の近くでは目安です。惑星のすぐ近くの流れ、惑星の周りの小さな円盤の回転、ギャップのまわりで上下に循環する流れは、計算に含めていません。' }
     },
     // the telescope's beam (engine/beam.js): the look panel's choice (how: what tells an instrument's rows apart) and its note, and the circle's name at the picture's lower right
     beam: {
@@ -311,7 +311,9 @@ export const WORDS = {
       // (list: the numbers of the planets whose gaps are outside the tests, disk.js gapBeyond)
       untested: (list) => `惑星 ${list.join('、')} のギャップは、式が数値計算で確かめられた範囲の外です。深さと幅は目安です。`,
       // (list: the numbers of the planets on whose gaps' walls the gas's angular momentum falls outward, disk.js gapFalls)
-      falls: (list) => `惑星 ${list.join('、')} のギャップの壁に、ガスの比角運動量(単位質量あたりの角運動量)が外向きに減る所があります。そこでは、流れが遠心力で不安定になるおそれがあります。`
+      falls: (list) => `惑星 ${list.join('、')} のギャップの壁に、ガスの比角運動量(単位質量あたりの角運動量)が外向きに減る所があります。そこでは、流れが遠心力で不安定になるおそれがあります。`,
+      // (list: the numbers of the planets whose gaps are one with a neighbour's, disk.js joins)
+      joined: (list) => `惑星 ${list.join('、')} のギャップは${list.length === 2 ? '' : '、隣の惑星のギャップと'}重なっています。近い惑星は、一つの広いギャップを作ることがあります。惑星の間に残るガスの量は不確かです。`
     },
     // the model's physical values (the old page's Model section, round 14a, its words; kept in the link only, not on the device,
     // and the outburst's snow line left out: this page has no outburst)
@@ -666,7 +668,7 @@ export const WORDS = {
       optical: { label: 'Visible', note: 'Appearance in visible and near-infrared light. The starlight scattered by the surface and the wind is visible.' },
       mir: { label: 'Mid-IR', note: 'Appearance in the mid-infrared. The warm surface glows and is brighter closer to the star.' },
       mm: { label: 'Millimetre', note: 'Appearance at millimetre wavelengths. The thermal emission of the pebbles settled at the midplane is visible.' },
-      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape. This is a schematic calculation for a line like those of CO, with an assumed opacity. In the disk the line is weakened at heights with little gas above, and where the gas is cold enough for the molecule to freeze onto the grains. The line intensity follows from the temperature and the opacity of the gas (local thermodynamic equilibrium and the Rayleigh–Jeans approximation). The intensities cannot be compared directly with observations of a particular line.' }
+      co: { label: 'Gas line', note: 'Appearance in an emission line of the gas. The Doppler effect shows the motion of the gas in colour and shape. This is a schematic calculation for a line like those of CO, with an assumed opacity. In the disk the line is weakened at heights with little gas above, and where the gas is cold enough for the molecule to freeze onto the grains. The line intensity follows from the temperature and the opacity of the gas (local thermodynamic equilibrium and the Rayleigh–Jeans approximation). The intensities cannot be compared directly with observations of a particular line. The speed at which the wave of a planet moves the gas is calculated with the theory of weak waves, and is a rough guide near a heavy planet. The flow close to a planet, the rotation of the small disk around it and the vertical circulation around a gap are not included.' }
     },
     beam: {
       title: 'Telescope resolution',
@@ -732,7 +734,8 @@ export const WORDS = {
       untested: (list) => (list.length === 1 ? `The gap of planet ${list[0]} is outside the range in which the formulas were tested against simulations. Its depth and width are rough guides.`
         : `The gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} are outside the range in which the formulas were tested against simulations. Their depths and widths are rough guides.`),
       falls: (list) => (list.length === 1 ? `The wall of planet ${list[0]}’s gap has a place where the gas’s specific angular momentum decreases outward. The flow there may be centrifugally unstable.`
-        : `The walls of the gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} have places where the gas’s specific angular momentum decreases outward. The flow there may be centrifugally unstable.`)
+        : `The walls of the gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} have places where the gas’s specific angular momentum decreases outward. The flow there may be centrifugally unstable.`),
+      joined: (list) => `The gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} overlap${list.length === 2 ? '' : ' those of their neighbours'}. Nearby planets can share one wide gap. The amount of gas left between them is uncertain.`
     },
     physics: {
       notes: { disk: 'When a value is changed, the temperature, the ionization and the wind change according to the model’s equations. The defaults follow the literature. Changed values are included in links.', wind: 'These set the angular momentum carried by the wind and the height of its base. λ changes the accretion rate and the mass loss by the wind at each radius. The height of the base changes the density there.' },
