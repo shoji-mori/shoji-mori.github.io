@@ -101,7 +101,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   const t0 = performance.now();
   const { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV, S = F.low ? 2 : 1;
   const reach = reachK(), [aR, aZ] = OBS.map((x) => x * reach);
-  const body = new Float32Array(4 * N * S), vel = new Float32Array(4 * N * S), sheet = new Float32Array(4 * NR);
+  const body = new Float32Array(4 * N * S), vel = new Float32Array(4 * N * S), mass = new Float32Array(4 * N * S), sheet = new Float32Array(4 * NR);
   // (the accretion layers' weights times their inflow, upper and lower, and their sum: the old uAcc, uAccV and ks, L4230; 2, 2
   // and 4 with the symmetric wind, 0, 4 and 4 with the asymmetry; fA, the asymmetry's share, the old asymF())
   const fA = asymSm(), wA = accW(), kA = accK(), wu = wA[0] * kA[0], wl = wA[1] * kA[1], ks = wu + wl;
@@ -175,7 +175,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
           const sh = MF.on ? c.sheet / Math.max(rhoD, 1e-30) : 1;
           vR = -Math.min(c.acc * c.cs * (wu * (sh * eu) + wl * (sh * el)), Math.sqrt(CO_CS2 * F.temp[k]));
         }
-        let v = [vR, vP, 0], T = F.temp[k];
+        let v = [vR, vP, 0], T = F.temp[k], sD = 1;
         // One fluid at each place, by assumption: streams that meet share their momentum, and the line's gas goes, and is as warm, as all the gas
         // there in the mean by mass, that of each component shown. What its CO does is no matter here, but for the opacity: the disk's gas
         // counts whole where its CO is ice or broken up too, and the wind's whole, not the share of it that bears CO. Neither a shock between
@@ -193,6 +193,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
           const vW = [F.wvR[k], F.wvP[k], F.wvZ[k]], m = mD + mW + rE;
           v = v.map((x, n) => (mD * x + mW * vW[n] + rE * vE[n]) / m);
           T = (mD * T + (mW + rE) * tSurf(rr)) / m;
+          sD = mD / m;
         }
         // the line's width, and the line-centre opacity of the CO (faded over the ellipsoid; none inside 0.9 MAG_RT of the axis)
         const w = Math.sqrt((CO_TH2 + CO_CS2 * alphaOf(c, zs)) * Math.max(T, 5));
@@ -203,6 +204,9 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
         body[k4 + 2] = rS > 0 ? rD / rS : 1;
         body[k4 + 3] = rS > 0 ? rE / rS : 0;
         vel[k4] = v[0]; vel[k4 + 1] = v[1]; vel[k4 + 2] = v[2]; vel[k4 + 3] = w;
+        // (the disk's share of the gas by mass, by which the planets' waves count in the one velocity: the march's coGas. The CO's share, body's
+        // third, is the opacity's: by it a wave did not move gas whose CO is ice or broken up, mixed as it is with gas that has some)
+        mass[k4] = sD;
       }
     }
   };
@@ -221,7 +225,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   return {
     tables: { body: { data: body, norm: [0, 0, 0, 0], w: NR, h: NV * S }, vel: { data: vel, norm: [0, 0, 0, 0], w: NR, h: NV * S },
       skin: { data: sheet, norm: [0, 0, 0, 0], w: NR, h: 1 },
-      flow: { data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 } },   // (none: the renderer binds a table to every slot)
+      flow: { data: mass, norm: [0, 0, 0, 0], w: NR, h: NV * S } },
     uniforms: { mode: 4, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: [1, 1, 1], occK: 0,
       star: 0, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax * reach, reach },
     comp,

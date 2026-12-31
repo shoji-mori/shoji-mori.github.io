@@ -67,7 +67,7 @@ export const denser = (R) => Hof(R) / (hGas(R) * R);
 export const rhoMid = (R) => PROBE.SIG1 * SigmaJS(R) / (Math.sqrt(2 * Math.PI) * hGas(R) * R * PROBE.au);
 
 // ---- the planets, L7591-7604 and planetUniforms L7955-7975 at rest (each planet's fade done: amp 1 when on) ----
-const planetObj = (a, on, i, m = 1) => ({ a, on, m, q: qOfM(m), phi0: PLANETS.PHI0(i), amp: 0, fade: 1.5, d: 0, dSet: -1, wake: 0, rim: null, trap: trapOf(0, a, [], qOfM(m)), light: new Float32Array(128) });
+const planetObj = (a, on, i, m = 1) => ({ a, on, m, q: qOfM(m), phi0: PLANETS.PHI0(i), amp: 0, fade: 1.5, d: 0, dSet: -1, wake: 0, trap: trapOf(0, a, [], qOfM(m)), light: new Float32Array(128) });
 const planetsFrom = (list) => {
   const out = [];
   for (const it of list || []) {
@@ -81,31 +81,58 @@ const planetsFrom = (list) => {
 };
 
 export let planets = [];
+// the neighbours whose gaps lie over each other and are joined to one, by how much and where (gapJoins, disk3d-model.js); each planet's own ln f, for gapLnAll
+export let joins = [];
+const own = new Float64Array(PLANETS.MAX);
 
 // the inner rim of a gap, L7646-7657: where z_s/R, the surface's angle seen from the star, peaks inside the gap; its shadow
 // ends where the outer wall climbs above that angle again (null when the gap is too shallow to cast one)
-function gapRim(d, a = PLANET.A, q = PLANET.Q) {
-  const [from, to] = gapK(a, q).ends, sA = (R) => Hof(R) * Math.sqrt(2 * Math.max(MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnJS(R, d, a, q), 1)) / R;
+// (ln: that of the gas's factor; far: how far out the wall is looked for, au. By default the planet's gap alone, to half as far again as its end)
+function gapRim(d, a = PLANET.A, q = PLANET.Q, ln = (R) => gapLnJS(R, d, a, q), far = a + 1.5 * (gapK(a, q).ends[1] - a)) {
+  const from = gapK(a, q).ends[0], sA = (R) => Hof(R) * Math.sqrt(2 * Math.max(MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + ln(R), 1)) / R;
   const dR = 0.0005 * a / PLANET.A;
   let R = Math.max(from, 0.5 * MODEL.R_IN), prev = sA(R);
   for (; R < a; R += dR) { const v = sA(R + dR); if (v < prev) break; prev = v; }
   if (R >= a) return null;
   const out = { R, th: prev, h: Hof(R) / R };
-  for (R += dR; R < a + 1.5 * (to - a) && sA(R) < out.th; R += dR);
+  for (R += dR; R < far && sA(R) < out.th; R += dR);
   out.end = R;
   return out;
 }
-const rims = () => planets.map((p) => p.rim).filter(Boolean);
+// The rims that shade: [{ k, rims: [{ R, th, h, end }] }], one case for planets by themselves, k = 1: the rim of each planet's gap alone. Two gaps that
+// are joined (v2, 2026-12-31) have no wall between them: the outer planet has no rim, and the shadow of the inner one's ends where the gas of all the
+// gaps climbs above it, beyond the outermost of the gaps that are joined on. With a share w of a join there are both cases, by the shares w and 1 - w
+// (and with two joins four), and the light is their mean in ln tau*. The rims are then in the order of their radii, whatever that of the planets: two
+// shadows that end near each other fade one after the other (lnTauLocJS)
+let lit = [];
+function rimCases() {
+  const alone = planets.map((p) => (p.d > 0 ? gapRim(p.d, p.a, p.q) : null)), far = ({ a, gap }) => a + 1.5 * (gap.ends[1] - a);
+  const from = (i, made) => {
+    let j = made.find((j) => j.i === i), end = far(planets[i]);
+    if (!j) return alone[i];
+    for (; j; j = made.find((n) => n.i === j.o)) end = Math.max(end, far(planets[j.o]));
+    return gapRim(planets[i].d, planets[i].a, planets[i].q, gapLnAll, end);
+  };
+  return joins.reduce((all, j) => all.flatMap((c) => [{ k: c.k * (1 - j.w), made: c.made }, { k: c.k * j.w, made: [...c.made, j] }]).filter((c) => c.k > 0), [{ k: 1, made: [] }])
+    .map(({ k, made }) => ({ k, rims: planets.map((_, i) => (made.some((j) => j.o === i) ? null : from(i, made))).filter(Boolean).sort((x, y) => (joins.length ? x.R - y.R : 0)) }));
+}
 
-// The planets as given ([a (au), on, m (Jupiter masses)]), each at rest: its gap at the profile's depth, its rim, its trap.
+// The planets as given ([a (au), on, m (Jupiter masses)]), each at rest: its gap at the profile's depth, their joins and rims, its trap.
 export function setPlanets(list = [[10, 1, 1]]) {
   planets = planetsFrom(list).map(([a, on, m], i) => planetObj(a, on, i, m));
   for (const p of planets) {
     p.amp = p.on ? 1 : 0;
     const d = gapDepth(p);
-    p.dSet = p.d = d; p.aSet = p.a; p.qSet = p.q; p.rough = false; p.gap = gapK(p.a, p.q); M.gapLight(p.a, p.q)(d, p.light); p.rim = d > 0 ? gapRim(d, p.a, p.q) : null;
+    p.dSet = p.d = d; p.aSet = p.a; p.qSet = p.q; p.rough = false; p.gap = gapK(p.a, p.q); M.gapLight(p.a, p.q)(d, p.light);
   }
-  planets.forEach((p) => { p.trap = trapOf(p.d, p.a, planets.filter((o) => o !== p && o.d > 0).map((o) => ({ a: o.a, d: o.d, q: o.q })), p.q); });
+  joins = M.gapJoins(planets);
+  lit = rimCases();
+  const traps = planets.map((p) => trapOf(p.d, p.a, planets.filter((o) => o !== p && o.d > 0).map((o) => ({ a: o.a, d: o.d, q: o.q })), p.q));
+  // (v2, 2026-12-31) one maximum of the pressure holds one ring: where the outer walls of two planets end at the same one, as those of a joined gap can, or
+  // that of a light planet in a heavy one's wall, the stronger trap keeps it, and of two alike the heavier planet's. Until then the ring was drawn twice
+  // there, with 7 times the smooth disk's pebbles for 2.65
+  const same = (t, o) => t.s > 0 && o.s > 0 && Math.abs(t.R / o.R - 1) < 1e-6, above = (t, o, p, n) => o.s - t.s || n.q - p.q || n.a - p.a;
+  planets.forEach((p, i) => { const t = traps[i]; p.trap = planets.some((n, m) => m !== i && same(t, traps[m]) && above(t, traps[m], p, n) > 0) ? { ...t, s: 0 } : t; });
   return planets;
 }
 setPlanets();
@@ -170,10 +197,14 @@ export function gapBeyond(a, m = 1) {
   return Object.keys(GAP_TESTED).filter((k) => is[k] < GAP_TESTED[k][0] || is[k] > GAP_TESTED[k][1]);
 }
 // Does the gas's angular momentum fall outward somewhere on the walls of this planet's gap, from the inner one's end, or the dust's inner edge, to the outer one's?
-// (p: one of `planets`, in the model as it is set.) Where it falls, gas does not stay on circular orbits (Rayleigh's condition): the gap would not keep this
-// shape, and the planets' panel says so (ui.js). A wall by itself meets the condition (GAP_BEND, disk3d-model.js), but not everywhere in this disk: where it lies
-// on the edge of the hot inner disk the gas is thicker than at the planet, out in the taper of the disk's own edge the taper's slope adds to it, and between two gaps
-// that meet a ridge of gas has a wall on each side (two Jupiters at 10 and 14.5 au). Of 62,592 single planets over the page's ranges (1 and 3 Jupiters at 48 orbits
+// (p: one of `planets`, in the model as it is set.) Where it falls, circular orbits are centrifugally unstable (Rayleigh's condition, for gas without friction, field
+// or buoyancy), and the planets' panel says so (ui.js). It does not tell how long the shape would last; and where it rises the wall can still be unstable, by
+// Rossby waves from about kappa^2 = 0.5 to 0.6 Omega^2 on (Chang & Youdin 2024, arXiv:2407.12722), which is not looked for here. A wall by itself meets the condition (GAP_BEND, disk3d-model.js), but not everywhere in this disk: where it lies
+// on the edge of the hot inner disk the gas is thicker than at the planet, out in the taper of the disk's own edge the taper's slope adds to it, and two gaps that meet
+// but are not joined to one (gapJoins, disk3d-model.js) can leave a ridge of gas with a wall on each side (two Jupiters at 10 and 17.5 au with a viscosity of 1e-4).
+// Of 872 pairs (14 of masses from 0.1 to 10 Jupiters, the inner one at 3, 5.2, 10 and 14 au, the outer one from the least distance that the page lets it have to 1.9
+// times that orbit) it falls by the two together for 48 with the usual viscosity, and for 338 with 1e-4, whose wider gaps meet from farther apart; until 2026-12-31,
+// while all gaps were added, for 337 and 385. Of 62,592 single planets over the page's ranges (1 and 3 Jupiters at 48 orbits
 // from 0.05 to 200 au, four sizes of the disk, luminosities, accretion rates and viscosities of the gap, three values of T_TI) it falls for 15,438: for 6,636 within
 // four times the hot disk's edge, for 3,366 whose outer wall is in the taper, and for 5,436 others, all of them outside the tests above: gaps of a low viscosity so
 // wide that the far wall stands in gas a sixth thicker than at the planet. Of the 8,151 within the tests it falls for 315 (204 on the edge, 111 in the taper).
@@ -193,11 +224,12 @@ export function gapFalls(p) {
 }
 
 // ln of the gaps at R, and the pebbles there relative to the smooth disk, L7617 and L7639
-// (gapLnJS's sum to the bit, with each gap's numbers at hand, p.gap: it looks them up by the planet's orbit and mass written out as a
+// (gapsLn's to the bit, with each gap's numbers at hand, p.gap: it looks them up by the planet's orbit and mass written out as a
 // text, at each of a million calls, a sixth of the time that the fields take)
 export function gapLnAll(R) {
   let s = 0;
-  for (const p of planets) if (p.d > 0 && R > p.gap.ends[0] && R < p.gap.ends[1]) s += Math.log(1 - p.d * M.gapShare(R, p.a, p.gap));
+  for (let i = 0; i < planets.length; i++) { const p = planets[i]; own[i] = p.d > 0 && R > p.gap.ends[0] && R < p.gap.ends[1] ? Math.log(1 - p.d * M.gapShare(R, p.a, p.gap)) : 0; s += own[i]; }
+  for (const j of joins) if (R > j.lo && R < j.hi) s += M.joinLn(j, R, own[j.i], own[j.o], j.s1, j.s2);
   return s;
 }
 // ---- the gas's rotation ----
@@ -217,7 +249,8 @@ export function gapLnAll(R) {
 // no circular orbit and the gas would flow off: no rotation, 0. That is nowhere about a planet where the taper has left more than a tenth of the gas: the
 // least found is 0.79 with one planet (62,592 cases: 1 and 3 Jupiters at 48 orbits, four sizes of the disk, luminosities, accretion rates and viscosities
 // of the gap, three values of T_TI) and 0.66 with four (20,000 systems drawn at random, also nearer to each other than the page lets planets be put; none has a
-// place without an orbit). Both are far outside the tests of the gaps' formulas (GAP_TESTED): 1e-6 solar masses a year keep the disk hot out to 0.7 au, and the
+// place without an orbit; that was with every gap added: in 1,600 drawn again on 2026-12-31 the least is 0.79 with neighbours' gaps joined, and 0.76
+// without). Both are far outside the tests of the gaps' formulas (GAP_TESTED): 1e-6 solar masses a year keep the disk hot out to 0.7 au, and the
 // gas at the inner wall, there, is twice as thick as at the planet, by whose thickness the wall is made; less than 1e-3 of it is left there with one planet, 2e-6
 // with the four. Within those tests it is 0.90 with one planet (8,151 of the cases) and 0.85 with four (500 of the systems). (Until the hot disk ended at R_HOT,
 // 2026-12-30, the least with one planet was 0.61: at that rate the hot gas reached to 1.9 au.) It is only far out in the disk's own taper, whose slope goes on steepening,
@@ -225,7 +258,7 @@ export function gapLnAll(R) {
 // 671 au with one of 300.
 export function rotation(R) {
   const h = hGas(R);
-  return Math.sqrt(Math.max(1 + h * h * M.pressSlopeJS(R, planets, h), 0));
+  return Math.sqrt(Math.max(1 + h * h * M.pressSlopeJS(R, planets, h, joins), 0));
 }
 // The temperature with the planets' gaps. The model's law (tInt4JS, tempJS) is of the radius and the height alone, and left a gap as
 // cold as the disk beside it. Two things change in one, each by the gas that is gone:
@@ -261,25 +294,35 @@ export const tMidAt = (R, lum = state.lum) => (gapLnAll(R) < 0 ? tempAt(R, 0, 20
 // and as the cut is painted, with the starlight that comes down to it where a gap is empty enough: by it there is ice at the midplane or none
 export const tMidCut = (R, lum = state.lum) => tempAt(R, 0, lnTauJS(R, 0), lum);
 
-export const pebbleAll = (R) => planets.reduce((f, p) => f * pebbleJS(R, p.d, p.a, p.trap, p.q), 1);
+// (the pebbles' gaps are joined where the gas's are, between the same two places, which lie on their floors too: those are a tenth wider)
+export const pebbleAll = (R) => {
+  const f = planets.reduce((f, p) => f * pebbleJS(R, p.d, p.a, p.trap, p.q), 1), left = (p, share) => Math.log(1 - p.trap.filt * share);
+  if (!joins.length) return f;
+  const at = (p) => left(p, M.gapShape(p.a + (R - p.a) / 1.1, p.a, p.q));
+  return f * Math.exp(joins.reduce((s, j) => { const p = planets[j.i], o = planets[j.o]; return s + M.joinLn(j, R, at(p), at(o), left(p, 1), left(o, 1)); }, 0));
+};
 
 // ln tau* toward the star, L8213-8225: with the planets' gaps, behind each inner rim at least that of the rim; beyond the crest of
 // the irradiated surface at least the crest's at the same angle
 export const lnTauLocJS = (R, z) => {
-  let x = MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnAll(R) - 0.5 * z * z / (Hof(R) * Hof(R));
-  const th = Math.abs(z) / R;
-  for (const rim of rims()) {
-    if (R <= rim.R || R > rim.end + 0.5) continue;
-    const xr = 0.5 * (rim.th * rim.th - th * th) / (rim.h * rim.h);
-    x += (Math.max(x, xr) - x) * (1 - ss(rim.end, rim.end + 0.5, R));
+  const x0 = MODEL.LNTAU1 - 1.25 * Math.log(R) - cutOut(R) + gapLnAll(R) - 0.5 * z * z / (Hof(R) * Hof(R)), th = Math.abs(z) / R;
+  let mean = 0;
+  for (const { k, rims } of lit) {
+    let x = x0;
+    for (const rim of rims) {
+      if (R <= rim.R || R > rim.end + 0.5) continue;
+      const xr = 0.5 * (rim.th * rim.th - th * th) / (rim.h * rim.h);
+      x += (Math.max(x, xr) - x) * (1 - ss(rim.end, rim.end + 0.5, R));
+    }
+    mean += k * x;
   }
-  return x;
+  return mean;
 };
 export const lnTauJS = (R, z) => Math.max(lnTauLocJS(R, z), xCrestJS(R, Math.abs(z)));
 
 // the height where ln tau* = lt, L8229-8241
 export const zOfTau = (R, lt) => {
-  if (rims().some((rim) => R > rim.R && R < rim.end + 0.5)) {
+  if (lit.some(({ rims }) => rims.some((rim) => R > rim.R && R < rim.end + 0.5))) {
     if (lnTauJS(R, 0) < lt) return NaN;
     let lo = 0, hi = 0.5 * R;
     for (let i = 0; i < 40; i++) { const m = 0.5 * (lo + hi); if (lnTauJS(R, m) > lt) lo = m; else hi = m; }
@@ -478,7 +521,8 @@ export const gapOwn = (p) => gapOpen(p) && p.d > 0.5;
 // below (about a disk of 10 au, whose pebbles end at 6.7 au, a Jupiter at 10 au has a gap in the gas and 3e-5 of the pebbles: nothing dark to see).
 export const laneOpen = (p) => gapOpen(p) && M.pebEdge(p.a) > 0.1;
 // The ring of pebbles outside it lies at the pressure maximum there, the trap, which only a planet above the pebble isolation mass makes
-// (trapOf), and only where the pebbles reach it, by their own outer edge as the fields have it (fields.js, pebEdge): down to a tenth of them
+// (trapOf), if the pressure rises enough to it (since 2026-12-31: by 0.07 in its logarithm for half a ring, at a planet's full depth and
+// mass), and only where the pebbles reach it, by their own outer edge as the fields have it (fields.js, pebEdge): down to a tenth of them
 // the crest of their millimetre light stands at the trap (in the page's disk of 30 au that of a Jupiter as far out as 15.5 au), at 0.04 no
 // more. In a disk of 10 au, whose pebbles end at 6.7 au, a Jupiter at 10 au has its trap at 13 au, with nothing in it.
 export const ringLies = (p) => p.trap.s > 0.5 && M.pebEdge(p.trap.R) > 0.1;
