@@ -11,6 +11,10 @@ import { labelPosition, tickSide } from './layout.js';
 import { nameShown } from './names.js';
 import { stamp } from './share.js';
 import { beamAu, beamAuText } from './engine/beam.js';
+import { PC } from './engine/surroundings.js';
+import { ION_COLORS } from './model/ionize.js';
+import { GREYS, LAYERS } from './engine/face.js';
+import { MARK_COLORS } from './engine/marks.js';
 
 const SANS = "Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif";
 const TEXT = '#e9edf3', TEXT2 = '#aeb6c3', TEXT3 = '#7d8796';
@@ -97,6 +101,13 @@ function drawLead(g, [x1, y1, x2, y2], mark, u) {
   g.restore();
 }
 
+// a text in lines as wide as w at most, broken after a space or a middle dot (not after a space that holds) or before a bracket, as the page breaks it there
+export function broken(g, text, w) {
+  const out = [''];
+  for (const part of text.match(/\(?[^ \u30fb(]+[ \u30fb]?|[ \u30fb(]/g)) { if (out.at(-1) && g.measureText((out.at(-1) + part).trimEnd()).width > w) out.push(part); else out[out.length - 1] += part; }
+  return out.map((l) => l.trimEnd());
+}
+
 // The key as the page draws it (style.css #key: 250 px wide, its padding, its rows), from the page's own spec of it (ui.js keySpec:
 // the title and its range's note, the bar's colours and numbers, or the regions' colours, the lines, the channel's velocity), at
 // (x, y) in picture px, its unit u; returns its box
@@ -118,7 +129,12 @@ function drawKey(g, spec, x, y, u) {
     rows.push({ kind: 'sw', y: hgt + u, items });
     hgt += u + (line + 1) * 18 * u - 4 * u + 7 * u;
   }
-  if (spec.lines && spec.lines.length) { rows.push({ kind: 'lines', y: hgt + 4 * u }); hgt += 4 * u + spec.lines.length * 18 * u - 3 * u; }
+  if (spec.lines && spec.lines.length) {
+    // (a row 18 px, 16 for each further line of its words)
+    let top = 0;
+    const items = spec.lines.map(([kind, name]) => { const text = broken(g, name, inner - 30 * u), it = { kind, text, top, h: (18 + 16 * (text.length - 1)) * u }; top += it.h; return it; });
+    rows.push({ kind: 'lines', y: hgt + 4 * u, items }); hgt += 4 * u + top - 3 * u;
+  }
   if (spec.vel) { rows.push({ kind: 'vel', y: hgt + 4 * u + 9 * u }); hgt += 22 * u; }
   hgt += 9 * u;
   g.fillStyle = 'rgba(14,17,25,.72)';
@@ -151,11 +167,10 @@ function drawKey(g, spec, x, y, u) {
       }
     } else if (r.kind === 'lines') {
       g.font = font(11.5 * u);
-      spec.lines.forEach(([kind, name], i) => {
-        const ly = ry + i * 18 * u + 9 * u, lx = x + px;
-        line(g, kind, lx, ly, 22 * u, u);
-        g.fillStyle = TEXT2; g.fillText(name, lx + 30 * u, ly);
-      });
+      for (const it of r.items) {
+        line(g, it.kind, x + px, ry + it.top + it.h / 2, 22 * u, u);
+        g.fillStyle = TEXT2; it.text.forEach((t, i) => g.fillText(t, x + px + 30 * u, ry + it.top + (9 + 16 * i) * u));
+      }
     } else if (r.kind === 'vel') {
       g.font = font(11.5 * u); g.fillStyle = TEXT2; g.fillText(spec.vel[0], x + px, ry);
       g.fillStyle = TEXT; g.textAlign = 'right'; g.fillText(spec.vel[1], x + px + inner, ry); g.textAlign = 'left';
@@ -163,16 +178,26 @@ function drawKey(g, spec, x, y, u) {
   }
   return { left: x, top: y, right: x + W, bottom: y + hgt };
 }
-// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the pebbles' two colours, the field)
+// the key's line samples (style.css #key .lines i: the starlight's depth, the snow line's dashes, the depths the sources reach (marks.js), the pebbles' two colours, the field, the two greys close to the star, and the thin one where the model has no field)
 function line(g, kind, x, y, w, u) {
   g.save();
   if (kind === 'dash') {
     g.fillStyle = 'rgba(10,13,24,.6)'; g.fillRect(x - u, y - 2.5 * u, w + 2 * u, 5 * u);
     g.fillStyle = '#6fd0ff'; for (let s = 0; s < w; s += 11 * u) g.fillRect(x + s, y - 1.5 * u, Math.min(7 * u, w - s), 3 * u);
+  } else if (kind === 'dec') {
+    g.fillStyle = ION_COLORS.cr; g.fillRect(x, y - 4.5 * u, w, 9 * u);
+    g.fillStyle = '#4e8a5e'; g.fillRect(x + 10 * u, y - 4.5 * u, 1.5 * u, 9 * u);
+  } else if (kind === 'deep') {
+    ['fuv', 'x', 'cr'].forEach((c, i) => { g.fillStyle = MARK_COLORS[c]; g.fillRect(x + 8 * i * u, y - 0.6 * u, 6 * u, 1.2 * u); });
   } else if (kind === 'peb') {
     g.fillStyle = 'rgba(10,13,24,.45)'; g.fillRect(x - u, y - 2 * u, w + 2 * u, 4 * u);
     g.fillStyle = '#b07a52'; g.fillRect(x, y - u, w / 2, 2 * u);
     g.fillStyle = '#e3f1ff'; g.fillRect(x + w / 2, y - u, w / 2, 2 * u);
+  } else if (kind === 'mag') {
+    [GREYS.MAG, GREYS.STREAM].forEach((c, i) => { g.fillStyle = c; g.fillRect(x + i * w / 2, y - 4.5 * u, w / 2, 9 * u); });
+  } else if (kind === 'out') {
+    g.fillStyle = GREYS.OUT; g.globalAlpha = LAYERS.A.MHD; g.fillRect(x, y - 4.5 * u, w, 9 * u); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = u; g.strokeRect(x + 0.5 * u, y - 4 * u, w - u, 8 * u);
   } else {
     g.strokeStyle = kind === 'fl' ? 'rgba(207,227,255,.6)' : '#fff3df'; g.lineWidth = (kind === 'fl' ? 1 : 1.5) * u;
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke();
@@ -180,13 +205,13 @@ function line(g, kind, x, y, w, u) {
   g.restore();
 }
 
-// A scale bar at the lower left: a round length (1, 2 or 5 times a power of ten, au) as long as it is at the point looked at, at
+// A scale bar at the lower left: a round length (1, 2 or 5 times a power of ten, au, or pc from a tenth on, kpc from a thousand) as long as it is at the point looked at, at
 // most 150 of the lettering's units (a larger lettering a longer bar, as true to the picture), its length named above it
 function drawScale(g, ui, x, y, k, u) {
   const e = ui.e, cssPerAu = e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360));
-  const most = 150 * u / k / cssPerAu, p = Math.pow(10, Math.floor(Math.log10(most)));
-  const len = [5, 2, 1].map((m) => m * p).find((L) => L <= most) || p, w = len * cssPerAu * k;
-  const name = (len >= 1 ? String(len) : String(+len.toPrecision(1))) + ' au';
+  const au = 150 * u / k / cssPerAu, [unit, of] = au >= 1e3 * PC ? [1e3 * PC, 'kpc'] : au >= 0.1 * PC ? [PC, 'pc'] : [1, 'au'], most = au / unit, p = Math.pow(10, Math.floor(Math.log10(most)));
+  const len = [5, 2, 1].map((m) => m * p).find((L) => L <= most) || p, w = len * unit * cssPerAu * k;
+  const name = (len >= 1 ? String(len) : String(+len.toPrecision(1))) + ` ${of}`;
   g.save();
   g.strokeStyle = 'rgba(236,240,246,.9)'; g.lineWidth = 1.5 * u; g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 3 * u;
   g.beginPath(); g.moveTo(x, y - 5 * u); g.lineTo(x, y); g.lineTo(x + w, y); g.lineTo(x + w, y - 5 * u); g.stroke();
@@ -202,9 +227,9 @@ function drawScale(g, ui, x, y, k, u) {
 // foot on the scale bar's line, up to the scale bar's own longest (150 CSS px; beyond, its size alone), and its size in au on the
 // scale bar's baseline; while the beam is on in an observed look.
 function drawBeam(g, ui, x, y, k, u, occupied) {
-  const st = ui.app.state, au = st.beam ? beamAu(st.look) : 0;
+  const st = ui.app.state, au = beamAu(st.look, st.beam);
   if (!au) return '';
-  const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look)} au`;
+  const e = ui.e, d = au * k * e.size.css.h / 2 / (e.view.d * Math.tan(e.fov * Math.PI / 360)), name = `${ui.w.beam.mark} ${beamAuText(st.look, st.beam)} au`;
   g.save();
   if (d <= 150 * u) {
     const r = Math.max(d, k) / 2;

@@ -12,13 +12,24 @@
 // + above and - below: r0Of, diskHeights, fieldRP), and below every other line is drawn, at LOW_LINES of the brightness, the
 // weaker wind of a field aligned with the rotation.
 //
+// In the hot, thermally ionized inner disk (inside about R_HOT) the gas is well coupled to the field and turbulent by the magnetorotational
+// instability, and the field there is a tangle, not the smooth threads of the laminar disk (the owner, 2026-12-24: "in the turbulent
+// region the lines inside the disk are a jumble"). The lines whose feet lie there wander about their mean shape between the disk's two
+// surfaces (wander): a sum of a few waves of the height, 1.2 to 5 H long, that turn the line back on itself, the strongest along
+// the rotation, where the shear draws the field out, and change within a few orbits. An illustration of the state, not a simulation.
+// (With the accretion rate by default that disk ends at 0.21 au. The feet begin at 0.2: only the innermost, at 0.23 au, stands where a part of the gas, a
+// fifth, is turbulent, and its lines wander by as much. The tangle shows with a higher rate, and in the plane of a cut: shaders.js tangle.)
+//
+// The snow line's ring, when the names are on and no cut is open: a dashed circle at the midplane, which its name points to
+// (names.js), so that seen from above the name has a ring to name.
+//
 // Close to the star, its own lines too (the old drawMag, L7033-7220): closed loops of its tilted dipole, and in the two curtains of
 // falling gas the lines it falls along, from the disk's inner edge to the star. They turn with the star.
 
-import { M, pebbleAll, planets, state, asymSm, asymS } from '../model/disk.js';
-import { PEB_IN, pebInner } from './fields.js';
+import { M, pebbleAll, planets, state, asymSm, asymS, tMidCut } from '../model/disk.js';
+import { PEB_IN, pebInner, pebReach } from './fields.js';
 
-const { MODEL, BP, ss, zBase, r0Of, diskHeights, chiS, bpOf, fieldRP, cutOut, xCrestJS, phaseWind, tMidJS, pebEdge, SigmaJS, sobol2 } = M;
+const { MODEL, BP, ss, zBase, r0Of, diskHeights, chiS, bpOf, fieldRP, cutOut, xCrestJS, phaseWind, pebEdge, SigmaJS, sobol2, mriAmpJS, Hof } = M;
 
 const NL = 28, NB = 48;
 const U_MAX = 1 + 0.36 * 1.4, uOf = (a) => (a <= 1 ? a : 1 + 0.36 * (a - 1)), aOf = (u) => (u <= 1 ? u : 1 + (u - 1) / 0.36);
@@ -54,7 +65,7 @@ function makeLines() {
   for (let i = 0; i < NL; i++) {
     const [u1, u2] = sobol2(i + 1);
     const Rf = 0.2 * Math.pow(25 / 0.2, u1), phi0 = 2 * Math.PI * u2;
-    lines.push({ Rf, phi0, side: 1, k: () => 1 }, { Rf, phi0, side: -1, k: i % 2 === 0 ? (a) => 1 - a + LOW_LINES * a : (a) => 1 - a });
+    lines.push({ foot: i, Rf, phi0, side: 1, k: () => 1 }, { foot: i, Rf, phi0, side: -1, k: i % 2 === 0 ? (a) => 1 - a + LOW_LINES * a : (a) => 1 - a });
   }
   return lines;
 }
@@ -72,15 +83,15 @@ const LOOPS = [0.6 * RT, RT].map((L) => dipole(L)), FALLING = dipole(RT * (1 + D
 const DPH = Math.PI / 9;   // (the falling gas's lines: 20 degrees apart, where the curtain is dense)
 
 // The optical depth across the pebbles' sheet (in the old sheetT, L7245-7257) at radii even in ln R, from its inner end (as the picture
-// draws it: fields.js pebInner) to the wind's last radius: thousands of points a frame look through the sheet, and what it takes to find its depth is the model's functions
+// draws it: fields.js pebInner) to its outer one (pebReach): thousands of points a frame look through the sheet, and what it takes to find its depth is the model's functions
 // of the radius alone (the planets' rings, the snow line's temperature). Kept for the model it was made for.
-const SHEET = { t: new Float64Array(2048), x0: 0, k: 0, gen: -1, planets: null, lum: NaN };
+const SHEET = { t: new Float64Array(2048), x0: 0, k: 0, end: 0, gen: -1, planets: null, lum: NaN };
 function sheetNow() {
   const S = SHEET, n = S.t.length;
   if (S.gen === M.parGen && S.planets === planets && S.lum === state.lum) return S;
-  S.x0 = Math.log(PEB_IN[0] * MODEL.R_IN); S.k = (n - 1) / (Math.log(M.RB_JS) - S.x0);
+  S.end = pebReach(); S.x0 = Math.log(PEB_IN[0] * MODEL.R_IN); S.k = (n - 1) / (Math.log(S.end) - S.x0);
   for (let i = 0; i < n; i++) {
-    const R = Math.exp(S.x0 + i / S.k), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, tMidJS(R, state.lum));
+    const R = Math.exp(S.x0 + i / S.k), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, tMidCut(R));
     const tau = MODEL.K_D * MODEL.SD0 * SigmaJS(R) * pebEdge(R) * pebbleAll(R) * (0.5 + 0.5 * ice);
     S.t[i] = tau * pebInner(R, tau);
   }
@@ -88,9 +99,38 @@ function sheetNow() {
   return S;
 }
 
+// A turbulent line's wander about its mean shape: its waves, drawn from the foot's number alone, so that a foot's two lines, up and
+// down, are one line across the midplane and every visit sees the same
+const TANGLE = { N: 72, WAVES: 6, R: 0.9, PHI: 4.5, Z: 0.6, B: 2 };   // samples a side; waves; the r.m.s.-like sizes in H; the least light
+export const RING = { N: 144, COLOR: '#6fd0ff', RANGE: [1.2, 30] };              // the snow line's ring: chords; its colour (the cut's isotherm's); the eye's distances
+function tangleOf(foot, Rf) {
+  let a = (foot + 1) * 0x9e3779b1 >>> 0;
+  const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const waves = Array.from({ length: TANGLE.WAVES }, (_, i) => {
+    const k = 1.2 * Math.pow(5 / 1.2, (i + rnd()) / TANGLE.WAVES);   // rad per H
+    return { k, a: Math.pow(k, -0.6), w: (0.15 + 0.25 * rnd()) * Omega(Rf) * (rnd() < 0.5 ? -1 : 1), p: [rnd(), rnd(), rnd()].map((x) => 2 * Math.PI * x) };
+  });
+  const n = Math.sqrt(waves.reduce((s, v) => s + v.a * v.a, 0) / 2);
+  waves.forEach((v) => { v.a /= n; });
+  return { waves, H: Hof(Rf), top: zBase(Rf), amp: mriAmpJS(Rf) };
+}
+// how far the line is off its mean place at the signed height z (au) and the clock's time: in radius, along the rotation, in height
+// (au); none at the disk's surfaces, where the wind takes the line over
+export function wander(T, z, time) {
+  const w = T.amp * T.H * (1 - ss(0.6, 1, Math.abs(z) / T.top)), y = z / T.H, d = [0, 0, 0];
+  if (!(w > 0)) return d;
+  for (const v of T.waves) for (let i = 0; i < 3; i++) d[i] += v.a * Math.sin(v.k * y + v.p[i] + v.w * time);
+  return [d[0] * w * TANGLE.R, d[1] * w * TANGLE.PHI, d[2] * w * TANGLE.Z];
+}
+
 // a line's samples (shapeLines, L6976-6995) for s, the asymmetry's signed share on the line's face (0: the wind symmetric)
 function shapeLine(L, s = 0) {
-  const ZTOP = M.ZB_JS, zb = zBase(L.Rf), r0 = r0Of(L.Rf, s), inDisk = diskHeights(L.Rf, s), CHI_S = chiS(bpOf(L.Rf));
+  const ZTOP = M.ZB_JS, zb = zBase(L.Rf), r0 = r0Of(L.Rf, s), CHI_S = chiS(bpOf(L.Rf));
+  // (the turbulent ones take many more samples inside the disk, for their wander)
+  const mri = mriAmpJS(L.Rf) > 0.02;
+  L.tg = mri ? tangleOf(L.foot, L.Rf) : null;
+  const inDisk = mri ? Array.from({ length: TANGLE.N }, (_, i) => zb * i / TANGLE.N) : diskHeights(L.Rf, s);
+  L.nt = mri ? inDisk.length : 0;
   const chiEnd = Math.min(Math.max((ZTOP - zb) / r0, 0.5), BP.CHIMAX);
   L.r0 = r0; L.pts = [];
   for (let j = 0, k = 0; ; j++) {
@@ -99,7 +139,9 @@ function shapeLine(L, s = 0) {
     else { if (k >= CHI_S.length) break; chi = Math.min(CHI_S[k++], chiEnd); h = zb + r0 * chi; }
     const [R, dphi] = fieldRP(L.Rf, h, s);
     const fade = Math.exp(-(h - Math.min(h, zb)) / (1.5 * r0 + 2)) * (1 - ss(0.85 * chiEnd, chiEnd, chi)) * (1 - ss(0.6, 1, chi / BP.CHIMAX)) * (1 - ss(0.75 * M.RB_JS, M.RB_JS, R));
-    L.pts.push({ R, dphi, z: L.side * h, b: fade * starlight(R, h), c: Math.cos(dphi), s: Math.sin(dphi) });
+    // (inside the disk the starlight that lights the lines is gone: the tangle keeps a light of its own, to be seen at all)
+    const light = starlight(R, h), own = j < L.nt ? Math.max(light, TANGLE.B * L.tg.amp) : light;
+    L.pts.push({ R, dphi, z: L.side * h, b: fade * own, c: Math.cos(dphi), s: Math.sin(dphi) });
     if (chi >= chiEnd) break;
   }
 }
@@ -109,7 +151,7 @@ function shapeLines(lines, sNow = 0) {
   lines.forEach((L, i) => {
     if (sNow || L.side > 0) { shapeLine(L, L.side * sNow); return; }
     const up = lines[i - 1];
-    L.r0 = up.r0; L.pts = up.pts.map((p) => ({ ...p, z: -p.z }));
+    L.r0 = up.r0; L.tg = up.tg; L.nt = up.nt; L.pts = up.pts.map((p) => ({ ...p, z: -p.z }));
   });
 }
 
@@ -119,7 +161,7 @@ export class FieldLines {
     this.g = canvas.getContext('2d');
     this.lines = makeLines();
     shapeLines(this.lines);
-    this.gen = M.parGen;   // (their shapes follow the model's parameters, the lever arms and R_TI: made again when they change, draw)
+    this.gen = M.parGen;   // (their shapes follow the model's parameters, the lever arms, R_TI and R_HOT: made again when they change, draw)
     this.sNow = 0;         // (and the asymmetry's share they are shaped for, the old linesS: made again when it changes, draw)
     this.amp = 1;          // the lines' share (their fade in and out)
     // the display settings (the page's palette.js; the old opt.opac[5], FIELD.now and opt.opac[1]): the lines' share seen, a factor
@@ -136,9 +178,10 @@ export class FieldLines {
     if ((cam[2] > 0) === (P[2] > 0)) return 1;
     const t = cam[2] / (cam[2] - P[2]);
     const cx = cam[0] + (P[0] - cam[0]) * t, cy = cam[1] + (P[1] - cam[1]) * t, Rc = Math.sqrt(cx * cx + cy * cy);
-    if (Rc < PEB_IN[0] * MODEL.R_IN || Rc > M.RB_JS) return 1;
+    const S = sheetNow();
+    if (Rc < PEB_IN[0] * MODEL.R_IN || Rc > S.end) return 1;
     const dx = P[0] - cam[0], dy = P[1] - cam[1], dz = P[2] - cam[2], mu = Math.abs(dz) / Math.sqrt(dx * dx + dy * dy + dz * dz);
-    const S = sheetNow(), x = (Math.log(Rc) - S.x0) * S.k, i = Math.min(Math.floor(x), S.t.length - 2), tau = S.t[i] + (x - i) * (S.t[i + 1] - S.t[i]);
+    const x = (Math.log(Rc) - S.x0) * S.k, i = Math.min(Math.floor(x), S.t.length - 2), tau = S.t[i] + (x - i) * (S.t[i + 1] - S.t[i]);
     const tr = Math.exp(-tau / Math.max(mu, 0.03));
     // (the pebbles seen through: their sheet a transparency, as the picture's, the old L7256: f e^-tau + 1 - f)
     const f = this.pebSee * (1 - veil);
@@ -198,8 +241,13 @@ export class FieldLines {
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, w, h);
-    if (this.amp <= 0 || this.see <= 0) return;
-    for (const v of [...before, o]) this.lay(cam, w / dpr, h / dpr, dpr, v);
+    this.drawn = this.amp > 0 && this.see > 0;   // (whether the canvas holds anything: the saved pictures lay it over theirs then)
+    if (this.drawn) this.layAll(cam, w, h, dpr, [...before, o]);
+    if (o.ring) this.ring(cam, w / dpr, h / dpr, dpr, o.ring);
+  }
+  layAll(cam, w, h, dpr, views) {
+    const g = this.g;
+    for (const v of views) this.lay(cam, w / dpr, h / dpr, dpr, v);
     // (their see-through: the whole drawing's opacity, as the old engine set it on the lines' group, so that a core over its glow and
     // lines that cross look as they do, only fainter; on the canvas itself, so that a saved picture and a video's frames have it)
     if (this.see < 1) {
@@ -209,6 +257,36 @@ export class FieldLines {
       g.fillRect(0, 0, w, h);
       g.globalCompositeOperation = 'source-over';
     }
+  }
+  // The snow line's ring: R (au), a (its share) and seen (P => how much of a place's light reaches the eye): dashes of 6 CSS px and
+  // gaps of 5 along a circle of RING.N chords, each at the share of its middle that the eye sees, over a dark edge. Gone where it
+  // would be a few pixels wide. (color: another ring's, the disk's edge while its radius is set)
+  ring(cam, W, H, dpr, { R, a, seen, lit, color: hue = RING.COLOR }) {
+    const g = this.g, eye = cam.pos, zN = Math.min(0.05, 0.02 * cam.d);
+    const size = R / Math.hypot(...eye) / cam.tanY * 0.5 * H, all = a * ss(9, 26, size);
+    if (!(all > 0.01)) return;
+    const at = (i) => { const p = 2 * Math.PI * i / RING.N; return [R * Math.cos(p), R * Math.sin(p), 0]; };
+    const project = (P) => {
+      const v = P.map((x, i) => x - eye[i]), dot = (u) => v[0] * u[0] + v[1] * u[1] + v[2] * u[2], z = dot(cam.fwd);
+      return [(dot(cam.right) / (z * cam.tanX) + cam.at[0] + 1) / 2 * W, (1 - cam.at[1] - dot(cam.up) / (z * cam.tanY)) / 2 * H, z];
+    };
+    const Q = Array.from({ length: RING.N + 1 }, (_, i) => project(at(i))), light = [];
+    for (let i = 0; i <= RING.N; i += 6) light.push(seen(at(i)));   // (every sixth place: the gas over it changes slowly along the ring)
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineCap = 'butt';
+    if (!lit) g.setLineDash([6, 5]);   // (lit: over the dust layer, a line of light in a soft band)
+    for (const [color, width, k] of lit ? [[hue, 9, 0.05], [hue, 4, 0.1], [hue, 1.1, 0.7]] : [['#0a0d18', 4.6, 0.13], ['#0a0d18', 2.8, 0.24], [hue, 1.5, 0.95]]) {
+      g.strokeStyle = color; g.lineWidth = width;
+      for (let i = 0, run = 0; i < RING.N; i++) {
+        const p = Q[i], q = Q[i + 1], u = (i + 0.5) / 6, j = Math.floor(u), s = light[j] + (light[Math.min(j + 1, light.length - 1)] - light[j]) * (u - j);
+        if (!(p[2] > zN && q[2] > zN)) continue;
+        g.globalAlpha = all * k * s; g.lineDashOffset = run;
+        g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke();
+        run += Math.hypot(q[0] - p[0], q[1] - p[1]);
+      }
+    }
+    g.setLineDash([]); g.lineDashOffset = 0; g.globalAlpha = 1;
+    this.drawn = true;
   }
   // o: share, how much of them shows (1); time (the model's clock), cut (P => false where P is cut away), face (P => the cut face's opacity
   // in front of P), slice (a cut is shown), star (its magnetosphere, null away from it: { vis, how much of it shows; axis, e1: the
@@ -268,8 +346,13 @@ export class FieldLines {
       const Q = [], A = [];
       let qk = null;
       for (let j = 0; j < n0; j++) {
-        const s = L.pts[j], cc = cr * s.c - sr * s.s, sn = sr * s.c + cr * s.s;
-        const P = [s.R * cc, s.R * sn, s.z], q = project(P);
+        const s = L.pts[j];
+        let R = s.R, z = s.z, cc = cr * s.c - sr * s.s, sn = sr * s.c + cr * s.s;
+        if (j < L.nt) {
+          const d = wander(L.tg, s.z, time), ph = rot + s.dphi + d[1] / R;
+          R += d[0]; z += d[2]; cc = Math.cos(ph); sn = Math.sin(ph);
+        }
+        const P = [R * cc, R * sn, z], q = project(P);
         if (q[2] > zN && q[0] > -2 * W && q[0] < 3 * W && q[1] > -2 * H && q[1] < 3 * H && kept(P)) {
           if (qk && j < n0 - 1 && (q[0] - qk[0]) ** 2 + (q[1] - qk[1]) ** 2 < 2.25) continue;
           Q.push(q); A.push(s.b * kL * gain * seen(P) * (1 - face(P)) * winK(q)); qk = q;

@@ -1,19 +1,36 @@
 // Moving the eye. Drag rotates (and only rotates: the first Disk Lab's owner's choice), the wheel and a pinch bring the eye
-// nearer to or farther from the point looked at, a double click or a double tap flies to the gas under the pointer, and the
-// keys do the same. Flights between places keep the scale's change smooth: the distance moves in its logarithm, and a long
+// nearer to or farther from the point looked at, a double click or a double tap flies to the gas under the pointer. The arrow
+// keys move the point looked at along the picture (the owner, 2026-12-24), with Shift they rotate, and + and - zoom. Flights between places keep the scale's change smooth: the distance moves in its logarithm, and a long
 // move across the disk rises first and comes down after (as a map does when it flies between two towns).
 
-import { turned } from './engine/camera.js';
+import { FOV, turned } from './engine/camera.js';
 
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 const ease = (s) => (s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2);
 // a steady move's share: at a constant speed but for its first and last R of the time, where the speed ramps up and down (an
 // orbit's turn, which the cubic easing would hurry through its middle at three times its mean speed)
 const R_STEADY = 0.12;
-const steady = (s) => { const v = 1 / (1 - R_STEADY); return s < R_STEADY ? v * s * s / (2 * R_STEADY) : s < 1 - R_STEADY ? v * (s - R_STEADY / 2) : 1 - v * (1 - s) * (1 - s) / (2 * R_STEADY); };
+const steady = (s, R = R_STEADY) => { const v = 1 / (1 - R); return s < R ? v * s * s / (2 * R) : s < 1 - R ? v * (s - R / 2) : 1 - v * (1 - s) * (1 - s) / (2 * R); };
 const wrap = (a) => ((a + 540) % 360) - 180;
+const SPAN = 2 * Math.tan(FOV * Math.PI / 360);
 
-export const D_MIN = 0.016, D_MAX = 1600;
+// (the farthest: some 36 kiloparsecs to the picture's top, the Galaxy whole; D_NEAR where there is no such
+// cloud, in the observed looks and in the stages of "how planets form": main.js farthest)
+export const D_MIN = 0.016, D_MAX = 2.6e10, D_NEAR = 1600;
+// the arrow keys' ways: to the right and up
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
+
+// Between two points that lie far apart for the scales they are looked at from (the disk and the Solar System, 140 parsecs from it), the
+// path of van Wijk & Nuij (2003, "Smooth and efficient zooming and panning", equations 9 and 10): out until both are in the picture, across,
+// and in again, the picture changing at an even pace all the way. w0, w1: the picture's width at the two, u: how far apart they are (all in
+// one unit); from it: how many e-folds of the scale the way takes, and at a share s of it the width and how far along the line between
+// them the point looked at is, from the nearer end (near: 0 or 1) so that it arrives exactly
+const RHO = 1.42;
+export function swoop(w0, w1, u) {
+  const p = RHO * RHO, r0 = -Math.asinh((w1 * w1 - w0 * w0 + p * p * u * u) / (2 * w0 * p * u)), r1 = -Math.asinh((w1 * w1 - w0 * w0 - p * p * u * u) / (2 * w1 * p * u)), L = r1 - r0;
+  const from = (w, r, x) => w / p * (Math.cosh(r) * Math.tanh(x + r) - Math.sinh(r)) / u;
+  return { folds: L, at: (s) => ({ w: w0 * Math.cosh(r0) / Math.cosh(L * s + r0), near: s < 0.5 ? 0 : 1, off: s < 0.5 ? from(w0, r0, L * s) : from(w1, -r1, L * (1 - s)) }) };
+}
 
 // The path of a flight from the view a to the view b (what b leaves out, as a): its time T (ms) and the view at a share s of it,
 // 0 to 1. Pure, so that a video can take it frame by frame (talk.js) as a flight here takes it on the clock. The distance moves in
@@ -27,10 +44,19 @@ export function flightPath(a, b0, { duration, pace = 1, turns = 0, steady: even 
   const daz = wrap(b.az - a.az) + 360 * turns, del = b.el - a.el, droll = wrap((b.roll || 0) - (a.roll || 0));
   const la = Math.log(a.d), lb = Math.log(b.d);
   const move = Math.hypot(b.tx - a.tx, b.ty - a.ty, b.tz - a.tz);
+  const T0 = Math.abs(lb - la) > 9 ? 330 * Math.abs(lb - la) : 3600;   // (a zoom through many scales takes its time)
+  if (move > 3000 && move > 0.05 * Math.min(a.d, b.d)) {
+    const W = swoop(a.d * SPAN, b.d * SPAN, move), T = (duration ?? clamp(330 * W.folds, 2600, 10500)) / pace;
+    const at = (s) => {
+      const e = steady(Math.min(Math.max(s, 0), 1), 0.3), q = W.at(e), [P, Q] = q.near ? [b, a] : [a, b], x = (k) => (e >= 1 ? b[k] : P[k] + (Q[k] - P[k]) * q.off);
+      return { az: wrap(a.az + daz * e), el: a.el + del * e, d: e >= 1 ? b.d : q.w / SPAN, tx: x('tx'), ty: x('ty'), tz: x('tz'), roll: wrap((a.roll || 0) + droll * e) };
+    };
+    return { T, at, to: b };
+  }
   // (the arc's height in ln d grows with the move measured in the larger of the two distances)
   const rise = Math.max(0, Math.log1p(move / Math.max(Math.min(a.d, b.d), 1e-6)) - Math.abs(lb - la)) * 0.5;
-  const T = (duration ?? clamp(900 + 380 * Math.abs(lb - la) + 6 * Math.hypot(daz, del) + 300 * rise, 700, 3600)) / pace;
-  const shape = turns || even ? steady : ease;
+  const T = (duration ?? clamp(900 + 380 * Math.abs(lb - la) + 6 * Math.hypot(daz, del) + 300 * rise, 700, T0)) / pace;
+  const shape = turns || even ? steady : T0 > 3600 ? (s) => steady(s, 0.3) : ease;
   const at = (s) => {
     const e = shape(Math.min(Math.max(s, 0), 1)), ld = la + (lb - la) * e + rise * Math.sin(Math.PI * e);
     return {
@@ -43,12 +69,13 @@ export function flightPath(a, b0, { duration, pace = 1, turns = 0, steady: even 
 }
 
 export class ViewControl {
-  constructor(el, engine, { onUser = () => {}, onFlight = () => {}, onTap = () => false } = {}) {
+  constructor(el, engine, { onUser = () => {}, onFlight = () => {}, onTap = () => false, farthest = () => D_MAX } = {}) {
     this.el = el;
     this.e = engine;
     this.onUser = onUser;          // the visitor moved the eye (a flight they did not ask for is cancelled)
     this.onFlight = onFlight;      // a flight started or ended
     this.onTap = onTap;           // (x, y, the pointer's type) true when the tap took a reading, placed a planet or met a name
+    this.farthest = farthest;     // how far the visitor may go
     this.pointers = new Map();
     this.flight = null;
     this.spin = null;              // inertia after a drag
@@ -77,7 +104,7 @@ export class ViewControl {
   set(v, user = true) {
     const n = { ...v };
     if (n.el !== undefined) n.el = clamp(n.el, -89.5, 89.5);
-    if (n.d !== undefined) n.d = clamp(n.d, D_MIN, D_MAX);
+    if (n.d !== undefined) n.d = clamp(n.d, D_MIN, this.farthest());
     if (n.az !== undefined) n.az = wrap(n.az);
     this.e.setView(n);
     if (user) this.onUser();
@@ -184,7 +211,7 @@ export class ViewControl {
 
   zoomBy(f) {
     if (this.flight) this.stop();
-    const goal = clamp((this.zoomTo ?? this.v.d) * f, D_MIN, D_MAX);
+    const goal = clamp((this.zoomTo ?? this.v.d) * f, D_MIN, this.farthest());
     const was = this.zoomTo;
     this.zoomTo = goal;
     if (was !== null && was !== undefined) return;
@@ -203,13 +230,13 @@ export class ViewControl {
   }
 
   dbl(x, y) {
-    const hit = this.e.faceAt(x, y) || this.e.pick(x, y);   // (the cut's face where it is drawn, as the probe reads it: ui.js probeAt)
+    const hit = this.e.faceAt(x, y) || this.e.pick(x, y);   // (the cut's face where it is drawn)
     if (!hit) return;
     const [tx, ty, tz] = hit.p;
     const dist = Math.hypot(tx - this.v.tx, ty - this.v.ty, tz - this.v.tz);
     // nearer: half the way, but never nearer than a tenth of the point's own distance from the star
     const rp = Math.hypot(tx, ty, tz);
-    const d = clamp(Math.max(this.v.d * 0.45, 0.12 * rp), D_MIN, D_MAX);
+    const d = clamp(Math.max(this.v.d * 0.45, 0.12 * rp), D_MIN, this.farthest());
     this.fly({ tx, ty, tz, d, az: this.v.az, el: this.v.el }, { user: true });
     return dist;
   }
@@ -259,14 +286,17 @@ export class ViewControl {
 
   key(ev) {
     if (!this.enabled) return false;
-    const k = ev.key, f = ev.shiftKey ? 3 : 1;
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_'].includes(k)) return false;
-    if (this.flight || this.spin) this.stop();
+    const k = ev.key, f = ev.shiftKey ? 3 : 1, a = ARROWS[k];
+    if (!a && !['+', '=', '-', '_'].includes(k)) return false;
     this.lastTap = null;
-    if (k === 'ArrowLeft') this.set({ az: this.v.az + 4 * f });
-    else if (k === 'ArrowRight') this.set({ az: this.v.az - 4 * f });
-    else if (k === 'ArrowUp') this.set({ el: this.v.el + 3 * f });
-    else if (k === 'ArrowDown') this.set({ el: this.v.el - 3 * f });
+    if (a && !ev.shiftKey) {
+      // (a held arrow's steps add up: nudge goes on from where the last step goes; any other flight, and the slow spin, stop)
+      if (this.spin || (this.flight && !this.flight.nudge)) this.stop();
+      this.nudge(a[0], a[1]);
+      return true;
+    }
+    if (this.flight || this.spin) this.stop();
+    if (a) this.set({ az: this.v.az - 4 * a[0], el: this.v.el + 3 * a[1] });
     else if (k === '+' || k === '=') this.zoomBy(Math.pow(0.8, f));
     else this.zoomBy(Math.pow(1.25, f));
     return true;

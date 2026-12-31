@@ -1,5 +1,5 @@
 // The video (the first Disk Lab's round 11b: its sizes, rates, limits and words): an MP4 file, H.264 through WebCodecs' VideoEncoder
-// and the old page's own writer (mp4.js), of the scenes in order (with none of one's own, the nine places), a hold at each and the
+// and the old page's own writer (mp4.js), of the scenes in order (with none of one's own, the places), a hold at each and the
 // presenter's flights between them, or of one of the talk's moves; for slides. Each frame is drawn to its end at the video's size
 // (engine.js manualOn and shot), not in real time, on the video's own time: the flights along the presenter's paths at its pace
 // (view.js flightPath), the model's clock, the look's dip, the field lines' fade and the exposure moving on by 1/fps a frame. A hold's
@@ -68,7 +68,7 @@ function stepsOf(app, what, hold, aspect) {
     });
   } else if (what === 'scenes') {
     PLACES.forEach((p, i) => {
-      const to = () => ({ to: placeView(p, aspect, app.planetAt(), app.state.waves, app.diskK()), o: { pace: k } });
+      const to = () => ({ to: placeView(p, aspect, app.planetAt(), app.state.waves, app.diskK(), app.state.around), o: { pace: k } });
       out.push({ kind: i ? 'fly' : 'start', set: () => { app.placeShows(p); return null; }, to, look: p.look || null }, { kind: 'hold', s: hold });
     });
   } else if (what === 'timelapse') {
@@ -293,7 +293,8 @@ export async function makeVideo(app, o = {}) {
       if (ex.error) throw new Error(ex.error);
       g2.putImageData(img, 0, 0);
       const lc = e.lines && e.lines.canvas;
-      if (lc && lc.width && e.lines.amp > 0) g2.drawImage(lc, 0, 0, w, h);
+      if (e.solids?.dust?.on) g2.drawImage(e.solids.dust.canvas, 0, 0, w, h);
+      if (lc && lc.width && e.lines.drawn) g2.drawImage(lc, 0, 0, w, h);
       letter(c, ui, { k: h / EX_CSS_H, s, mark });
       const queued = performance.now();
       while (enc.encodeQueueSize > 2 && !ex.error && !ex.cancelled) {

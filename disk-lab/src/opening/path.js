@@ -131,30 +131,34 @@ export const frameUnit = (F) => FRAMES[F].unit;
 
 // ---- the timeline (seconds from the start of the motion) ----
 // The scale: log10 of the picture's half-height (m) at keyed moments, joined by a monotone cubic (Fritsch and Carlson), still at
-// both ends and at the turn (the Galaxy). About a power of ten a second out to the Solar System, faster through the empty
-// space between the stars, a hold on the Galaxy, then a gentler approach to the clouds and the newborn star.
+// both ends and at the turn (the Galaxy). About a power of ten a second out to the Solar System, which gets two slow stretches, the
+// inner planets and then all eight (the owner, 2026-12-24: "in the zoom out, the Solar System should be caught properly": it went by
+// in a second); faster through the empty space between the stars, a hold on the Galaxy, then a gentler approach to the clouds and
+// the newborn star.
 const LOG_FAR = Math.log10(FAR.d * TAN * M.AU);
-export const T_PEAK = 12.2;   // (the farthest: out before it, in after it)
+export const T_PEAK = 14.6;   // (the farthest: out before it, in after it)
 const PEAK_LOG = 20.56;
 const KEYS = [
   [0.0, 6.98],    // the Earth, two thirds of the picture's height
   [1.2, 7.12],
   [2.4, 8.25],    // the Earth and the Moon, more slowly
   [3.3, 8.85],
-  [4.6, 11.0],    // the inner Solar System
-  [6.0, 12.75],   // out to Neptune
-  [7.2, 15.0],    // the Sun a star among stars
-  [8.4, 17.3],    // the Sun's neighbours, some ten light-years
-  [9.4, 19.10],   // above the disk, still looking down on the Sun
-  [11.2, 20.49],
+  [4.5, 11.20],   // the Earth and the Sun, 1 au apart
+  [5.9, 11.48],   // the inner planets, out to Mars
+  [7.0, 12.66],   // out to Neptune, 30 au
+  [8.5, 12.76],   // (the whole Solar System, nearly held)
+  [9.6, 15.0],    // the Sun a star among stars
+  [10.8, 17.3],   // the Sun's neighbours, some ten light-years
+  [11.8, 19.10],  // above the disk, still looking down on the Sun
+  [13.6, 20.49],
   [T_PEAK, PEAK_LOG],  // the Milky Way
-  [14.4, 19.85],  // turn toward the Sun's spiral arm
-  [16.8, 18.2],
-  [18.6, 17.1],   // the Taurus clouds, a few pc
-  [20.4, 16.3],   // a filament and its core
-  [22.0, 15.3],   // the core, 0.1 pc
-  [23.8, 14.25],  // the newborn star in its envelope
-  [25.2, LOG_FAR] // the live model's view from afar
+  [16.8, 19.85],  // turn toward the Sun's spiral arm
+  [19.2, 18.2],
+  [21.0, 17.1],   // the Taurus clouds, a few pc
+  [22.8, 16.3],   // a filament and its core
+  [24.4, 15.3],   // the core, 0.1 pc
+  [26.2, 14.25],  // the newborn star in its envelope
+  [27.6, LOG_FAR] // the live model's view from afar
 ];
 export const T_END = KEYS[KEYS.length - 1][0];
 const SLOPES = (() => {
@@ -182,7 +186,7 @@ export function logSAt(t) {
 const toQ = (B) => quatOf([B[0], B[1], mul(B[2], -1)]);
 const fromQ = (q) => { const m = matOf(q); return [m[0], m[1], mul(m[2], -1)]; };
 const TURNS = [
-  [1.2, 4.8, Q0, Q1], [5.7, 8.5, Q1, Q_UP], [9.2, 11.45, Q_UP, Q2], [11.8, 16.9, Q2, Q3]
+  [1.2, 4.8, Q0, Q1], [8.1, 10.9, Q1, Q_UP], [11.6, 13.85, Q_UP, Q2], [14.2, 19.3, Q2, Q3]
 ].map(([a, b, p, q]) => ({ a, b, p: toQ(p), q: toQ(q) }));
 function orientAt(t) {
   let q = TURNS[0].p;
@@ -190,11 +194,12 @@ function orientAt(t) {
   return fromQ(q);
 }
 
-// The point looked at: the Earth, then the Sun (as the picture grows from a tenth of an au to a few), then the Galaxy's centre (as it
+// The point looked at: the Earth, then the Sun (as the picture grows from a sixth of an au to two: the Earth stays in it, and the
+// inner planets' orbits have the Sun in their middle), then the Galaxy's centre (as it
 // grows past a few kpc); on the way back in, the core in Taurus (as it shrinks below some kpc)
 function anchorsAt(t, L) {
   if (t < T_PEAK) {
-    const es = ss(10.55, 12.0, L), sg = ss(19.65, PEAK_LOG, L);
+    const es = ss(10.4, 11.45, L), sg = ss(19.65, PEAK_LOG, L);
     return { earth: (1 - es), sun: es * (1 - sg), gc: es * sg, core: 0 };
   }
   const gc = ss(19.55, PEAK_LOG, L);
@@ -204,13 +209,14 @@ const ANCHOR_G = { earth: EARTH_G, sun: SUN_G, gc: [0, 0, 0], core: CORE_G };
 
 // What each layer of the picture shows at a moment (0 to 1; render.js draws a layer only where it is above 0): the Earth and the
 // Moon; the Sun and the planets; their orbits; the stars around the Sun (points); the Milky Way as seen from the Sun (a panorama,
-// while the eye is within some tens of pc of it) or from where the eye is (the march); the Taurus clouds; the newborn star
-function layersAt(t, L) {
+// while the eye is within some tens of pc of it) or from where the eye is (the march); the Taurus clouds; the newborn star. (L: the
+// picture's scale; s: the path's own, without a narrow picture's margin (fitK), for what belongs to the Solar System's own size)
+function layersAt(t, L, s) {
   const out = t < T_PEAK, pano = out ? 1 - ss(17.4, 18.6, L) : 1 - ss(17.6, 18.8, L);
   return {
     earth: out ? 1 - ss(10.4, 11.2, L) : 0,
     solar: out ? ss(7.9, 8.8, L) * (1 - ss(14.0, 15.2, L)) : 0,
-    orbits: out ? ss(9.6, 10.6, L) * (1 - ss(13.3, 14.1, L)) : 0,
+    orbits: out ? ss(9.6, 10.6, s) * (1 - ss(13.0, 13.9, s)) : 0,
     stars: out ? 1 - ss(19.0, 19.9, L) : 1 - ss(19.2, 20.1, L),
     pano, galaxy: 1 - pano,
     // The sheets face Taurus. Bring them in after the turn, when every ray crosses them from the Sun's side.
@@ -222,7 +228,7 @@ function layersAt(t, L) {
 // The words shown, keyed to the moments they belong to (player.js fades them in and out; the first rises while the Earth is held,
 // the last stays to the end): the stage and its span
 export const CAPTIONS = [
-  ['earth', 0.0, 2.7], ['solar', 4.0, 6.6], ['near', 7.0, 9.2], ['galaxy', 10.3, 14.4], ['cloud', 17.1, 20.8], ['star', 21.6, T_END]
+  ['earth', 0.0, 2.7], ['solar', 4.2, 9.0], ['near', 9.4, 11.6], ['galaxy', 12.7, 16.8], ['cloud', 19.5, 23.2], ['star', 24.0, T_END]
 ];
 
 // A narrow picture (a phone held upright) is framed by its width rather than its height until the eye nears the star: the scale is
@@ -242,7 +248,7 @@ export function frameAt(t, aspect = 1.6) {
     const f = mtv(FRAMES[F].R, fwd), r = mtv(FRAMES[F].R, B[0]), u = mtv(FRAMES[F].R, B[1]);
     eye[F] = { pos: add(tg, f, -D / FRAMES[F].unit), right: r, up: u, fwd: f, target: tg, d: D / FRAMES[F].unit };
   }
-  return { t, logS: L, S, D, basis: B, target, eye, layers: layersAt(t, L), anchors: w };
+  return { t, logS: L, scale, S, D, basis: B, target, eye, layers: layersAt(t, L, scale), anchors: w };
 }
 
 // A point of a frame on the stage: x, y from -1 to 1 (y up), z its distance along the view (in the frame's unit), front

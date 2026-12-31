@@ -1,5 +1,5 @@
 // The page without its live model (the first Disk Lab's still pictures, its round 10a): where the browser cannot draw it (no WebGL 2,
-// WebGL drawn in software, no float targets), where the start failed, or with ?still=1: the nine places as stills (stills/, drawn by
+// WebGL drawn in software, no float targets), where the start failed, or with ?still=1: the places as stills (stills/, drawn by
 // the engine as the page shows them at first, with their names and keys in each language, 2400 x 1200 and 1200 x 1500: SOURCE.txt),
 // each with its caption, one after another (the buttons, the arrow keys), the language at the top, and why, small. The whole still is
 // shown, in the room above the caption (the old page's stage took the still's proportions, so that its scale bar and keys, near its

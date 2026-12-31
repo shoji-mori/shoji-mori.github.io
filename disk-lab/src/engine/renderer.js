@@ -3,14 +3,20 @@
 import { program, made, FULLSCREEN_VS, texture, target, drawable, freeTarget, bindTex, GLError } from './gl.js';
 import { marchFS, showFS, LIVE_FS, KEPT_FS, METER_FS, CO_METER_FS, BLUR_FS, BEAM_FS } from './shaders.js';
 import { beamAu, FWHM_SIGMA, LOOK_OF_MODE } from './beam.js';
-import { FACE_MAPS, mapTexels, FACE_OPACITY } from './face.js';
-import { DiskMap } from './diskmap.js';
+import { FACE_MAPS, mapTexels, FACE_OPACITY, pebSpan, faceReach } from './face.js';
+import { DiskMap, mapSpan } from './diskmap.js';
 import { Exposure } from './expose.js';
-import { M, asymSm, Omega } from '../model/disk.js';
+import { M, asymSm, Omega, snowLine } from '../model/disk.js';
 import { pebbleEnds, PEB_H } from './fields.js';
+import { Around } from './around.js';
+import { World, SKY_FROM } from './world.js';
+import { hasEnvelope } from './surroundings.js';
+import { sunAt } from './where.js';
 
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+// from this far (au) the disk is not marched: under a thousandth of a pixel there, and a float too coarse for its march; its star fades before
+const PAST = 1.2e7;
 const STAR_COL = [1.0, 0.87, 0.72];   // the 4300 K star, as the first Disk Lab drew it
 const OMEGA1 = Omega(1);              // the gas's turn at 1 au, rad a second of the clock
 // the gas line's moments: each frame's velocities moved by a share of a part, in the order that halves the gaps first (the old
@@ -39,7 +45,12 @@ const LIGHT = (gl) => ({ internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FL
 const LIVE = (gl) => [LIGHT(gl), LIGHT(gl), { ...LIGHT(gl), internal: gl.RG16F, format: gl.RG }, LIGHT(gl)];
 const METER = (gl) => [{ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED_BYTE, filter: gl.NEAREST }];
 const lightOf = (T) => T.tex[3] || T.tex[0];
-export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3 };   // (the face's quantity for the display pass: none, the cut alone)
+// The display pass's textures, each with a unit of its own (shaders.js showFS; tools/display.test.mjs holds the two together). They are all the
+// sixteen a browser has to give: one more has to share a texture with another. (In the builds 33 to 35 the cut's uMhd had uBack's unit, and
+// the display took the table of the field's slipping for the cloud's light: every view with the cloud was white)
+export const UNIT = { uCol: 0, uFace: 1, uMap: 2, uBloom: 3, uKept: 4, uLay: 5, uFlux: 6, uMid: 7, uWide: 8, uExposed: 9, uIon: 10, uBack: 11, uFront: 12, uOver: 13, uWorld: 14, uMhd: 15 };
+const give = (gl, s, name, tex) => bindTex(gl, UNIT[name], tex, s.u[name]);
+export const CUT_QS = { none: 0, T: 1, rho: 2, layers: 3, ion: 4, mhd: 5 };   // (the face's quantity for the display pass: none, the cut alone)
 
 export class Renderer {
   constructor(canvas, grid, { preserve = false } = {}) {
@@ -54,12 +65,16 @@ export class Renderer {
     gl.getExtension('OES_texture_float_linear');
     drawable(gl, [[LIGHT(gl)], [LIGHT(gl), LIGHT(gl)], [LIGHT(gl), LIGHT(gl), LIGHT(gl)], LIVE(gl), METER(gl)]);
     // (the programs of a plain picture and of its first moves, made by the browser together: gl.js program, made. The variants, of the
-    // march for the gas line, for the parts seen through and for the one-sided wind, marchOf, and of the display pass, showNow, are
-    // kept as marchCo, marchSee, showStars and so on, each made when it is first needed)
+    // march for the gas line, for the parts seen through, for the ionization's look and for the one-sided wind, marchOf, and of the display
+    // pass, showNow, are kept as marchCo, marchSee, showStars and so on, each made when it is first needed)
     this.march = program(gl, FULLSCREEN_VS, marchFS(grid), 'march');
     this.sides = 1;              // (2 while the look's tables hold both sides: looks/*.js)
     this.show = program(gl, FULLSCREEN_VS, showFS(grid), 'show');
     this.dmap = new DiskMap(gl);
+    const small = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+    this.around = new Around(gl, { small });
+    this.world = new World(gl, { small });   // (the sky beyond the cloud, made when the page has time for it: engine.js worldStep)
+    this.about = null;           // (what of the surroundings the picture shown has: aboutOf)
     this.bloomP = program(gl, FULLSCREEN_VS, showFS(grid, { bloomSrc: true }), 'bloom');
     this.blurP = program(gl, FULLSCREEN_VS, BLUR_FS, 'blur');
     this.meterP = program(gl, FULLSCREEN_VS, METER_FS, 'meter');
@@ -107,6 +122,7 @@ export class Renderer {
       starR: 0.0093, starI: 40, starSurf: 11,
       jet: 1,              // the jet's strength (the old JET.LOOK.model; its own light is drawn in the old way, see jetLobe)
       clock: 0,            // the model's clock (s): the jet's knots
+      ice: 0,              // how far the disk outside the snow line has the colour of icy dust (engine.js iceStep)
       fx: 2,               // the finish (the old engine's opt.fx): 0 none; 1 the tone curve and the depth's haze; 2 also the glow
       map: 1,              // the disk map's strength (diskmap.js): 0, the smooth model
       waves: 0,            // the planets' spiral waves' emphasis (diskmap.js, its uWakeX): 0 their physical amplitude, 1 exaggerated
@@ -122,7 +138,8 @@ export class Renderer {
       windK: 1,                    // the wind's brightness in the model look (its WIND_GAIN)
       stars: 1,                    // the number of the stars behind, times the default's (its opt.stars)
       faceA: FACE_OPACITY,         // the cut's painted face: its opacity (1 opaque; less, what lies behind it shows through)
-      beam: false                  // an observed look seen through its telescope's beam (beam.js; the look panel's switch)
+      around: null,                // what lies around the disk: { kind, stream, dist, loss } (around.js; engine.js setAround), or none
+      beam: false                  // an observed look seen through a telescope's beam: its id (beam.js; the look panel's choice)
     };
     gl.disable(gl.DEPTH_TEST);
   }
@@ -151,17 +168,19 @@ export class Renderer {
 
   setFace(face) {
     const gl = this.gl;
-    if (this.faceT) for (const t of [this.faceT, this.layT, this.fluxT, this.midT]) gl.deleteTexture(t.tex);
-    this.faceT = this.layT = this.fluxT = this.midT = this.faceU = null;
+    if (this.faceT) for (const t of [this.faceT, this.layT, this.fluxT, this.midT, this.ionT, this.mhdT]) gl.deleteTexture(t.tex);
+    this.faceT = this.layT = this.fluxT = this.midT = this.ionT = this.mhdT = this.faceU = null;
     if (!face) return;
-    // (with the one-sided wind lay and flux hold both sides of the midplane, the lower side's rows after the upper's: face.js; the
+    // (with the one-sided wind lay, flux, ion and mhd hold both sides of the midplane, the lower side's rows after the upper's: face.js; the
     // display pass's variant for them, showNow)
     const hs = face.h * (face.sides || 1);
     this.faceT = texture(gl, { w: face.w, h: face.h, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.data });
     this.layT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.lay });
     this.fluxT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.flux });
-    this.midT = texture(gl, { w: face.mid.length / 2, h: 1, internal: gl.RG16F, format: gl.RG, type: gl.FLOAT, data: face.mid });
-    this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, snow: face.snow, sides: face.sides || 1, low: face.low || [1e9, 0] };
+    this.ionT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.ion });
+    this.mhdT = texture(gl, { w: face.w, h: hs, internal: gl.RGBA16F, format: gl.RGBA, type: gl.FLOAT, data: face.mhd });
+    this.midT = texture(gl, { w: face.mid.length, h: 1, internal: gl.R16F, format: gl.RED, type: gl.FLOAT, data: face.mid });
+    this.faceU = { radii: face.radii, crest: face.crest, rc: face.rc, env: face.env, snow: face.snow, sides: face.sides || 1, low: face.low ?? 1e9, heat: face.heat, fieldR: face.fieldR };
   }
 
   // The cut's planes, through the axis: [nx, ny, 0, 1] each (w 0: not in use); the part removed is where p . n > 0 for every plane
@@ -189,7 +208,7 @@ export class Renderer {
   }
   // A ray's span in the part cut away, as the shaders' cutSpan: { lo, hi } of t along rd from ro (hi without end where the ray does
   // not leave the part), with the plane it leaves through (exit: 0 or 1, as cutPlanes and cutPaint number them) and the point there
-  // (p: the face's); null without a cut, or where the ray misses the part. For the engine's own rays: the probe's, the field lines'.
+  // (p: the face's); null without a cut, or where the ray misses the part. For the engine's own rays: a double click's, the field lines'.
   cutSpan(ro, rd, cut = this.cut) {
     if (!cut.kind) return null;
     const planes = this.cutPlanes(cut);
@@ -348,7 +367,7 @@ export class Renderer {
     const vis = within ? lit + within * Math.exp(-this.tauAt(p) / (1 + K)) : lit;
     const clear = within ? 0.15 * cam.d * within * (1 - ss(2, 4, Math.abs(p[2]) / (PEB_H * M.Hof(R)))) : 0;
     const dark = K ? (1 - lit) * ss(1, 3, d) : 0;
-    return { d, vis, within, clear, veil: dark * (1 - over), occ: (1 + K * dark) ** (1 - over), env: this.opt.env ?? ss(160, 330, d) };
+    return { d, vis, within, clear, veil: dark * (1 - over), occ: (1 + K * dark) ** (1 - over), env: hasEnvelope(this.opt.env, this.opt.around) ? this.opt.env ?? ss(160, 330, d) : 0 };
   }
   // whether a point is in the part cut away
   inCut(p) { return !!this.cut.kind && this.cutPlanes().every((n) => !n[3] || p[0] * n[0] + p[1] * n[1] > 0); }
@@ -365,21 +384,24 @@ export class Renderer {
   }
   // (and with the one-sided wind, where the look's tables hold both sides of the midplane, this.sides, the variant that reads the
   // side's half, shaders.js ASYM: of the plain march or of the variant above, made when first needed as they are)
-  marchNow() { return this.marchOf(this.look.mode === 4, this.seeing(), this.sides === 2); }
-  // (the one that tables will need which are still being made, a look's by its mode: the browser makes it meanwhile, engine.js askLook)
-  begin(mode, apart, asym) { return this.marchOf(mode === 4, this.seeing(mode, apart), asym && mode !== 2 && mode !== 3); }
-  marchOf(co, see, asym) {
-    const k = 'march' + (co ? 'Co' : '') + (see ? 'See' : '') + (asym ? 'Asym' : '');
-    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, marchFS(this.grid, { co, see, asym }), 'march' + (co ? ' co' : '') + (see ? ' see' : '') + (asym ? ' asym' : '')));
+  // (and in the look of what ionizes the gas, whose wind and envelope have their colours from the tables, looks/ion.js, the variant that
+  // takes them from there, shaders.js OWN)
+  marchNow() { return this.marchOf(this.look.mode === 4, this.seeing(), !!this.look.own, this.sides === 2); }
+  // (the one that tables will need which are still being made, a look's by its mode and whether its colours are its own: the browser
+  // makes it meanwhile, engine.js askLook)
+  begin(mode, apart, asym, own) { return this.marchOf(mode === 4, this.seeing(mode, apart), !!own, asym && mode !== 2 && mode !== 3); }
+  marchOf(co, see, own, asym) {
+    const k = 'march' + (co ? 'Co' : '') + (see ? 'See' : '') + (own ? 'Own' : '') + (asym ? 'Asym' : '');
+    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, marchFS(this.grid, { co, see, own, asym }), 'march' + (co ? ' co' : '') + (see ? ' see' : '') + (own ? ' own' : '') + (asym ? ' asym' : '')));
   }
   // the display pass's program, or the one that gathers the glow's source: the plain ones, or their variants with the stars' number
   // set (shaders.js STARS_N), made when first needed; and, while a cut shows a face that holds both sides of the midplane (the
   // one-sided wind's: faceU.sides), the display's variant that reads them (shaders.js ASYM), made when first needed too
   showNow(bloom = false) {
-    const stars = this.opt.stars !== 1, asym = !bloom && !!this.cut.kind && !!this.faceU && this.faceU.sides === 2;
+    const around = !!this.about, stars = around || this.opt.stars !== 1, asym = !bloom && !!this.cut.kind && !!this.faceU && this.faceU.sides === 2;
     if (!stars && !asym) return bloom ? this.bloomP : this.show;
-    const k = (bloom ? 'bloom' : 'show') + (stars ? 'Stars' : '') + (asym ? 'Asym' : '');
-    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, showFS(this.grid, { bloomSrc: bloom, stars, asym }), (bloom ? 'bloom' : 'show') + (stars ? ' stars' : '') + (asym ? ' asym' : '')));
+    const k = (bloom ? 'bloom' : 'show') + (around ? 'Around' : stars ? 'Stars' : '') + (asym ? 'Asym' : '');
+    return this[k] || (this[k] = program(this.gl, FULLSCREEN_VS, showFS(this.grid, { bloomSrc: bloom, stars, asym, around }), (bloom ? 'bloom' : 'show') + (around ? ' around' : stars ? ' stars' : '') + (asym ? ' asym' : '')));
   }
 
   // One more frame of the view `cam` (camera.js) into the average; or, with `rows`, so many more of its rows from the bottom (a band,
@@ -388,16 +410,17 @@ export class Renderer {
     const gl = this.gl, o = this.opt, W = this.mw, H = this.mh, lk = this.look, m = this.marchNow();
     const sc = this.sceneFor(cam);
     // (the colours the visitor chose: in the model look alone, as on the old page; none chosen, the look's own as they were)
-    const mc = lk.mode ? null : o.cols;
+    const mc = lk.mode || lk.own ? null : o.cols;
     const y0 = this.y, y1 = rows > 0 ? Math.min(H, y0 + rows) : H;
     if (this.n === 0) this.of.n = 0;
     gl.bindVertexArray(this.vao);
+    if (sc.d > PAST) return this.drawPast(cam);
     // the disk map for this moment and view, at the first frame of a picture and whenever the clock has moved (the footprint of a
     // render pixel fades its fine detail: while the picture moves, of one of its own pixels, which its frames fill in turn)
-    if ((this.n === 0 && y0 === 0) || this.dmapT !== (o.clock || 0)) {
+    if ((this.n === 0 && y0 === 0) || this.dmapT !== (o.clock || 0) || this.dmapS !== (o.stir?.key || '')) {
       this.dmap.size(this.canvas.width);
-      this.dmap.draw(cam, { pixA: 2 * cam.tanY / (this.live ? this.picSize()[1] : H), time: o.clock || 0, vao: this.vao, wakeX: o.waves || 0 });
-      this.dmapT = o.clock || 0;
+      this.dmap.draw(cam, { pixA: 2 * cam.tanY / (this.live ? this.picSize()[1] : H), time: o.clock || 0, vao: this.vao, wakeX: o.waves || 0, stir: o.stir });
+      this.dmapT = o.clock || 0; this.dmapS = o.stir?.key || '';
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.acc.fbo);
     gl.viewport(0, 0, W, H);
@@ -428,6 +451,7 @@ export class Renderer {
     gl.uniform1f(m.u.uRmax, lk.rmax ?? o.rmax);
     gl.uniform1i(m.u.uCoMode, o.co.mode === 'chan' ? 0 : 1);
     gl.uniform1f(m.u.uCoV, o.co.v);
+    gl.uniform1f(m.u.uCoR, lk.reach ?? 1);
     gl.uniform1f(m.u.uCoDith, (CO_SPREAD[i % 16] + 0.5) / 16 - 0.5);
     gl.uniform4fv(m.u.uCoMarch, o.coMarch);
     gl.uniform1f(m.u.uTmax, o.far * cam.d);
@@ -467,6 +491,7 @@ export class Renderer {
     gl.uniform1f(m.u.uFocus, cam.d);
     gl.uniform1f(m.u.uFx, Math.min(o.fx, 1) * (lk.haze ?? 1));   // (the depth's haze: not in the millimetre look, as the old pebbles')
     gl.uniform1f(m.u.uDmK, o.map ?? 1);
+    gl.uniform1f(m.u.uDmSpan, mapSpan());
     gl.uniform1f(m.u.uTwice, this.live ? 1 : 0);
     // the star's magnetosphere (the old frame's, disk3d.js L9853, L10012-10019): shown within MAG.SHOW au of the star, fully within 1;
     // the dipole tilted by MAG.TILT toward the azimuth the star has turned to (it turns with the star, MAG.SPIN)
@@ -507,7 +532,40 @@ export class Renderer {
     this.y = 0;
     this.n = k;
     this.of = { n: this.live ? 0 : k, cam, clock: o.clock || 0 };
+    this.drawAround(cam, k, i);
     return true;
+  }
+  // (a frame of what is seen from too far for the disk: nothing of it, all of the light behind it)
+  drawPast(cam) {
+    const gl = this.gl, k = this.n + 1, i = this.live ? (this.tick = (this.tick + 1) % 1024) : this.n;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.acc.fbo);
+    gl.viewport(0, 0, this.mw, this.mh);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.magVis = 0; this.off = [0, 0]; this.y = 0; this.n = k; this.drawn = [0, this.mh];
+    this.of = { n: this.live ? 0 : k, cam, clock: this.opt.clock || 0 };
+    this.drawAround(cam, k, i);
+    return true;
+  }
+  // a frame of the cloud around the disk, at a fraction of the canvas's size (around.js): k its number in the average, i its place in the
+  // jitters' sequences
+  drawAround(cam, k, i) {
+    const o = this.opt, s = this.aboutOf(cam);
+    if (s && (s.share > 0 || s.stream > 0) && this.around.ready(s.kind)) {
+      const c = this.canvas, q = this.live ? 0.25 + 0.15 / Math.max(1, o.dpr) : 0.3 + 0.35 / Math.max(1, o.dpr);
+      this.around.march(cam, s, c.width * q, c.height * q, this.live ? 1 : k, (i * 0.6180339887) % 1, this.vao, { live: this.live, rOut: M.MODEL.R_OUT, clock: o.clock || 0, col: (o.cols && o.cols.stream) || undefined });
+    }
+  }
+
+  // What of the surroundings the view shows (around.js shows), or null: in the model look, once the cloud has been made. opt.around: { kind,
+  // stream, dist, loss }, null for none
+  aboutOf(cam) {
+    const o = this.opt.around, d = Math.hypot(...cam.pos), sun = o && sunAt(o.kind);
+    const s = o && this.look && !this.look.mode && !this.look.own ? this.around.shows(o, d, M.MODEL.R_OUT, Math.hypot(...cam.pos.map((x, i) => x - sun[i]))) : null;
+    if (!s) return null;
+    const up = this.around.ready(o.kind) ? this.around.grown ?? 1 : 0;   // (grown: engine.js aroundStep)
+    s.share *= up; s.hot *= up;
+    s.world = this.world.ready ? ss(...SKY_FROM, d) : 0;
+    return s.share > 0 || s.hot > 0 || s.stream > 0 || s.world > 0 ? s : null;
   }
 
   // the uniforms of a pixel's display value (shade in the display pass), for the display and for the glow's source
@@ -515,8 +573,8 @@ export class Renderer {
     const gl = this.gl, o = this.opt, W = this.canvas.width, H = this.canvas.height;
     // (the average or the picture while it moves, or its convolution with the telescope's beam: beamPass)
     const src = this.beamed || this.source();
-    bindTex(gl, 0, lightOf(src).tex, s.u.uCol);
-    bindTex(gl, 4, src.tex[1].tex, s.u.uKept);
+    give(gl, s, 'uCol', lightOf(src).tex);
+    give(gl, s, 'uKept', src.tex[1].tex);
     gl.uniform1f(s.u.uBeamOn, this.beamed ? 1 : 0);
     gl.uniform2fv(s.u.uBeamUv, this.beamed ? this.beamUv : [1, 1]);
     gl.uniformMatrix3fv(s.u.uBasis, false, cam.basis);
@@ -524,8 +582,14 @@ export class Renderer {
     gl.uniform2fv(s.u.uAt, cam.at);
     gl.uniform2f(s.u.uRes, W, H);
     gl.uniform1f(s.u.uExposure, this.exposed.on ? 0 : o.exposure);
-    bindTex(gl, 9, this.exposed.tex, s.u.uExposed);
-    if (s.u.uStarsN) gl.uniform1f(s.u.uStarsN, o.stars);   // (the number of the stars behind, in the variant for it: showNow)
+    give(gl, s, 'uExposed', this.exposed.tex);
+    if (this.about) {
+      this.around.uniforms(s, this.about, UNIT);
+      give(gl, s, 'uWorld', this.about.world > 0 && this.world.T ? this.world.T.tex[0].tex : null);
+      gl.uniform1f(s.u.uWorldK, this.world.T ? this.about.world : 0);
+    }
+    // (from far out more stars are seen past the cloud)
+    if (s.u.uStarsN) gl.uniform1f(s.u.uStarsN, o.stars * (this.about && !this.about.massive ? 1 + 2.6 * ss(3e4, 6e5, cam.d) : 1));   // (the number of the stars behind, in the variant for it: showNow)
     gl.uniform1f(s.u.uPix, 2 * cam.tanY / H);
     gl.uniform1f(s.u.uDpr, o.dpr ?? 1);   // (the canvas's pixels a CSS pixel: the stars behind, the cut face's lines)
     // (no stars behind in the millimetre look: the old round 22u; none through the telescope's beam, where each would be a beam wide)
@@ -536,6 +600,7 @@ export class Renderer {
     gl.uniform1f(s.u.uCoK, this.exposed.on ? 0 : o.co.k);
     gl.uniform1f(s.u.uCoRange, this.coRange(cam));
     gl.uniform3fv(s.u.uCam, cam.pos);
+    const snow = snowLine(); gl.uniform3f(s.u.uIce, 0.95 * snow, 1.6 * snow, this.look.mode ? 0 : o.ice);
     gl.uniform1f(s.u.uStarR, o.starR);
     // the star on the screen; in the model look sized by the picture's shorter side (shaders.js starArt)
     const st = this.starOn(cam, sc), art = this.look.mode ? 0 : Math.min(W, H);
@@ -562,7 +627,7 @@ export class Renderer {
     // (in an observed look its glow as the old LOOK_STAR has it, the star's disk, where the march resolves it, as it is)
     // (and, in an observed look, as bright as the star is: the old starL's lumBase, L9887; opt.lstar)
     const lstar = this.look.mode ? (o.lstar ?? 1) : 1;
-    const I = STAR_COL.map((c) => c * o.starI * (this.look.star ?? 1) * lstar * sc.vis * (1 - (this.magVis || 0)));
+    const I = STAR_COL.map((c) => c * o.starI * (this.look.star ?? 1) * lstar * sc.vis * (1 - (this.magVis || 0)) * (1 - ss(2e6, PAST, sc.d)));
     return { ...this.starOnScreen, I };
   }
 
@@ -585,7 +650,7 @@ export class Renderer {
       this.beamL = [];
       return null;
     }
-    const sig = beamAu(id) / FWHM_SIGMA * acc.h / (2 * cam.d * cam.tanY);   // (sigma in the average's texels at the point looked at)
+    const sig = beamAu(id, this.opt.beam) / FWHM_SIGMA * acc.h / (2 * cam.d * cam.tanY);   // (sigma in the average's texels at the point looked at)
     if (!(sig > 1 / 3)) return null;
     // (the level: at most where the picture is still 4 texels across)
     const L = Math.min(sig < 6 ? 0 : Math.floor(Math.log2(sig / 3)), Math.max(0, Math.floor(Math.log2(Math.min(acc.w, acc.h) / 4))));
@@ -681,7 +746,13 @@ export class Renderer {
 
   // the average so far, or the picture while it moves, onto the canvas
   present(cam, sc = this.sceneFor(cam)) {
-    const gl = this.gl, o = this.opt, s = this.showNow(), W = this.canvas.width, H = this.canvas.height;
+    const gl = this.gl, o = this.opt, W = this.canvas.width, H = this.canvas.height;
+    this.about = this.aboutOf(cam);
+    if (this.about) {
+      if (this.about.world > 0) this.world.draw(cam, this.about.kind, W, H, { dpr: o.dpr || 1, stars: o.sky > 0 });
+      this.around.layer(cam, this.about, W, H, { dpr: o.dpr || 1 });
+    }
+    const s = this.showNow();
     gl.bindVertexArray(this.vao);
     this.beamed = this.beamPass(cam, sc);
     // (the look's share of the finish: all of it in the model look, 0.6 in the continuum's, none in the gas line's maps, whose colours
@@ -694,7 +765,7 @@ export class Renderer {
     this.shadeUniforms(s, cam, sc);
     // the finish (the old engine's: its TONE 0.5 from the finish's first level, its BLOOM.K 0.25 at the second; and at the second the
     // local contrast)
-    if (glow) { bindTex(gl, 3, this.bloomA.tex[0].tex, s.u.uBloom); bindTex(gl, 8, this.wideA.tex[0].tex, s.u.uWide); gl.uniform2f(s.u.uBloomSize, this.bloomA.w, this.bloomA.h); }
+    if (glow) { give(gl, s, 'uBloom', this.bloomA.tex[0].tex); give(gl, s, 'uWide', this.wideA.tex[0].tex); gl.uniform2f(s.u.uBloomSize, this.bloomA.w, this.bloomA.h); }
     gl.uniform1f(s.u.uBloomK, 0.25 * k2);
     gl.uniform1f(s.u.uLocal, LOCAL * k2);
     gl.uniform1f(s.u.uTone, tone);
@@ -707,29 +778,33 @@ export class Renderer {
     gl.uniform1i(s.u.uCutQ, q);
     gl.uniform2fv(s.u.uCutK, this.cutPaint(cam));
     gl.uniform1f(s.u.uFaceA, o.faceA ?? FACE_OPACITY);
-    gl.uniform1f(s.u.uFaceR, o.faceR ?? 80);
+    gl.uniform1f(s.u.uFaceR, o.faceR ?? faceReach(this.faceU?.rc));
     if (this.faceT) {
-      bindTex(gl, 1, this.faceT.tex, s.u.uFace);
-      bindTex(gl, 5, this.layT.tex, s.u.uLay);
-      bindTex(gl, 6, this.fluxT.tex, s.u.uFlux);
-      bindTex(gl, 7, this.midT.tex, s.u.uMid);
-      const sn = this.faceU.snow;
-      gl.uniform4f(s.u.uSnow, sn.r, sn.top, sn.last[0], sn.last[1]);
-      gl.uniform2f(s.u.uSnowE, sn.end[0], sn.end[1]);
+      give(gl, s, 'uFace', this.faceT.tex);
+      give(gl, s, 'uLay', this.layT.tex);
+      give(gl, s, 'uFlux', this.fluxT.tex);
+      give(gl, s, 'uMid', this.midT.tex);
+      give(gl, s, 'uIon', this.ionT.tex); give(gl, s, 'uMhd', this.mhdT.tex); gl.uniform4fv(s.u.uMhdK, o.slip || [1, 1, 1, 1]); gl.uniform1f(s.u.uVeil, o.veil ?? 1);
+      gl.uniform1f(s.u.uHeat, this.faceU.heat);
+      gl.uniform2fv(s.u.uFieldR, this.faceU.fieldR);
+      gl.uniform1f(s.u.uSnow, this.faceU.snow.r);
       gl.uniform3fv(s.u.uLayR, this.faceU.radii);
-      if (s.u.uLayLow) gl.uniform2fv(s.u.uLayLow, this.faceU.low);   // (the lower side's, in the variant for the one-sided wind)
+      if (s.u.uLayLow) gl.uniform1f(s.u.uLayLow, this.faceU.low);   // (the lower side's, in the variant for the one-sided wind)
       gl.uniform3fv(s.u.uCrest, this.faceU.crest);
       gl.uniform1f(s.u.uEnvRc, this.faceU.rc);   // (the envelope's cavity: Ulrich's r_c, the disk's radius, of the face's model)
+      gl.uniform1f(s.u.uEnvOn, this.faceU.env);   // (and whether the disk has an envelope)
+      gl.uniform1f(s.u.uPebSpan, +pebSpan(this.faceU.rc).toFixed(6));
     }
     gl.uniform1f(s.u.uJetF, o.show[3] > 0 && o.jet > 0 ? 1 : 0);
-    gl.uniform1f(s.u.uLinesF, o.flines ?? 1);
+    gl.uniform1f(s.u.uLinesF, this.look && this.look.own ? 0 : o.flines ?? 1);   // (own: a look without the field lines, looks/ion.js)
+    gl.uniform1f(s.u.uTime, o.clock || 0);
     gl.uniform1f(s.u.uAnnF, o.annot ?? 1);
     gl.uniform1f(s.u.uPebF, o.see[1]);
     gl.uniform1f(s.u.uMagF, this.magVis || 0);
     gl.uniform3fv(s.u.uMagAxisF, this.magAxis || [0, 0, 1]);
     gl.uniform3fv(s.u.uMagE1F, this.magE1 || [1, 0, 0]);
     const mp = this.maps[this.cut.q === 'rho' ? 'rho' : 'T'];
-    bindTex(gl, 2, mp.tex, s.u.uMap);
+    give(gl, s, 'uMap', mp.tex);
     gl.uniform2f(s.u.uMapRange, mp.m.lo, mp.m.hi);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.over > 0 && this.kept) this.layKept(cam);
@@ -754,6 +829,7 @@ export class Renderer {
     gl.uniform1f(p.u.uA, this.over);
     gl.uniform1f(p.u.uMoved, same(cam.pos, was.pos) && same([...cam.basis], [...was.basis]) && same([cam.tanX, cam.tanY, ...cam.at], [was.tanX, was.tanY, ...was.at]) ? 0 : 1);
     gl.uniform1f(p.u.uFocus, was.d);
+    gl.uniform1f(p.u.uFlat, Math.min(-cam.fwd[2] * Math.sign(cam.pos[2]), -was.fwd[2] * Math.sign(cam.pos[2])) > 0.24 && cam.pos[2] * was.pos[2] > 0 ? 1 : 0);
     this.eyes(p, cam, was);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

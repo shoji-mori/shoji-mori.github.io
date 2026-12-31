@@ -6,13 +6,20 @@
 
 import { makeGrid } from './grid.js';
 import { MODEL_LOOK } from './looks/model.js';
-import { LOOKS } from './looks/index.js';
+import { LOOKS, isModelLook } from './looks/index.js';
 import { Renderer, CUT_QS } from './renderer.js';
-import { faceAlpha, FACE_OPACITY } from './face.js';
+import { faceAlpha, faceReach, FACE_OPACITY } from './face.js';
 import { LOOK_OF_MODE } from './beam.js';
 import { cameraOf, FOV, turned, eyeAzOf, cutAzOf, beside } from './camera.js';
+import { shiftOf } from './where.js';
+import { SKY_FROM } from './world.js';
+import { hasEnvelope } from './surroundings.js';
 import * as Model from '../model/disk.js';
-import { FieldLines } from './lines.js';
+import { FieldLines, RING } from './lines.js';
+import { IonMarks } from './marks.js';
+import { Dust } from './dust.js';
+import { SLIP, VEIL } from './processes.js';
+import { LIGHTS, Solids, stirOf, stirGoes, iceOf } from './solids.js';
 import { Work } from './work.js';
 import { lin } from './tables.js';
 
@@ -36,9 +43,9 @@ const apartFor = (id, see, cols, gas = true) => {
 
 // A change of what the picture shows is made under the picture as it was, which is then let go over so many ms: a new look, or a part
 // (a cut, a switch, a map of the gas line, the model): keepShown; or from one draft of the model to the next, about as long as they
-// take to come (draft). HOLD_MS: how long it waits at most for what the change needs.
-const LET_GO = { look: 500, part: 280, draft: 180 }, HOLD_MS = 700;
-const REST_MS = 150;   // the model left alone so long is made for good (rebuild), the drafts showing it until then
+// take to come (draft); or the picture of one stage of "how planets form" to that of the next, while the eye is on its way (stage). HOLD_MS: how long it waits at most for what the change needs.
+const LET_GO = { look: 500, part: 280, draft: 180, stage: 1400 }, HOLD_MS = 700, GROW_MS = 900;
+const REST_MS = 150;   // the model left alone so long is made for good (rebuild), the drafts showing it until then; and the light about a massive star (aroundStep)
 const SPIN = 0.004;   // the eye's slow turn with the clock, rad a second of it (the old engine's opt.spin: turnStep)
 // The clock's seconds a second of the wall clock at the speed x1 where the view frames the whole disk (clockK 1): 1.2, the owner's
 // choice of 2026-12-08 ("time could run about 1.2 times faster"), so that a year at 1 au, 12 s of the clock, passes in 10 s. The
@@ -79,6 +86,7 @@ export class Engine {
     this.preserve = preserve;
     this.view = { az: 0.61, el: 38.63, d: 53.8, tx: 0, ty: 0, tz: 0, roll: 0 };
     this.at = [0, 0];           // where the point looked at stands in the picture (camera.js at), and its change under way
+    this.glide = null;          // { turn, push }: turnStep
     this.atGo = null;           // { from, to, t0 } (standAt)
     this.listeners = new Set();
     this.moving = false;
@@ -123,7 +131,7 @@ export class Engine {
   async init({ look = 'model', comp = { gas: true, wind: true, env: true }, model = null, tune = null } = {}) {
     const t0 = now(), first = LOOKS[look] ? look : 'model';
     if (model) Model.setModel(model);
-    this.want = { planets: Model.planetList(), par: Model.parChosen(), asym: Model.state.asym };
+    this.want = { planets: Model.planetList(), par: Model.parChosen(), asym: Model.state.asym, env: Model.state.env };
     this.shownModel = this.want;
     this.work = new Work();
     const fields = this.work.ask({ type: 'fields', model: this.want });
@@ -132,7 +140,7 @@ export class Engine {
     this.baking[first] = baked;
     this.grid = makeGrid();
     this.model = Model;
-    this.look = { ...MODEL_LOOK };   // (the model look's numbers: the gas's true opacity, for the probe's tap)
+    this.look = { ...MODEL_LOOK };   // (the model look's numbers: the gas's true opacity, for pick)
     // (the canvas at its size before it is drawn on: later its context would wait until the GPU had done all it was sent, 0.2 s)
     this.fit();
     this.canvas.width = this.size.w; this.canvas.height = this.size.h;
@@ -141,14 +149,16 @@ export class Engine {
     this.r.opt.lstar = Model.M.lumBase;   // (the star's luminosity over its default: its glow in the observed looks, the old uLstar)
     this.lines = new FieldLines(this.linesCanvas || document.createElement('canvas'));
     this.lines.on = true; this.lines.amp = 1; this.linesKey = '';
+    this.marks = new IonMarks(); this.marks.on = true;   // (the sources of ionization on their way: marksStep)
+    this.solids = new Solids(); this.solids.dust = lines ? new Dust(document.getElementById('dust'), matchMedia('(pointer: coarse)').matches ? 45000 : 80000) : null;   // (the dust and what becomes of it, in the stages of "how planets form": setSolids)
     if (tune) this.tuneSet(tune);
     this.timer = this.r.gl.getExtension('EXT_disjoint_timer_query_webgl2');
     this.pending = [];
-    const programs = this.r.made(this.r.begin(modeOf(first), apart, !!this.want.asym)).then(() => { this.stats.compile = now() - t0; });
+    const programs = this.r.made(this.r.begin(modeOf(first), apart, !!this.want.asym, LOOKS[first].params.own)).then(() => { this.stats.compile = now() - t0; });
     [this.F, this.baked[first]] = await Promise.all([fields, baked, programs]);
     this.baking[first] = null;
     this.lookId = first;
-    this.ae.on = first === 'model';
+    this.ae.on = isModelLook(first);
     this.r.setLook(this.baked[first]);
     this.r.setStarlight(this.F);
     this.stats.init = now() - t0;
@@ -174,6 +184,7 @@ export class Engine {
       if (this.r) this.r.meterQ = this.r.exposed.asked = null;
       this.ae.gpu = false;
       this.over = null;
+      if (this.r) this.r.world.end();
       this.stats.lost = (this.stats.lost || 0) + 1;
       this.emit('lost');
     });
@@ -208,7 +219,8 @@ export class Engine {
   needsFace() { return !!this.r.cut.kind && !!this.faceQ(); }
   awaited() {
     return !!(this.building || this.baking[this.lookId] || (this.lookGo && this.baking[this.lookGo.id]) ||
-      (this.needsFace() && !this.faceError && (!this.face || this.faceGen !== this.builtGen)));
+      (this.needsFace() && !this.faceError && (!this.face || this.faceGen !== this.builtGen)) ||
+      (this.wantsWorld(SKY_FROM[0]) && !this.r.world.ready && !this.r.world.failed));
   }
   exportError() {
     return this.modelError || this.lookError || this.meterError || (this.needsFace() && this.faceError);
@@ -241,10 +253,10 @@ export class Engine {
     if (this.meterError) { this.meterError = null; this.changed(); }
   }
 
-  // The model the visitor sets: its planets, [a (au), on, m (M_J)] each (model/disk.js setPlanets), its parameters (par) and the
-  // one-sided wind (asym: 1 or 0, the first Disk Lab's opt.asym). The fields, the look shown (or
+  // The model the visitor sets: its planets, [a (au), on, m (M_J)] each (model/disk.js setPlanets), its parameters (par), the
+  // one-sided wind (asym: 1 or 0, the first Disk Lab's opt.asym) and, by what lies around the disk, its envelope (env: 1 or 0, setAround). The fields, the look shown (or
   // coming) and the cut's face are made again in the worker, and the page's model changes with the picture, when they are back: the
-  // probe, the names and the planets' points read the model the picture shows, never one a step ahead. Changes made meanwhile are
+  // names and the planets' points read the model the picture shows, never one a step ahead. Changes made meanwhile are
   // taken together, their last state made next, once they have rested; until then drafts show them (draft). The other looks are baked
   // again when they are chosen. 'model' is emitted when the picture's model changes.
   // (The old engine eased the wind's asymmetry in over about a second, its maps drawn again at each step. Here it is a value of the
@@ -273,7 +285,7 @@ export class Engine {
   // the page up for a fifth of a second)
   askLook(id, model) {
     const apart = this.apartWanted(id);
-    this.r.begin(modeOf(id), apart, !!model.asym);
+    this.r.begin(modeOf(id), apart, !!model.asym, LOOKS[id].params.own);
     return this.work.ask({ type: 'bake', id, model, comp: this.coComp(), apart });
   }
   async rebuild() {
@@ -365,7 +377,7 @@ export class Engine {
         const gen = this.wantGen, model = JSON.parse(JSON.stringify(this.want)), id = this.lookId, apart = this.apartWanted(id), t0 = now();
         const ask = (m) => work.ask({ ...m, model, draft: true });
         const [F, b, f] = await Promise.all([ask({ type: 'fields' }), ask({ type: 'bake', id, comp: this.coComp(), apart }),
-          this.needsFace() ? ask({ type: 'face' }) : null, this.r.made(this.r.begin(modeOf(id), apart, !!model.asym))]);
+          this.needsFace() ? ask({ type: 'face' }) : null, this.r.made(this.r.begin(modeOf(id), apart, !!model.asym, LOOKS[id].params.own))]);
         // (a later one is shown already, or another look or other parts of it)
         if (this.builtGen >= gen || id !== this.lookId || !this.fresh(id, b)) continue;
         this.take(gen, model, id, F, b, true);
@@ -447,7 +459,11 @@ export class Engine {
 
   get aspect() { return this.size.w / Math.max(this.size.h, 1); }
   // (a picture at a size of its own has the point looked at in its middle: nothing covers it)
-  camera(view = this.view) { return cameraOf(view, this.aspect, this.outSize ? undefined : this.at); }
+  // (from beyond a kiloparsec or so the Galaxy's centre comes into the picture's middle: where.js shiftOf)
+  camera(view = this.view) {
+    if (view.d > 9e8) { const t = [view.tx || 0, view.ty || 0, view.tz || 0], s = shiftOf(view.d, t, this.r?.opt.around?.kind); view = { ...view, tx: t[0] + s[0], ty: t[1] + s[1], tz: t[2] + s[2] }; }
+    return cameraOf(view, this.aspect, this.outSize ? undefined : this.at);
+  }
 
   // Where the point looked at stands in the picture, [across, up] (camera.js at): its middle, or aside while something covers a part
   // of the stage (ui.js makeRoom). Eased over AT_MS, a new picture each frame drawn as while moving; or at once.
@@ -465,7 +481,7 @@ export class Engine {
     this.r.reset();
   }
 
-  // The cut: kind null, 'half' or 'quarter'; q, what its face shows: 'T', 'rho', 'layers', or 'none' for the cut alone; az, the
+  // The cut: kind null, 'half' or 'quarter'; q, what its face shows: 'T', 'rho', 'layers', 'ion', 'mhd', or 'none' for the cut alone; az, the
   // azimuth it faces in the disk's frame (degrees; renderer.js cutPlanes): the one given (a place's, a link's, a scene's), else the
   // one it has while a cut stays open (another quantity of the same cut, or another kind of a cut turned away), else toward the eye
   // (cutAz), as a cut is opened. From then on a drag about the axis turns the disk with its cut (the owner: "in the cut's mode too,
@@ -493,7 +509,7 @@ export class Engine {
     const g = this.cutGo;
     if (!g || this.lookGo) return;
     const [x, y, z] = this.camera().pos;
-    if (this.lookId === 'model' && (this.moving || t - g.at < 200) && this.r.tauAt([x, y, z / 1.5]) > 0.7) return;
+    if (isModelLook(this.lookId) && (this.moving || t - g.at < 200) && this.r.tauAt([x, y, z / 1.5]) > 0.7) return;
     this.takeCut();
   }
   // the azimuth of the eye about the disk's axis, degrees: now, or of a view (camera.js)
@@ -507,7 +523,7 @@ export class Engine {
     this.changed(true);
   }
 
-  // The look: 'model', 'optical', 'mir', 'mm' or 'co', taken as soon as its tables are here (a tenth of a second the first time), the
+  // The look: 'model', 'ion' (what ionizes it), 'optical', 'mir', 'mm' or 'co', taken as soon as its tables are here (a tenth of a second the first time), the
   // picture before dissolving into it (keepShown; the old engine dipped both through the dark, its lookDip) or, with `instant`, gone at
   // once. The automatic exposure is the model look's alone (the old aeOn); an observed look has its own by the eye's distance (gain).
   setLook(id, { instant = false } = {}) {
@@ -527,15 +543,15 @@ export class Engine {
     this.lookId = id;
     this.lookError = null;
     this.r.setLook(this.baked[id]);
-    this.ae.on = id === 'model';
+    this.ae.on = isModelLook(id);
     this.exposeBack();
     this.r.opt.co.hold = this.r.opt.co.none = false;
     this.changed();
   }
 
-  // The gas line's components, as the show panel has them (the old uComp.x, uComp.w and uCoEnv): its look is baked again when they
-  // change (looks/co.js), at once if it is the one shown
-  coComp() { const o = this.r ? this.r.opt : null; return { gas: !o || o.show[0] > 0, wind: !o || o.show[2] > 0, env: !o || o.env !== 0 }; }
+  // The gas line's components, as the show panel has them and, the envelope, as the disk has it (the old uComp.x, uComp.w and uCoEnv): its look
+  // is baked again when they change (looks/co.js), at once if it is the one shown
+  coComp() { const o = this.r ? this.r.opt : null; return { gas: !o || o.show[0] > 0, wind: !o || o.show[2] > 0, env: !o || hasEnvelope(o.env, o.around) }; }
   showChanged(move = false) {
     this.bake(this.lookId);
     if (this.lookGo) this.bake(this.lookGo.id);
@@ -591,7 +607,7 @@ export class Engine {
     for (let i = 0; i < n; i++) { if (L[i] > T) over++; if (L[i] > 0.05) lit++; }
     // (hardly any gas in the picture moves at the channel's velocity, on less than 3 % of it, or of the disk where that is small in it:
     // the key says so, ui.js coKey)
-    co.none = co.mode === 'chan' && lit < 0.03 * n * Math.min(1, (30 / (this.view.d * Math.tan(FOV * Math.PI / 360))) ** 2);
+    co.none = co.mode === 'chan' && lit < 0.03 * n * Math.min(1, (30 * Model.reachK() / (this.view.d * Math.tan(FOV * Math.PI / 360))) ** 2);
     let goal = 1;
     if (over / n > 0.02) { const s = Float32Array.from(L).sort(); goal = Math.min(250, Math.max(1, s[Math.min(n - 1, Math.floor(0.99 * n))] / T)); }
     if (Math.abs(goal / co.goal - 1) < 0.02) return false;
@@ -629,7 +645,13 @@ export class Engine {
   gain(cam) {
     const T = this.r.look && this.r.look.expo;
     if (!T) return 1;
-    const R = Math.hypot(...cam.pos.map((x, i) => x + cam.d * cam.fwd[i])), d = Math.hypot(cam.d * Math.min(1, cam.tanX / cam.tanY), 5 * R);
+    const R = Math.hypot(...cam.pos.map((x, i) => x + cam.d * cam.fwd[i])), far = Math.hypot(cam.d * Math.min(1, cam.tanX / cam.tanY), 5 * R);
+    // (A look whose light goes on to the edge of a disk larger than the default one, visible light's (reach: the disk's radius over the
+    // default's, looks/continuum.js): the table is the default disk's, which fills the picture from 54 au and is small in it from
+    // farther, where the table rises for the faint light about it. A disk k times as large fills the picture to k times that distance:
+    // the exposure stays the one at 54 au until there, and from there on is the default's from k times nearer. With the table alone a
+    // disk of 300 au, seen whole, had 7 times the default disk's exposure.)
+    const k = this.r.look.reach || 1, d = Math.min(far, Math.max(54, far / k));
     const x = Math.log(Math.min(Math.max(d, T[0][0]), T[T.length - 1][0]));
     let i = 1;
     while (i < T.length - 1 && x > Math.log(T[i][0])) i++;
@@ -651,11 +673,12 @@ export class Engine {
   // wholly until what the change needs is here and a first picture of it is drawn, then let go (overStep). Asked for before the change
   // is made. (A second change before the first one's picture has come leaves the kept picture as it is; one after it keeps what is
   // shown then, the two in part.)
-  keepShown(what = 'part') {
+  // (one that comes while another is being let go does not hurry it: a planet's model comes from its worker in the midst of a stage's)
+  keepShown(what = 'part', ms = LET_GO[what]) {
     if (!this.r?.presented || this.lost || this.reduced) return;
-    const on = this.over && this.over.t0 === null ? this.over : null;
-    if (on) on.ms = Math.max(on.ms, LET_GO[what]);
-    else { this.r.keep(this.camera()); this.over = { ms: LET_GO[what], at: this.tnow(), t0: null, cut: { ...this.r.cut } }; }
+    const v = this.over, on = v && v.t0 === null ? v : null;
+    if (on) on.ms = Math.max(on.ms, ms);
+    else { const left = v ? v.ms - (this.tnow() - v.t0) : 0; this.r.keep(this.camera()); this.over = { ms: Math.max(ms, left), at: this.tnow(), t0: null, cut: { ...this.r.cut } }; }
     this.request();
   }
   // how much of it is left; and whether the picture under it is still waited for
@@ -712,7 +735,9 @@ export class Engine {
   // sky behind is turned back. A planet followed is let go when it is taken away (not while a model is being made again: its planets
   // may be the old ones a moment longer).
   turnStep(t0, t1) {
-    let d = SPIN * (t1 - t0);
+    const g = this.glide;   // (while the story is played through, film.js: quicker round, and slowly nearer)
+    let d = SPIN * (t1 - t0) * (g ? g.turn : 1);
+    if (g) this.view.d *= Math.exp(-g.push * (t1 - t0));
     if (this.follow >= 0) {
       const q = this.model.planets[this.follow];
       if (q && q.on) {
@@ -749,7 +774,7 @@ export class Engine {
 
   // Whether the clock alone is moving the picture (notes/gpu-lessons.md): capped at 30 fps (20 fps on a phone) so a running clock
   // does not spin the GPU at 60-120 Hz; drags, flights, dissolves and wave eases run at the screen's full rate.
-  clockOnly() { return !this.manual && this.clock.run && !this.moving && !this.lookGo && !this.over && !this.wavesGo && !this.atGo; }
+  clockOnly() { return !this.manual && (this.clock.run || this.stirs()) && !this.moving && !this.lookGo && !this.over && !this.wavesGo && !this.atGo; }
 
   // A hidden tab (notes/gpu-lessons.md): stop the loop and drop any timing baselines or solo measurements spanning the pause, so
   // background durations never reach adapt() or bandCost(); resume only when unfinished work remains.
@@ -759,6 +784,7 @@ export class Engine {
     this.hidden = h;
     this.clock.at = 0; this.ae.t = 0; this.linesT = 0; this.lastFrame = 0; this.lastClock = 0;
     if (h) {
+      if (this.marksTimer) { clearTimeout(this.marksTimer); this.marksTimer = 0; }
       if (!this.manual) {
         if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
         if (this.clockTimer) { clearTimeout(this.clockTimer); this.clockTimer = 0; }
@@ -773,6 +799,7 @@ export class Engine {
     if (this.clock.run || this.moving || this.lookGo || this.cutGo || this.over || this.wavesGo || this.atGo || this.r.n < q.spp || this.r.meterQ || this.exposing() || (this.lines && this.lines.amp !== linesGoal)) {
       this.request();
     }
+    this.marksTick();
   }
 
   // Something in the picture changed; `move` when it is the view (the picture is then drawn fast until it holds still). `same`: the
@@ -840,6 +867,10 @@ export class Engine {
       if (dt) this.turnStep(c.t - dt, c.t);
       if (man && dt) this.r.reset();   // (a video's frame at a new moment: an average of its own)
     }
+    // (a stage of how planets form whose gas itself moves: the arms of a heavy disk. Drawn as while the clock runs, till they have done)
+    const stirs = this.stirs(), stir = this.lookId === 'model' ? stirOf(this.solids.stage, this.solids.t) : null;
+    if ((stir?.key || '') !== (this.r.opt.stir?.key || '') || (this.stirred && !stirs)) { this.r.reset(); if (!stirs) this.r.forget(); }
+    this.r.opt.stir = stir; this.stirred = stirs;
     this.lookStep();
     this.cutStep(t);
     const held = this.overStep(t);
@@ -847,7 +878,8 @@ export class Engine {
     if (this.atGo && !man) this.atStep(t);
     this.lastClock = this.clockOnly() ? now() : 0;
     // (the pictures under one let go are drawn as while moving too, unless a still's frames come soon enough)
-    this.fast = !man && (this.moving || c.run || (!!this.over && !held && !this.over.still));
+    const grows = this.growStep(t);
+    this.fast = !man && (this.moving || c.run || stirs || grows || (!!this.over && !held && !this.over.still));
     // (each frame a sample of the picture, which is carried along: renderer.js resolve)
     const live = this.r.live = this.fast;
     this.r.calm = live && this.clockOnly();
@@ -856,9 +888,10 @@ export class Engine {
     let scale = this.fast ? Math.min(this.moveScale, still) : still;
     if (live) this.r.reset();
     this.r.resize(this.size.w, this.size.h, scale, still);
-    const cam = this.camera();
+    this.worldStep();
+    const cam = this.camera(), making = this.aroundStep(t);
     const more = this.fast || this.r.n < q.spp;
-    const easing = this.exposeStep(t, cam) || !!this.over;
+    const turning = this.iceStep(t), easing = this.exposeStep(t, cam) || !!this.over || turning;
     let done = false;
     if (this.fast) this.bandsDropped();
     // (a still frame in bands, one band a frame, while fewer than two are on their way: bandReady)
@@ -883,10 +916,12 @@ export class Engine {
     if (this.exposeRead()) this.shown = false;
     if (!done && (easing || this.shown === false) && (this.r.n > 0 || this.r.picOn)) { this.r.present(cam); this.shown = true; }
     const fading = this.linesStep(t);
+    this.marksStep(t);
     this.drawLines(cam);
     this.emit('frame');
-    if (more || easing || fading || this.cutGo || this.r.meterQ || this.exposing()) this.request();
-    else this.emit('still');
+    if (more || making || easing || fading || this.cutGo || this.r.meterQ || this.exposing()) this.request();
+    else { this.emit('still'); this.aroundIdle(); }
+    this.marksTick();
   }
 
   // A still is exportable only after its last sample, exposure and current
@@ -983,7 +1018,7 @@ export class Engine {
   // (The old engine draws the disk of one planet, the nearest by its orbit's size, and only within 1.5 to 5 au of a planet at 3 au: from
   // a little farther a disk still 20 pixels in radius was a point, and of two planets the one framed could be left without its disk.)
   planetsNow(cam) {
-    const D = this.model, t = this.r.opt.clock || 0, eye = cam.pos, H = this.size.css.h / (2 * Math.tan(FOV * Math.PI / 360)), kept = this.keeps();
+    const D = this.model, t = this.r.opt.clock || 0, eye = cam.pos, H = this.size.css.h / (2 * Math.tan(FOV * Math.PI / 360)), kept = this.keeps(), told = this.solids?.stage, light = !told || LIGHTS.has(told) ? 1 : 0;
     // (in an observed look, whose exposure grows with the eye's distance, a point keeps the light it has at 4, within its disk as from
     // afar, and goes out where its orbit is too small in the picture to tell it from the star: its glow would lie over the whole disk; in
     // visible light, where the planet's disk is too cool to be seen, the point stays)
@@ -996,9 +1031,18 @@ export class Engine {
       plV.set([...P, on * v], 4 * i);
       if (dim) c[3] *= dim;
       cpd.set(c, 12 * i);
-      plG.set([...P, on * D.glowOf(p) * (this.lookId === 'optical' ? 1 : 1 - ss(0.3, 0.8, v)) * (dim ? dim * ss(8, 24, p.a * px) : 1)], 4 * i);
+      plG.set([...P, light * on * D.glowOf(p) * (this.lookId === 'optical' ? 1 : 1 - ss(0.3, 0.8, v)) * (dim ? dim * ss(8, 24, p.a * px) : 1)], 4 * i);
     });
     this.r.planetU = { plV, plG, cpd };
+  }
+
+  // The disk outside the snow line takes the colour of icy dust in the stages that tell of it (solids.js iceOf), over half a second
+  iceStep(t) {
+    const o = this.r.opt, goal = this.lookId === 'model' ? iceOf(this.solids?.stage) : 0, dt = Math.min(t - (this.iceT || t), 100);
+    this.iceT = t;
+    if (o.ice === goal) return false;
+    o.ice = this.manual || this.reduced ? goal : goal > o.ice ? Math.min(goal, o.ice + dt / 500) : Math.max(goal, o.ice - dt / 500);
+    return true;
   }
 
   // The field lines fade in and out over 0.4 s when turned on or off; they are drawn in the model look only (the old engine's wantF).
@@ -1010,6 +1054,120 @@ export class Engine {
     return true;
   }
 
+  // The sources of ionization on their way (marks.js: streaks, arrows, sparks), on the face of a cut painted by them, or over the whole
+  // disk in their look while no cut is open. They move by the wall clock and only their canvas is drawn again for it, 30 times a second
+  // (20 on a phone), while the finished picture under them rests: a loop of its own beside the frames'. It stops in a hidden tab, with
+  // reduced motion, and after a while without the visitor's hand, as the running clock does (rest, main.js armRest): they stand then.
+  marksMode() {
+    const c = this.r.cut;
+    return c.kind ? (c.q === 'ion' ? 'face' : null) : this.lookId === 'ion' ? 'all' : null;
+  }
+  marksRun() { return !!(this.r && ((this.marks.on && this.marksMode()) || this.solids?.stage)) && !this.reduced && !this.resting && !this.hidden && !this.manual && !this.lost; }
+  // whether the gas of the stage told moves now (solids.js stirGoes)
+  stirs() { return !!this.solids?.stage && this.lookId === 'model' && this.marksRun() && stirGoes(this.solids.stage, this.solids.t); }
+  marksStep(t) {
+    const m = this.marks, mode = this.marksMode(), dt = Math.min(t - (this.marksT || t), 100);
+    if (dt < 28 && !this.moving && !this.manual && this.marksT) return;   // (a still's frames come faster)
+    this.marksT = t;
+    if (mode !== m.mode) { m.mode = mode; m.amp = 0; }
+    const goal = m.on && mode ? 1 : 0;
+    m.amp = this.reduced || !mode ? goal : goal > m.amp ? Math.min(goal, m.amp + dt / 600) : Math.max(goal, m.amp - dt / 300);
+    if (this.manual) m.t = t / 1000; else if (this.marksRun()) m.t += dt / 1000;
+    const s = this.solids;
+    if (!s?.stage) return;
+    s.step(dt, { run: this.manual || this.marksRun(), still: this.reduced });
+  }
+  // What lies around the disk (around.js): { kind: 'cloud' or 'massive', dist (pc), loss (M_sun/yr), cloud, stream (whether each is drawn) }, or none.
+  // The disk's envelope goes with it, in the picture at once and in the model, which is made again with or without that gas: the wind's share of the
+  // place, the columns toward the star, the cut's density, the ionization, the slip, the looks' tables. (Until 2026-12-30 in the picture alone: the
+  // cut of a disk near a massive star still had the envelope's gas.) The show panel's switch for the envelope (opt.env) is the picture's, not the model's
+  setAround(o) {
+    const k = JSON.stringify(o);
+    if (!this.r || k === this.aroundKey) return;
+    this.aroundKey = k;
+    this.aroundAt = this.tnow();
+    this.r.opt.around = o;
+    const env = hasEnvelope(null, o) ? 1 : 0;
+    if (env !== this.want.env) this.setModel({ env });
+    this.changed(false, true);
+  }
+  // (the cloud is made a few slices a frame, from before the eye has come so far out that it shows; at once for a video. Where the eye is
+  // out there already when it is done, the cloud comes over GROW_MS: in the picture as it moves, over the picture that stands. Where the
+  // massive star has been moved the cloud's light is made again as many slices a frame, begun once the surroundings have been left alone for
+  // REST_MS, so not at every step of the slider; the picture has the light it had until then, which dissolves into the new one)
+  aroundStep(t) {
+    const o = this.r.opt.around, a = this.r.around;
+    if (this.lookId !== 'model' || !a.wants(o, this.view.d) || a.lit(o)) return false;
+    const again = a.ready(o.kind);
+    if (again && !this.manual && t - this.aroundAt < REST_MS) return true;
+    if (!a.bake(o, this.manual ? Infinity : this.coarse ? 12 : 40, this.r.vao)) return true;
+    if (this.fast && !again) { a.born = t; a.grown = 0; } else if (!this.manual) this.keepShown();
+    this.r.reset();
+    return false;
+  }
+  // (the sky beyond the cloud, world.js: made from before the eye is where it shows, or beforehand; it comes over the picture that stands)
+  wantsWorld(from = 500) { return this.lookId === 'model' && !!this.r?.opt.around && this.view.d + Math.hypot(this.view.tx, this.view.ty, this.view.tz) > from; }
+  worldStep(idle = false) {
+    const w = this.r.world;
+    if (w.busy || !(idle || this.wantsWorld())) return;
+    w.begin(() => { if (this.r.world !== w || this.lost) return; if (this.wantsWorld(SKY_FROM[0]) && !this.fast && !this.manual) this.keepShown(); this.r.reset(); this.request(); });
+  }
+  growStep(t) {
+    const a = this.r.around;
+    if (a?.born == null) return false;
+    const u = this.manual ? 1 : (t - a.born) / GROW_MS;
+    a.grown = u >= 1 ? 1 : u * u * (3 - 2 * u);
+    if (u < 1) return true;
+    a.born = null; this.r.reset();
+    return false;
+  }
+  // (and beforehand, while a finished picture stands: so that it is there when the eye goes out)
+  aroundIdle() {
+    const ready = () => { const o = this.r?.opt.around; return !this.manual && !this.lost && !this.hidden && !this.raf && this.lookId === 'model' && o && o.cloud !== false && !this.r.around.lit(o); };
+    if (this.idleT || !ready()) return;
+    const go = () => {
+      this.idleT = 0;
+      if (!ready()) return;
+      if (!this.r.around.bake(this.r.opt.around, this.coarse ? 8 : 30, this.r.vao)) this.idleT = setTimeout(go, 20); else this.worldStep(true);
+    };
+    this.idleT = setTimeout(go, 900);
+  }
+  // The bodies of a stage of "how planets form" (solids.js), moving over the picture as the marks do; from its beginning, or none (null)
+  // (slip, veil: what the cut's face brings out, where the stage tells of one of the ways in which the field slips, and how much it paints of the wind)
+  setSolids(stage, data) { this.solids.set(stage, data); if (this.r) { this.r.opt.slip = SLIP[stage] || null; this.r.opt.veil = VEIL[stage] ?? 1; } this.marksT = 0; this.linesKey = ''; this.request(); this.marksTick(); }
+  solidsOf() {
+    if (!this.solids?.stage || this.lookId !== 'model') return null;
+    const cut = this.r.cut, [a] = this.r.cutPlanes(cut);
+    return { model: String(Model.M.parGen), quiet: !!this.alone, across: cut.kind ? [-a[1], a[0]] : [1, 0], snow: Model.snowLine(), planet: Model.planets.find((p) => p.on && p.amp > 0) || null, planets: Model.planets.filter((p) => p.on && p.amp > 0), clock: this.r.opt.clock || 0 };
+  }
+  marksTick() {
+    const run = this.marksRun();
+    if (run && !this.marksWas) this.emit('marks');   // (they begin to move)
+    this.marksWas = run;
+    // (on while they fade out too)
+    const going = () => this.marksRun() || (((!this.marks.on && this.marks.amp > 0) || (this.solids?.coming && this.solids.prev)) && !this.hidden && !this.manual && !this.lost);
+    if (this.marksTimer || !this.r || !going()) return;
+    this.marksTimer = setTimeout(() => requestAnimationFrame(() => {
+      this.marksTimer = 0;
+      if (this.raf || !going()) return;   // (the picture's own frame draws them)
+      this.marksStep(this.tnow());
+      this.alone = true; this.drawLines(this.camera()); this.alone = false;   // (no frame of the disk's own with it)
+      this.marksTick();
+    }), this.coarse ? 38 : 22);
+  }
+  rest(on) { this.resting = !!on; this.marksT = 0; this.marksTick(); }
+  // what they are drawn with: the painted faces' ways out from the axis (cutPlanes: a plane and the side of the other it borders on)
+  marksOf(cam) {
+    const m = this.marks;
+    if (!m.mode || !(m.amp > 0)) return null;
+    const cut = this.r.cut, [a, b] = this.r.cutPlanes(cut), paint = this.r.cutPaint(cam, cut), fa = this.r.opt.faceA ?? FACE_OPACITY, eye = cam.pos;
+    const w = [a, b].map((n, i) => (n[3] > 0 && eye[0] * n[0] + eye[1] * n[1] > 0 ? paint[i] * Math.min(1, fa + 0.2) : 0));
+    const planes = m.mode !== 'face' ? [] : b[3] > 0 ? [{ u: b, w: w[0] }, { u: a, w: w[1] }] : [{ u: [-a[1], a[0]], w: w[0] }, { u: [a[1], -a[0]], w: w[0] }];
+    const model = [Model.M.parGen, this.builtGen, Model.state.asym].join();
+    const reach = Math.min(1.3 * Math.tan(FOV * Math.PI / 360) * this.view.d * Math.max(1, this.aspect), 1.1 * this.faceOpt().faceR);   // (to the end of the painted face)
+    return { mode: m.mode, planes, model, reach, quick: this.moving && this.marksRun(), view: [model, ...eye, this.lookId, cut.kind, cut.az].join(), tauAt: (P) => this.r.tauAt(P), seen: (P) => this.seen(P, cam, 14) };
+  }
+
   // The field lines over the picture, drawn again when the view, the size, the cut, the clock or their fade changes. They are
   // hidden where the cut takes the gas away, and behind the cut's face as much as it is opaque there (faceAlpha: the display
   // pass's opacity of the quantity shown; of the plane's face as much as is painted for this eye, at the paint's own opacity;
@@ -1019,10 +1177,32 @@ export class Engine {
     if (!L) return;
     const now = this.r.cut, was = this.over ? this.over.cut : now, left = was.kind === now.kind && was.q === now.q && was.az === now.az ? 0 : this.r.over;
     const views = [[now, 1 - left], [was, left]].filter(([, share]) => share > 0).map(([cut, share]) => this.linesOf(cam, cut, share));
-    const key = [...cam.pos, ...cam.fwd, ...cam.up, ...cam.at, this.size.w, this.size.h, ...views.map((v) => v.key), this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
+    // (the snow line's ring, with the names: while no cut is open, in the model look, as its name comes and goes with the distance)
+    const o = this.r.opt, d = this.view.d, [lo, hi] = RING.RANGE, R = Model.snowLine();
+    const a = (o.annot ?? 1) && !now.kind && this.lookId === 'model' ? Math.min(1, Math.log(d / lo) / 0.4, Math.log(hi / (d * Math.min(1, this.aspect))) / 0.4) * (1 - left) : 0;
+    if (a > 0) Object.assign(views[0], { ring: { R, a, lit: !!this.solids?.stage && !!this.solids.dust?.ok, seen: (P) => Math.min(1, Math.max(0, (this.seen(P, cam, 24, true) - 0.1) / 0.3)) }, key: views[0].key + ',ring' + [R, a.toFixed(3), o.see[0], o.show[0], !!this.solids?.stage].join() });
+    // (the disk's edge while its radius is being set, over whatever is there: main.js edgeAt)
+    const E = this.edge;
+    if (E && !left) Object.assign(views[0], { ring: { R: E.R, a: E.a, color: '#ffd9a0', seen: (P) => 0.35 + 0.65 * Math.min(1, this.seen(P, cam, 24, true) / 0.4) }, key: views[0].key + ',edge' + [E.R, E.a.toFixed(3)].join() });
+    const base = [...cam.pos, ...cam.fwd, ...cam.up, ...cam.at, this.size.w, this.size.h, ...views.map((v) => v.key), this.r.opt.clock || 0, L.amp, Model.M.parGen, Model.state.asym, L.see, L.tint, L.pebSee].join(',');
+    const mk = this.marksOf(cam), so = this.solidsOf(); if (!so) this.solids?.dust?.clear();
+    const key = base + (mk ? [mk.view, mk.quick, this.marks.amp, this.marks.t] : '') + (so ? [this.solids.stage, this.solids.t, this.solids.amp, so.planet?.a, so.planet?.m] : '');
     if (key === this.linesKey) return;
     this.linesKey = key;
-    L.draw(cam, this.size.w, this.size.h, this.size.dpr, ...views);
+    const { w, h, dpr } = this.size;
+    let pic = (mk || so) && this.linesPic;
+    if (pic && pic.base === base) { L.g.setTransform(1, 0, 0, 1, 0, 0); L.g.clearRect(0, 0, w, h); L.g.drawImage(pic, 0, 0); }
+    else L.draw(cam, w, h, dpr, ...views);
+    if (!mk && !so) { this.linesPic = null; return; }
+    // (the marks move over lines that stand: these are kept as they are drawn once)
+    if (!pic || pic.base !== base) {
+      pic = this.linesPic || (this.linesPic = document.createElement('canvas'));
+      pic.width = w; pic.height = h; pic.base = base;
+      if (L.drawn) pic.getContext('2d').drawImage(L.canvas, 0, 0);
+    }
+    if (mk) this.marks.draw(L.g, cam, w / dpr, h / dpr, dpr, mk);
+    if (so) { this.solids.draw(L.g, cam, w / dpr, h / dpr, dpr, so); this.emit('solids'); }
+    L.drawn = true;
   }
   // `share` of the lines as a cut shows them (lines.js lay)
   linesOf(cam, cut, share) {
@@ -1042,7 +1222,7 @@ export class Engine {
   }
   // the face's quantity as the display pass numbers it (0: the cut alone) and what else its opacity takes (faceAlpha's o)
   faceQ(cut = this.r.cut) { return CUT_QS[cut.q] ?? 1; }
-  faceOpt() { const o = this.r.opt; return { magVis: this.r.magVis || 0, faceR: o.faceR ?? 80, jet: o.show[3] > 0 && o.jet > 0 }; }
+  faceOpt() { const o = this.r.opt; return { magVis: this.r.magVis || 0, faceR: o.faceR ?? faceReach(this.face?.rc), jet: o.show[3] > 0 && o.jet > 0 }; }
 
   // The automatic exposure, the old engine's rule (its AE: TARGET 0.46, BLOWN 0.02, PEAK 0.6, UP 8, MIN 0.01): the look is made
   // for an exposure of 1, which a view keeps unless the picture is too bright, its mean display level over 0.46 or more than 2%
@@ -1268,7 +1448,7 @@ export class Engine {
 
   // A point on the screen (CSS pixels from the top left) as a ray, and the first place along it where the gas hides what is
   // behind (half the light gone at the true opacity), or the point nearest the star along it if nothing does: a point the picture
-  // shows, for the probe and for the double click's flight (view.js dbl). The part a cut removes is passed over, as the picture's
+  // shows, for the double click's flight (view.js dbl). The part a cut removes is passed over, as the picture's
   // march passes it (shaders.js cutSpan: along a ray it is one span of t, or none): without that a tap beside the face's drawn
   // part, where the eye looks through the face at the gas behind, read the gas that is cut away (at the eye's own place where the
   // eye stands in it: the place of the disk's temperature), and a double click on the face flew to gas the picture does not show.
@@ -1325,39 +1505,27 @@ export class Engine {
     return { p: s.p, hit: 'face' };
   }
 
-  // The planet whose point of light is under a point of the screen (CSS pixels; within tol of it: the old engine's 12 for the probe,
-  // its clickAt, L11315-11323, "the point only, so that a tap on the disk reaches the probe"), or null. Of the planets the picture
-  // draws, where it shows them: not cut away and not behind the star (the old's kept and behindStar, L7098: here keeps and seen).
-  // And, which the old engine did not ask: in sight through the gas, as its name is (ui.js updateLabels: more than 0.15 of its light
-  // reaches the eye), and not behind the cut's face where a tap reads the face (faceAt). Without these a tap on the disk seen
-  // edge-on, or on the face, read a planet that the picture hides there.
-  // Beside the point, the planet's own disk as the picture draws it (out to cpdState's rOut, in the midplane): a tap on it gives the
-  // midplane's point under the tap (hit: 'cpd'), where the old page's probe read the gap's gas and the planet's disk about it.
-  planetNear(px, py, tol = 12) {
-    const D = this.model, cam = this.camera(), eye = cam.pos, t = this.r.opt.clock || 0;
-    const kept = this.keeps();
-    const face = this.faceAt(px, py), dFace = face ? Math.hypot(face.p[0] - eye[0], face.p[1] - eye[1], face.p[2] - eye[2]) : Infinity;
-    const { rd } = this.ray(px, py, cam), tm = Math.abs(rd[2]) > 1e-6 ? -eye[2] / rd[2] : -1, X = tm > 0 ? [eye[0] + rd[0] * tm, eye[1] + rd[1] * tm, 0] : null;
-    let own = null;
-    for (let i = 0; i < D.planets.length; i++) {
-      const p = D.planets[i];
-      if (!(p.amp > 0)) continue;
-      const P = D.planetPosOf(p, t), q = this.project(P, cam), at = Math.hypot(px - q.x, py - q.y) < tol;
-      if (!q.front || !kept(P) || !(at || (!own && X && Math.hypot(X[0] - P[0], X[1] - P[1]) < D.cpdState(p).rOut))) continue;
-      if (Math.hypot(P[0] - eye[0], P[1] - eye[1], P[2] - eye[2]) > dFace || !(this.seen(P, cam, 48, true) > 0.15)) continue;
-      if (at) return { p: P, hit: 'planet', i };
-      own = { p: X, hit: 'cpd', i };
+  // Whether the picture shows, on the cut of the field's slip, a place where the model sets no field, which the face paints grey (face.js fieldR): the key has a line for it then
+  // (ui.js onFrame). Looked for just past the field's end, on every face painted for this eye: beyond the disk's end by a twenty-fifth of its radius, up and down
+  // from the midplane. It has to be in the picture, painted, and a thirtieth of the picture's height across (beyond the end the face
+  // fades out within about an eighth of the radius); or the picture is all within it, as a few rays through it tell. (Within the disk's inner edge, about the axis,
+  // the face keeps its colours: nothing to tell of)
+  noField(cam = this.camera()) {
+    const f = this.face, { w, h } = this.size.css;
+    if (!this.r.cut.kind || !f || this.faceQ() !== CUT_QS.mhd) return false;
+    const planes = this.r.cutPlanes(), paint = this.r.cutPaint(cam), fo = this.faceOpt(), b = f.fieldR[1], top = 0.5 * fo.faceR;
+    const painted = (P, k) => paint[k] * faceAlpha(f, this.grid, CUT_QS.mhd, P, fo) > 0.03;
+    const shown = (P, k, wide) => { const q = this.project(P, cam); return q.front && q.x > 0 && q.x < w && q.y > 0 && q.y < h && wide > 2 * q.z * cam.tanY / 30 && painted(P, k); };
+    for (let k = 0; k < 2; k++) {
+      const n = planes[k], o = planes[1 - k];
+      if (!(n[3] > 0 && cam.pos[0] * n[0] + cam.pos[1] * n[1] > 0)) continue;
+      for (const s of [-1, 1]) {
+        const x = -s * n[1], y = s * n[0];
+        if (o[3] > 0 && !(x * o[0] + y * o[1] > 0)) continue;   // (of a quarter's plane the half that borders on the part cut away)
+        for (let i = -8; i <= 8; i++) if (shown([1.04 * b * x, 1.04 * b * y, top * i / 8], k, 0.12 * b)) return true;
+      }
     }
-    return own;
-  }
-
-  // What the model says at a point, for the probe: the old engine's probe (model/disk.js), and tau* = e^x. With the point's azimuth
-  // at the model's clock, for a planet's own disk there, and the jet as the picture has it: shown, and in a look that draws it (the
-  // old engine's jetAmp and JET.LOOK, L12196; the cut's face paints the jet's region by the same switch, renderer.js uJetF)
-  probe(p) {
-    const o = this.r.opt, R = Math.hypot(p[0], p[1]), jet = o.show[3] > 0 ? o.jet * ((this.r.look && this.r.look.jet) ?? 1) : 0;
-    const v = this.model.probe(R, p[2], { phi: Math.atan2(p[1], p[0]), t: o.clock || 0, jet });
-    return { ...v, tau: Math.exp(v.x) };
+    return [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]].some(([u, v]) => { const { ro, rd } = this.ray(u * w, v * h, cam), s = this.r.cutSpan(ro, rd); return !!s && s.hi > 0 && Number.isFinite(s.hi) && Math.hypot(s.p[0], s.p[1]) > b && painted(s.p, s.exit); });
   }
 
   rhoAt(p) {
@@ -1404,7 +1572,7 @@ export class Engine {
     // (the gas hides at its true opacity in the model look and in visible light, 17 times less in the mid-infrared; in the millimetre
     // nothing. What the model look draws through the gas's body, the planets and the midplane's rings, at the opacity the body is
     // drawn with for this eye: soft, and raised to the true one as the eye goes into the disk's shadow, renderer.js sceneFor)
-    const kG = this.lookId === 'model' ? (body ? this.look.kSoft * this.r.sceneFor(cam).occ : this.look.kTrue) : LOOKS[this.lookId].params.kGas || 0;
+    const kG = isModelLook(this.lookId) ? (body ? this.look.kSoft * this.r.sceneFor(cam).occ : this.look.kTrue) : LOOKS[this.lookId].params.kGas || 0;
     if (!kG) return 1;
     const kT = kG * AU, kept = this.keeps();
     let tau = 0;

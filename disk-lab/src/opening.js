@@ -25,7 +25,7 @@ export function startOpening(app, { replay = false } = {}) {
     replay, engine: false, over: false, player: null, stats: null,
     engineIn() { op.engine = true; if (op.player) op.player.engineIn(); },
     stop() { if (op.player) op.player.end('stop'); else op.close(); },
-    close() { op.over = true; delete root.dataset.opening; if (app.ui) app.ui.layoutRail(); if (app.opening === op) app.opening = null; }
+    close() { op.over = true; delete root.dataset.opening; if (app.ui) app.ui.layoutRail(); if (app.opening === op) app.opening = null; if (app.engine?.r) app.applyAround(); }
   };
   app.openingLast = op;   // (for the development pages: its record once over)
   import('./opening/player.js').then(({ Player }) => { if (!op.over) op.player = new Player(app, op); })
@@ -36,6 +36,6 @@ export function startOpening(app, { replay = false } = {}) {
 // The places panel's button: again, from where the page is (never while a video is made or a talk is shown)
 export function replayOpening(app) {
   if (app.opening || !app.engine || videoBusy() || app.talk.presenting) return;
-  app.opening = startOpening(app, { replay: true });
+  app.opening = startOpening(app, { replay: true }); app.applyAround();
   app.opening.engineIn();
 }

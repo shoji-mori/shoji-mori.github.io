@@ -2,10 +2,11 @@
 // latitude, column i of ln r). Every number comes from the old engine's own model (model/disk.js), in its own definitions:
 //
 //   rho    the gas with its small grains as the picture draws it (g cm^-3): Sigma (with its inner dust edge R_IN and the planets'
-//          gaps) spread as a Gaussian of the drawn H = H0 R^1.25
+//          gaps) spread as a Gaussian of the drawn H = H0 R^1.25. Where something is worked out from a density it is denser(R) times
+//          that (model/disk.js, the gas of the calculations: face.js, looks/ion.js)
 //   x      ln tau*, the starlight's optical depth from the star (lnTauJS: the local formula, behind a gap's inner rim at least
 //          the rim's, beyond the crest of the lit surface at least the crest's); tau = e^x
-//   temp   the temperature (K), tempJS at that depth
+//   temp   the temperature (K), tempAt (the model's tempJS, with the gaps') at that depth
 //   tauR   tau* traced along rays from the star through the drawn gas at the visible opacity K_OCC, with the gaps (where the
 //          skin takes the light: the old engine's star table, which the gaps' shadows and lit walls come out of here), and
 //          rhoS, tauS the same for the smooth disk (the gaps left out: what the skin's light is normalised to)
@@ -36,6 +37,9 @@
 //          takes the wind's pressure down with its gas (the face adds its ln back per pixel from r0): smooth between the nodes, where
 //          the share it sets turns over within a node
 //
+// Near a massive star the disk has no envelope (the model's state.env): env, envN and envN0 are then 0, ex is infinite where a wind line
+// reaches, and the wind has all its gas wherever its lines go.
+//
 // The old engine drew the wind's density into a map on the GPU, finding each texel's line by bisection on its foot. Here the
 // lines are drawn once, a few hundred feet at a few hundred heights, and each node finds its pair of neighbouring lines at
 // its height (R of a line at a height grows with its foot): the same density, interpolated between lines a fraction of a
@@ -58,6 +62,9 @@ const M = D.M, AU = 1.496e13, SIG1 = 1700, RHO_U = SIG1 / AU;   // the model's u
 export const MODEL_UNITS = { AU, SIG1, RHO_U };
 const ss = M.ss;
 export const PEB_H = 0.1;                           // the pebbles' layer: H_peb / H (the old PEB_H)
+// the radius (au) that all the pebbles lie within: the wind's cylinder's, the old RB, or for a disk of more than some 100 au where their
+// own edge (pebEdge: e^-(R / R_PEB)^6 with the gas's) leaves e^-86 of them, the least a float holds; the planets' rings are inside it
+export const pebReach = () => Math.max(M.RB_JS, 2.1 * M.MODEL.R_PEB);
 // the old ENV_RHO: the envelope's density as drawn, per e^envLnRho (the old engine's product with r_c, so that it follows ENV.RC,
 // the disk's radius: model/disk.js)
 export const envRhoDrawn = () => 3.21e-3 / M.ENV.RC;
@@ -82,11 +89,10 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
     wvR: new Float32Array(N), wvP: new Float32Array(N), wvZ: new Float32Array(N)
   };
   const { MODEL } = M, H0 = MODEL.H0, rhoK = RHO_U / (Math.sqrt(2 * Math.PI) * H0);
-  const snow = D.snowLine();
+  const snow = D.snowLine(), rPeb = pebReach();
   // (the wind's lines: the upper side's for the asymmetry's share, 0 with the symmetric wind; the lower side's below, lowerFields)
   const sA = D.asymS(), aA = sA / M.ASYM_F_JS;
   const { fine = 1 } = grid, W = windLines(sA, aA, 1, 0, fine);
-  const wsUp = sA > 0 ? new Float32Array(N) : null;   // (the wind's share of the place above, kept for the lower side's envelope)
   const t0 = performance.now();
   for (let j = 0; j < NV; j++) {
     for (let i = 0; i < NR; i++) {
@@ -97,9 +103,9 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
       const x = R > 1e-4 ? D.lnTauJS(R, z) : -80;
       F.x[k] = x;
       F.tau[k] = Math.exp(Math.min(x, 40));
-      F.temp[k] = R > 0.01 && zh < 30 ? M.tempJS(R, zh, x, lum) : 0;
-      // the pebbles (as the old pebLayer, to RB; from where the looks begin to draw them, pebInner)
-      if (zh < 6 * PEB_H && R > PEB_IN[0] * MODEL.R_IN && R < M.RB_JS) pebbles(F, k, R, z, H, snow);
+      F.temp[k] = R > 0.01 && zh < 30 ? D.tempAt(R, zh, x, lum) : 0;
+      // the pebbles (as the old pebLayer; from where the looks begin to draw them, pebInner)
+      if (zh < 6 * PEB_H && R > PEB_IN[0] * MODEL.R_IN && R < rPeb) pebbles(F, k, R, z, H, snow);
       // the wind and the envelope
       const w = W.at(R, Math.abs(z), r[i]);
       F.wind[k] = w.rho * RHO_U;
@@ -110,23 +116,22 @@ export function buildFields(grid, { lum = D.state.lum } = {}) {
       F.foot[k] = w.lnFoot;
       F.r0[k] = w.lnR0;
       F.wvR[k] = w.vR; F.wvP[k] = w.vP; F.wvZ[k] = w.vZ;
-      if (wsUp) wsUp[k] = w.wS;
     }
   }
   envColumn(grid, F, W);
   starRays(grid, F);
   F.ms = { fields: Math.round(performance.now() - t0), lines: W.ms };
-  if (sA > 0) lowerFields(grid, F, sA, aA, wsUp);
+  if (sA > 0) lowerFields(grid, F, sA, aA);
   return F;
 }
 
 // The lower side's fields with the one-sided wind (see the top): its own lines (the share -sA), its gas at WIND_LOW of the upper's
-// and its pressure as much lower, and the envelope with the share of the place that leaves it. Its envelope's column toward the
-// star, what dims its own lit part in the model look, as the old envLight took it below the midplane (L2440: cf = max(g, a - b),
-// g the share of the column that is the envelope's above, the only side the old envelope map kept it for, a and b its shares of
-// the place below and above): the upper side's column, or the whole column times the difference of the two shares where that is
-// more. The rest is the upper side's.
-function lowerFields(grid, F, sA, aA, wsUp) {
+// and its pressure as much lower, and the envelope with the share of the place that leaves it, and with that share its column toward
+// the star, along the lower side's own rays. (Until 2026-12-30 the column was the upper side's, or the whole column times the
+// difference of the two shares at the place where that was more, as the old envLight took it below the midplane, L2440, whose
+// envelope map kept the share of the column for the upper side alone: 0.0010 g cm^-2 at 100 au, 30 au below the midplane, for
+// 0.0022.) The rest is the upper side's.
+function lowerFields(grid, F, sA, aA) {
   const { NR, NV, r, LAM } = grid, N = NR * NV, t0 = performance.now();
   const W = windLines(-sA, aA, D.windLow(), Math.log(Math.max(1 - (1 - M.WIND_LOW_JS) * aA, 1e-6)), grid.fine);
   const L = { ...F };
@@ -143,9 +148,9 @@ function lowerFields(grid, F, sA, aA, wsUp) {
       L.foot[k] = w.lnFoot;
       L.r0[k] = w.lnR0;
       L.wvR[k] = w.vR; L.wvP[k] = w.vP; L.wvZ[k] = w.vZ;
-      L.envN[k] = Math.max(F.envN[k], F.envN0[k] * (wsUp[k] - w.wS));
     }
   }
+  envColumn(grid, L, W);   // (envN0, which has no share of the wind's in it, comes out as the upper side's again)
   F.low = L;
   F.ms.low = Math.round(performance.now() - t0);
 }
@@ -155,7 +160,7 @@ const MAT_ROCK = lin('#232323'), MAT_ICE = lin('#7a7a7a').map((c) => 0.8 * c);
 const G_DUST = 1.4, K_MM = 40, PILE = 0.5;
 function pebbles(F, k, R, z, H, snow) {
   const { MODEL } = M;
-  const Tm = M.tMidJS(R, D.state.lum), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, Tm);
+  const Tm = D.tMidCut(R), ice = 1 - ss(MODEL.TICE - 6, MODEL.TICE + 6, Tm);
   const uP = (R - 1.15 * snow) / (0.13 * snow), pile = 1 + 1.2 * ice * Math.exp(-uP * uP);
   // their surface density (the model's units): SD0 Sigma, their own outer edge, the planets' filtering and rings, the pile-up
   // beyond the snow line, and the icy ones' larger share
@@ -232,7 +237,51 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0, fine = 1) {
       } else vPa[q] = 29.78 / Math.sqrt(Math.max(Rk[qa], 1e-3));
     }
   }
-  const { EXCL } = M, lnRho0 = D.envLnRho0, ENV_RHO = envRhoDrawn();
+  // The lines in the plane (the face's field lines: foot) where neighbouring lines cross. At a height the lines' radius does not
+  // grow with the foot everywhere: beyond the hot inner disk's edge the disk is half as thick, the lines leave it lower, and those
+  // of feet some 0.96 to 1.08 of that edge's radius come to lie inside those of smaller feet, by 4 to 9 % of the radius (the
+  // default: feet 0.215 to 0.241 au; before the hot disk ended at R_HOT, 0.689 to 0.745 au). Three lines pass through a point
+  // there, and the pair found by halving is one of the three: the gas is that line's. But the table of feet, whose contours the
+  // face draws as lines, then stepped within a node from one family to the other, from the foot 0.20 au to 0.26 au near the disk
+  // and to 0.37 au far up, and a line of a foot just under the step (0.195 au is one of the twelve) stood dotted along it.
+  //   So for the foot alone the two families are joined across each such crossing. Between the least radius of the fold (Rlo)
+  // and the greatest before it (Rhi) both the inner family (feet up to the fold's first) and the outer one (from its last) have
+  // a line through every point, and the foot taken goes over from the inner one's to the outer one's as the radius goes from Rlo
+  // to Rhi (a smoothstep: at either end the table has the family's own foot and its own slope, so that no corner is left; a
+  // line of a foot at the band's edge, drawn from a table with a corner there, wavered from node to node). Outside that band
+  // every line is where the model has it; within it the lines keep their order and go over from the one family's places to the
+  // other's. Rj: Rk so joined (the radius at which each foot is then found; null where no height has a crossing), folded: the
+  // heights that have one.
+  let Rj = null;
+  const folded = new Uint8Array(NHa);
+  for (let k = 0; k < NHt; k++) {
+    const R = (f) => (Rj || Rk)[f * NHa + k];
+    let top = -Infinity, fTop = 0;
+    for (let f = 0; f < NF; f++) {
+      const Rf = Rk[f * NHa + k];
+      if (Rf >= top) { top = Rf; fTop = f; continue; }
+      // (a fold: from the greatest radius so far, at fTop, the radius falls, to low, and passes it again at e)
+      let e = f, low = Rf;
+      while (e < NF && Rk[e * NHa + k] < top) { low = Math.min(low, Rk[e * NHa + k]); e++; }
+      // (a fold that the outermost line ends in is left as it is)
+      if (e === NF) break;
+      if (!Rj) Rj = Float64Array.from(Rk);
+      folded[k] = 1;
+      let s = fTop; while (s > 0 && R(s) > low) s--;
+      low = Math.max(low, R(s));
+      let m = e - 1; while (Rk[m * NHa + k] > low && m > fTop + 1) m--;
+      // the foot (as an index, with its fraction) at which a family has the radius x: the inner one between s and fTop, the
+      // outer one between m, the fold's least, and e
+      const inv = (x, a, b, Rof) => { while (b - a > 1) { const c = (a + b) >> 1; if (Rof(c) > x) b = c; else a = c; } return a + Math.min(Math.max((x - Rof(a)) / Math.max(Rof(b) - Rof(a), 1e-300), 0), 1); };
+      const Ro = (g) => Rk[g * NHa + k], foot = (x) => { const a = inv(x, s, fTop, R), b = inv(x, m, e, Ro); return a + (b - a) * ss(low, top, x); };
+      const fs = foot(low), fe = foot(top), row = [];
+      for (let g = Math.ceil(fs); g <= fe; g++) { let a = low, b = top; for (let it = 0; it < 48; it++) { const c = 0.5 * (a + b); if (foot(c) > g) b = c; else a = c; } row.push(0.5 * (a + b)); }
+      row.forEach((x, i) => { Rj[(Math.ceil(fs) + i) * NHa + k] = x; });
+      f = e - 1;
+    }
+  }
+  // (without an envelope nothing is drawn of it, and with ln 0 for its density the wind's pressure is infinitely the greater)
+  const { EXCL } = M, lnRho0 = D.envLnRho0, ENV_RHO = D.state.env ? envRhoDrawn() : 0;
   // The exclusion past the cylinder. The wind is drawn inside its cylinder alone (its gas fades out toward the top and the side, so
   // that the edge does not show), but the place it clears in the envelope does not end there: the old wind map took the exclusion
   // from the lines' own pressure, without those fades, at every texel out to r = REACH (WINDMAP_FS: lnSol, which past the cylinder
@@ -286,6 +335,13 @@ function windLines(s = 0, a = 0, lowK = 1, lowP = 0, fine = 1) {
         out.rho = Math.exp(lnMap) * g * grains * lowK;
         out.rho0 = Math.exp(lrN + hard) * g * lowK;
         out.lr = lr; out.lnFoot = F0 + (f0 + t) * dF; out.foot = Math.exp(out.lnFoot); out.lnR0 = Math.log(mix(A.r0, B.r0));
+        // (the foot for the face's lines where lines cross at this height: from the radii joined across the crossing, Rj above)
+        if (folded[k0] || folded[k0 + 1]) {
+          const Jat = (f) => Rj[f * NHa + k0] * (1 - u) + Rj[f * NHa + k0 + 1] * u;
+          let lo = 0, hi = NF - 1;
+          while (hi - lo > 1) { const m = (lo + hi) >> 1; if (Jat(m) > R) hi = m; else lo = m; }
+          out.lnFoot = F0 + (lo + Math.min(Math.max((R - Jat(lo)) / Math.max(Jat(hi) - Jat(lo), 1e-12), 0), 1)) * dF;
+        }
         out.rise = Math.exp(-WIND_RISE * Math.min(lnMap - mix(A.lnBase, B.lnBase), 0));
         out.vR = mix(v(vRa, f0), v(vRa, f1)); out.vP = mix(v(vPa, f0), v(vPa, f1)); out.vZ = mix(v(vZa, f0), v(vZa, f1));
       }

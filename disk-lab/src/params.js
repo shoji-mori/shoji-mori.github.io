@@ -9,10 +9,12 @@ import { PAR_SPEC, PAR_DEF } from './model/disk.js';
 // (ro, the disk's radius, this page's own parameter: a name the old page never used, which its links therefore never carry)
 const MP_KEYS = { md: 'mdot', ls: 'lum', ai: 'alphaIn', ti: 'tTI', lt: 'lamTI', lo: 'lamOut', cc: 'chic', ga: 'alphaGap', ro: 'rOut' };
 const MP_NAME = Object.fromEntries(Object.entries(MP_KEYS).map(([n, k]) => [k, n]));
-// the panel's groups (the old MP_GROUPS; round 15a, the owner: no T*, and lambda at R_TI and at the disk's edge; the disk's radius
-// a group of its own, after the star)
+// the panel's tabs and each one's groups (the old MP_GROUPS; round 15a, the owner: no T*, and lambda at R_TI and at the disk's edge; the owner,
+// 2026-12-29: "go over the settings of the physical values a little more; it would be good if the disk's radius could be changed": it stood
+// in the middle of one long list, on the second tab. Now it is the first thing on the first; then what heats the disk; the wind and the
+// planets' gaps have the tabs of their own)
 // Keep the 1000 K threshold off the sliders. Old mp=ti… links still set it, the readout shows it and Reset restores 1000 K.
-export const PAR_GROUPS = [['star', ['lum']], ['disk', ['rOut']], ['heat', ['mdot', 'alphaIn']], ['wind', ['lamTI', 'lamOut', 'chic']], ['planets', ['alphaGap']]];
+export const PAR_GROUPS = { disk: [['disk', ['rOut']], ['heat', ['lum', 'mdot', 'alphaIn']]], wind: [['wind', ['lamTI', 'lamOut', 'chic']]], planets: [['planets', ['alphaGap']]] };
 export const parDef = (k) => PAR_DEF[k];
 const spec = (k) => PAR_SPEC[k];
 const num3 = (v) => Number(Number(v).toPrecision(3));

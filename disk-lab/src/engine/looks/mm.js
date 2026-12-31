@@ -18,7 +18,7 @@
 
 import { makeTable } from '../tables.js';
 import { pebColumn, pebInner } from '../fields.js';
-import { M, state } from '../../model/disk.js';
+import { tMidCut } from '../../model/disk.js';
 
 const AU = 1.496e13, SIG1 = 1700;
 export const MM_LOOK = {
@@ -46,8 +46,10 @@ export function bakeMmLook(F, look = MM_LOOK) {
     for (let i = 0; i < NR; i++) {
       const k = j * NR + i, p = F.peb[k] * inner[i];
       if (!(p > 0)) continue;
-      // (T_mid at the node's own radius: the layer is thin, its R that of the midplane below it)
-      const kP = look.kMM * p * AU, S = look.g * M.tMidJS(r[i] * Math.cos(LAM[k]), state.lum) / 100;
+      // (T_mid at the node's own radius: the layer is thin, its R that of the midplane below it. With the starlight that comes down to it where a
+      // gap is empty enough, tMidCut, as their ice is decided and the cut is painted: until 2026-12-30 without it, 190 K for 587 at 1 au in the gap
+      // of three Jupiters there with alphaGap 1e-5. About the default planet none does, and the two are the same)
+      const kP = look.kMM * p * AU, S = look.g * tMidCut(r[i] * Math.cos(LAM[k])) / 100;
       for (let c = 0; c < 3; c++) body[4 * k + c] = S * look.col[c] * kP;
       body[4 * k + 3] = kP;
       kStar[k] = kP;

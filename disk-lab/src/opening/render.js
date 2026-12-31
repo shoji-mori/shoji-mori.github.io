@@ -39,6 +39,7 @@ const EARTH_AXES = (() => {
 const PL_R = { mercury: 1.63e-5, venus: 4.05e-5, earth: 4.26e-5, mars: 2.27e-5, jupiter: 4.67e-4, saturn: 3.89e-4, uranus: 1.70e-4, neptune: 1.65e-4 };
 const PL_C = { mercury: [0.62, 0.6, 0.57], venus: [1.0, 0.93, 0.78], earth: [0.45, 0.66, 1.0], mars: [1.0, 0.56, 0.36], jupiter: [1.0, 0.86, 0.66],
   saturn: [1.0, 0.89, 0.64], uranus: [0.62, 0.9, 1.0], neptune: [0.42, 0.62, 1.0] };
+export const PL_LOOK = { R: PL_R, C: PL_C };   // (for engine/world.js, which draws them where they are today)
 const PL_POS = new Float32Array(PLANETS.flatMap((p) => [...p.pos, PL_R[p.id]]));
 const MOON_AU = 60.3 * M.RE / M.AU;
 // The Taurus clouds' sheets (pc along the view from the core, from the back) and their young stars: a place on a sheet (pc, along
@@ -70,9 +71,10 @@ const COLOUR = (gl) => ({ internal: gl.RGBA8, format: gl.RGBA, type: gl.UNSIGNED
 const PAIR = (gl) => ({ internal: gl.RG8, format: gl.RG, type: gl.UNSIGNED_BYTE });
 
 export class OpeningRender {
-  constructor(canvas, { keep = false } = {}) {
-    // (keep: the drawing buffer kept between frames, for the development pages' pictures of the page: dev/capture.js)
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: keep });
+  constructor(canvas, { keep = false, gl: given = null } = {}) {
+    // (keep: the drawing buffer kept between frames, for the development pages' pictures of the page: dev/capture.js. gl: a context to
+    // draw in, the live engine's own, where its views from beyond the cloud take the Galaxy from here: engine/world.js)
+    const gl = given || canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: keep });
     if (!gl) throw new GLError('no WebGL 2');
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new GLError('no floating-point targets');
     gl.getExtension('OES_texture_float_linear');
@@ -172,6 +174,23 @@ export class OpeningRender {
     await this.bakeClouds();
     this.calibrate();
     this.times.all = performance.now() - t0;
+    this.ready = true;
+  }
+
+  // What the live engine's views from far out need (engine/world.js), in its own context: the Galaxy, the sky from the Sun, the stars about
+  // it, the Solar System. at: the shaders' picture shifted as the engine's may be (camera.js at)
+  async prepareWorld({ big = true } = {}) {
+    const at = (fs) => fs.replace('uniform vec2 uTan;', 'uniform vec2 uTan, uAt;').replace('(vUv * 2.0 - 1.0) * uTan', '(vUv * 2.0 - 1.0 - uAt) * uTan');
+    const list = [this.build('galMap', SH.GALAXY_MAP_FS), this.build('panoBake', SH.PANO_BAKE_FS), this.build('pano', at(SH.PANO_FS)), this.build('galaxy', at(SH.GALAXY_FS)),
+      this.build('galStars', at(SH.GALAXY_STARS_FS)), this.build('solar', at(SH.SOLAR_FS)),
+      this.build('stars', SH.STARS_FS, SH.STARS_VS.replace('uniform vec2 uTan;', 'uniform vec2 uTan, uAt;').replace('c.x / (c.z * uTan.x), c.y / (c.z * uTan.y)', 'c.x / (c.z * uTan.x) + uAt.x, c.y / (c.z * uTan.y) + uAt.y'))];
+    this.times = {};
+    this.noise = this.noiseTexture();
+    await this.linked(list);
+    this.starBuffer();
+    await this.bakeGalaxy(big ? 2048 : 1024);
+    await this.bakePano(big ? 2048 : 1024);
+    this.calibrate();
     this.ready = true;
   }
 
@@ -292,8 +311,8 @@ export class OpeningRender {
   }
 
   // The Galaxy face-on (GALAXY_MAP_FS), in four bands
-  async bakeGalaxy() {
-    const gl = this.gl, p = this.p.galMap, N = 2048;
+  async bakeGalaxy(N = 2048) {
+    const gl = this.gl, p = this.p.galMap;
     this.galT = target(gl, N, N, [HALF(gl)]);
     await this.bands(this.galT.fbo, N, N, N / 4, () => {
       gl.useProgram(p.prog);
@@ -488,9 +507,10 @@ export class OpeningRender {
   gainsAt(fr) {
     const L = fr.logS, ly = fr.layers, out = fr.t < T_PEAK;
     // the exposure's rise from the sunlit Earth to the stars: the Milky Way and the stars unseen beside the Earth (as in a picture of
-    // it), coming up through the Solar System
+    // it), and still faint behind the Solar System, whose planets and orbits were lost among them; they come up as it shrinks
+    // (keyed on the path's own scale, that a narrow picture shows it as dark)
     // (and on the way back in, a little less light as the eye nears the disk, which would fill the picture with its glow)
-    const rise = out ? keyed([[8.6, -3], [10.6, -1.0], [12.4, 0], [13.6, 0], [15.2, 0.45], [17.6, 0.45], [18.8, 0]], L) : keyed([[18.4, 0], [19.4, -0.3], [20.3, 0]], L);
+    const rise = out ? keyed([[8.6, -3], [10.6, -1.4], [12.85, -1.0], [14.2, 0], [15.2, 0.45]], fr.scale) * keyed([[17.6, 0], [18.8, -0.45]], L) : keyed([[18.4, 0], [19.4, -0.3], [20.3, 0]], L);
     // the Milky Way's gain: the sky's from the Sun's neighbourhood, the Galaxy's from afar, between them as the eye leaves the disk
     const mw = Math.pow(this.cal.pano, 1 - ss(17.0, 20.3, L)) * Math.pow(this.cal.gal, ss(17.0, 20.3, L)) * rise;
     return {
@@ -501,7 +521,7 @@ export class OpeningRender {
       // clouds, as the newborn star comes in, they give way to the live model's own, sky, so that its stars are there when it fades in)
       stars: ly.stars * (out ? 1 : 1 - ly.star), starK: 40 * rise, sky: out ? 0 : ly.star,
       sunW: out ? (1 - ly.solar) * ss(12.0, 13.0, L) : 0,
-      solar: ly.solar, orbits: ly.orbits, moonOrbit: out ? ss(8.1, 8.6, L) * (1 - ss(9.6, 10.3, L)) : 0,
+      solar: ly.solar, orbits: ly.orbits, dots: out ? ss(9.5, 10.4, fr.scale) * (1 - ss(12.9, 13.8, fr.scale)) : 0, moonOrbit: out ? ss(8.1, 8.6, L) * (1 - ss(9.6, 10.3, L)) : 0,
       earth: ly.earth, cloud: ly.cloud, proto: ly.star,
       curve: out ? ss(8.0, 10.0, L) : 1, grad: out ? 0 : ly.star
     };
@@ -662,7 +682,8 @@ export class OpeningRender {
     // the Sun, the planets and their orbits
     if (all && g.solar > 0) {
       const p = this.p.solar, pc = new Float32Array(24);
-      PLANETS.forEach((q, i) => { const c = PL_C[q.id], k = q.id === 'earth' ? 1 - g.earth : 1; pc.set(c.map((x) => x * k), i * 3); });
+      // (the Earth's dot comes in as its own picture, below, shrinks to a point)
+      PLANETS.forEach((q, i) => { const k = q.id === 'earth' ? Math.max(1 - g.earth, g.dots) : 1; pc.set(PL_C[q.id].map((x) => x * k), i * 3); });
       gl.useProgram(p.prog);
       this.eyeUniforms(p, e.S, aspect, g.solar);
       gl.uniform4fv(p.u.uPl, PL_POS);
@@ -672,7 +693,8 @@ export class OpeningRender {
       gl.uniform1f(p.u.uPix, pix);
       gl.uniform1f(p.u.uGain, 1);
       gl.uniform1f(p.u.uOrbits, g.orbits);
-      gl.uniform1f(p.u.uDots, 0.5);
+      gl.uniform2f(p.u.uDots, 0.5, g.dots);
+      gl.uniform1f(p.u.uLine, Math.min(Math.max(h / 1000, 0.8), 2.5));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
 

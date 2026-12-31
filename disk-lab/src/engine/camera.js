@@ -17,7 +17,11 @@ export function turned(v, d) {
   if (!d) return o;
   const c = Math.cos(d), s = Math.sin(d);
   if (v.az != null) { const az = v.az + d / RAD; o.az = az - 360 * Math.round(az / 360); }
-  if (v.tx != null || v.ty != null) { const x = v.tx || 0, y = v.ty || 0; o.tx = c * x - s * y; o.ty = s * x + c * y; }
+  // (a point far outside the disk and its core, as the Sun is, does not go round with it: the eye turns about that point)
+  if (v.tx != null || v.ty != null) {
+    const x = v.tx || 0, y = v.ty || 0, w = 1 - Math.min(1, Math.max(0, Math.log(Math.hypot(x, y) / 2e4) / Math.log(100)));
+    if (w >= 1) { o.tx = c * x - s * y; o.ty = s * x + c * y; } else if (w > 0) { const C = Math.cos(d * w), S = Math.sin(d * w); o.tx = C * x - S * y; o.ty = S * x + C * y; }
+  }
   return o;
 }
 

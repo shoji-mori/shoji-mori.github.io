@@ -18,7 +18,7 @@ const FADE_IN = 0.7;       // the Earth's fade from the night (s)
 const CROSS = 0.9;         // the fade into the engine's picture (s)
 const LAND_MAX = 4;        // the longest wait at the end for the engine's still picture (s)
 const STILL_S = 2.6;       // a still's time, with less motion
-const STILLS = [0.0, 5.8, 8.6, T_PEAK, 19.5, T_END];   // (the path's moments then)
+const STILLS = [0.0, 7.9, 11.0, T_PEAK, 21.9, T_END];   // (the path's moments then)
 const SAFE_PX = 2.4e6;     // the floating-point picture's most pixels at first (the GPU's time then sets it)
 
 const el = (tag, cls, attrs = {}) => { const e = document.createElement(tag); if (cls) e.className = cls; for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -77,7 +77,7 @@ export class Player {
     this.barI = el('i');
     this.barS = el('span');
     this.bar.append(this.barI, this.barS);
-    this.marks = ['sun', 'earth'].map((k) => { const m = el('div', 'mk', { 'aria-hidden': 'true' }); m.append(el('b'), el('span')); m.lastChild.textContent = w[k]; return m; });
+    this.marks = ['sun', ...PLANETS.map((p) => p.id)].map((k) => { const m = el('div', k === 'sun' ? 'mk' : 'mk pl', { 'aria-hidden': 'true' }); m.append(el('b'), el('span')); m.lastChild.textContent = w[k]; return m; });
     this.skipB = el('button', 'skip chip lg clear', { type: 'button' });   // (clear glass: style.css "the glass")
     this.skipB.innerHTML = '<span></span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>';
     this.skipB.firstChild.textContent = w.skip;
@@ -254,20 +254,26 @@ export class Player {
     if (this.barS.textContent !== label) this.barS.textContent = label;
     this.bar.style.opacity = stills || this.state !== 'hold' ? '1' : ss(0.4, 1.0, this.hold).toFixed(3);
     // the marks: the Sun among the stars and in the Galaxy (on the way in until the eye nears it, where Taurus is ahead and the Sun
-    // soon behind), the Earth in the Solar System
-    const aspect = W / H;
+    // soon behind), and the Sun and the planets in the Solar System: the inner four while their orbits are apart in the picture, then
+    // the outer four
+    const aspect = W / H, s = fr.scale, inner = ss(10.8, 11.1, s) * (1 - ss(11.85, 12.1, s)), outer = ss(12.2, 12.5, s) * (1 - ss(12.8, 12.95, s)), placed = [];
     const marks = [
-      [this.marks[0], fr.eye.L, [0, 0, 0], out ? ss(14.6, 15.2, L) : ss(19.0, 19.5, L)],
-      [this.marks[1], fr.eye.S, PLANETS[2].pos, out ? ss(9.6, 10.1, L) * (1 - ss(12.2, 12.7, L)) : 0]
+      [this.marks[0], fr.eye.L, [0, 0, 0], out ? ss(10.7, 11.0, s) : ss(19.0, 19.5, L)],
+      ...PLANETS.map((p, i) => [this.marks[i + 1], fr.eye.S, p.pos, !out ? 0 : p.id === 'earth' ? ss(9.6, 10.1, s) * (1 - ss(11.85, 12.1, s)) : i < 4 ? inner : outer])
     ];
+    this.marks[0].firstChild.style.opacity = out ? ss(14.6, 15.2, L).toFixed(3) : '1';   // (its ring, not among the orbits)
     for (const [m, eye, p, k] of marks) {
       const q = k > 0.01 && project(eye, p, aspect);
       const on = q && q.front && Math.abs(q.x) < 0.92 && Math.abs(q.y) < 0.9;
       if (!on) { m.style.opacity = '0'; continue; }
       // (gone before the picture's edge cuts its name)
       const x = (q.x + 1) / 2 * W, room = W - 6 - (x + 15 + (m.nameW ||= m.lastChild.offsetWidth));
-      m.style.opacity = (k * Math.min(Math.max(room / 12, 0), 1)).toFixed(3);
-      m.style.transform = `translate(${x.toFixed(1)}px,${((1 - q.y) / 2 * H).toFixed(1)}px)`;
+      // (and giving way to a name set before it, the Sun's first, as the two come close)
+      const y = (1 - q.y) / 2 * H, apart = Math.min(...placed.map((o) => Math.max(Math.abs(y - o.y) - 14, x - o.x1, o.x0 - x - 15 - m.nameW)), 6);
+      const a = k * Math.min(Math.max(room / 12, 0), 1) * Math.max(apart / 6, 0);
+      if (a > 0.02) placed.push({ x0: x, x1: x + 15 + m.nameW, y });
+      m.style.opacity = a.toFixed(3);
+      m.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     }
   }
 

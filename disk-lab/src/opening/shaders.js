@@ -12,23 +12,11 @@
 import { DESERT, RED, HIGH } from './coast.js';
 import { MODEL_LOOK } from '../engine/looks/model.js';
 import { TONED } from '../engine/shaders.js';
+import { GAL, TANP, ARM_PSI } from './galaxy.js';
 
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 const v4s = (rows) => rows.map((r) => `vec4(${r.map(f).join(', ')})`).join(', ');
 
-// The Galaxy's shape (kpc), shared by its map and its march. Four log-spiral arms of pitch 12 degrees, a quarter turn of phase
-// apart, placed so that the Sagittarius arm crosses the line from the Sun to the centre at 6.8 kpc and the Perseus arm 9.5 kpc
-// out (the Sun at 8.2 between them; Reid et al. 2019 put them near 6.6 and 10); the major arms (Perseus, Scutum-Centaurus) richer
-// in old stars; the Local arm, a spur just outside the Sun. A long bar 27 degrees from the Sun's line, its near end at positive
-// longitudes. The rotation is clockwise seen from the north pole, so the arms trail with the azimuth growing outward.
-export const GAL = {
-  MAP_R: 18, PITCH: 12, R_SGR: 6.8, BAR: 153,
-  // (arms in order of phase: Perseus, Sagittarius-Carina, Scutum-Centaurus, Norma; their weights in young stars and in old)
-  ARMS: [[1.0, 1.0], [0.7, 0.3], [1.0, 1.0], [0.6, 0.3]]
-};
-const TANP = Math.tan(GAL.PITCH * Math.PI / 180);
-const PSI_SGR = Math.PI - Math.log(GAL.R_SGR) / TANP;
-const ARM_PSI = [PSI_SGR - Math.PI / 2, PSI_SGR, PSI_SGR + Math.PI / 2, PSI_SGR + Math.PI];
 const BAR_A = [Math.cos(GAL.BAR * Math.PI / 180), Math.sin(GAL.BAR * Math.PI / 180)];
 
 export const HEAD = `#version 300 es
@@ -655,7 +643,8 @@ out vec4 o;
 uniform vec4 uPl[8];      // the planets: their places (au) and true radii (au)
 uniform vec3 uPlC[8];     // their colours
 uniform vec4 uMoonO;      // the Moon's orbit: the Earth's place and its radius (au)
-uniform float uPix, uGain, uOrbits, uDots;
+uniform float uPix, uGain, uOrbits, uLine;   // (uLine: the lines' width, pixels: about one at 900 rows)
+uniform vec2 uDots;       // the planets' dots: their light, and how far they are drawn larger than a point, so as to be seen
 const float R_SUN = 0.00465;
 void main() {
   vec3 d = ray();
@@ -673,25 +662,27 @@ void main() {
     float halo = (0.5 / (1.0 + sq(max(bPx - rPx, 0.0) / 4.0)) + 0.06 / (1.0 + max(bPx - rPx, 0.0) / 60.0)) * (1.0 - smoothstep(0.7, 1.48, th));
     col += vec3(1.0, 0.93, 0.80) * (disk + core + halo);
   }
-  // the planets: soft dots of a pixel or so, their true disks where they are larger
+  // the planets: soft dots, their true disks where they are larger. While the picture holds the Solar System they are drawn by their
+  // kinds, not to scale: Mercury 2 pixels in radius to Jupiter 4 (by the log of the true radius)
   for (int i = 0; i < 8; i++) {
     vec3 v = uPl[i].xyz - uEye;
     float dv = length(v);
     if (dot(d, v) <= 0.0) continue;
-    float ang = acos(clamp(dot(d, v / dv), -1.0, 1.0)) / uPix, rp = uPl[i].w / dv / uPix, s = max(0.8, rp);
-    col += uPlC[i] * uDots * exp(-0.5 * sq(ang / s)) * mix(1.0, 1.6, smoothstep(0.0, 1.0, rp));
+    float ang = acos(clamp(dot(d, v / dv), -1.0, 1.0)) / uPix, rp = uPl[i].w / dv / uPix, s = max(mix(0.8, uLine * (2.0 + 1.37 * log(uPl[i].w / 1.63e-5) / 2.3026), uDots.y), rp);
+    col += uPlC[i] * uDots.x * (1.0 + 2.0 * uDots.y) * mix(exp(-0.5 * sq(ang / s)), 1.0 - smoothstep(0.75, 1.25, ang / s), uDots.y) * mix(1.0, 1.6, smoothstep(0.0, 1.0, rp));
   }
   // the orbits: circles in the ecliptic's plane, lines of about a pixel (their width from the change of the radius across a pixel)
   if (uOrbits > 0.0 && abs(d.z) > 1e-6) {
     float t = -uEye.z / d.z;
     if (t > 0.0) {
       vec2 h = uEye.xy + d.xy * t;
-      float r = length(h), fw = max(fwidth(r), 1e-9), line = 0.0;
-      for (int i = 0; i < 8; i++) line += 1.0 - smoothstep(0.6, 1.6, abs(r - length(uPl[i].xy)) / fw);
+      float r = length(h), fw = max(fwidth(r), 1e-9) * uLine;
+      vec3 line = vec3(0.0);   // (each a little in its planet's colour)
+      for (int i = 0; i < 8; i++) line += mix(vec3(0.42, 0.52, 0.72), uPlC[i], 0.35) * (1.0 - smoothstep(0.35, 1.25, abs(r - length(uPl[i].xy)) / fw));
       float rm = length(h - uMoonO.xy);
       float fm = max(fwidth(rm), 1e-9);
       float moonLine = (1.0 - smoothstep(0.6, 1.6, abs(rm - uMoonO.w) / fm)) * uMoonO.z;
-      col += vec3(0.42, 0.52, 0.72) * 0.035 * (line * uOrbits + moonLine);
+      col += 0.12 * line * uOrbits + vec3(0.42, 0.52, 0.72) * 0.05 * moonLine;
     }
   }
   o = vec4(col * uGain * uW, 0.0);
@@ -817,7 +808,7 @@ void main() {
 // ---- the newborn star seen from afar (au, its own axes: z its disk's axis): its envelope lit by the star, the disk, the wind, the
 // star and the jet ----
 // The envelope of the live model: Ulrich's infall (a point's streamline starts at mu0, from the cubic mu0^3 + (x - 1) mu0 - x mu = 0,
-// x = r / r_c, by Newton's method from mu; r_c the disk's radius, 30 au, as the model has it), 560 au across, emptied where the wind
+// x = r / r_c, by Newton's method; r_c the disk's radius, 30 au, as the model has it), 560 au across, emptied where the wind
 // holds it off: the engine's edge against the wind (its envelope's half share), mu = 0.8372 - 42.535 / (r + 37.69) and at least
 // 0.0698 + 0.04284 ln(r / 2 au), at most 0.69293 (latitude 4 deg at 2 au, 10 at 25, 24 at 60, 32 at 100, 41 at 200, 43.9 beyond
 // some 260; within a degree of it from 2 to 500 au), a bowl that opens outward. Its light as the engine lights it in the model look
@@ -856,10 +847,12 @@ uniform sampler2D uFil;    // the clouds' filaments (CLOUD_BAKE_FS)
 uniform float uHasEnv;     // 1 once uEnvT holds the live model's fields, 0 for the analytic fit
 const float L_ENV0 = ${Math.log(1.5).toFixed(6)}, L_ENVS = ${Math.log(560 / 1.5).toFixed(6)};
 const int N = 48;
+// (from 1, where the cubic is above its root and bends upward: each step comes down toward the root. From mu or 0.05, as until 2026-12-30, the first
+// step inside r_c went far past 1, and after the six mu0 was up to 0.08 off near 28 au)
 float mu0Of(float x, float mu) {
-  float m = clamp(mu, 0.05, 1.0);
+  float m = 1.0;
   for (int i = 0; i < 6; i++) m -= (m * m * m + (x - 1.0) * m - x * mu) / max(3.0 * m * m + x - 1.0, 0.05);
-  return clamp(m, max(abs(mu), 1e-4), 1.0);   // (not 0 on the plane: mu / mu0 there is 0)
+  return clamp(m, mu, 1.0);
 }
 // the small grains' phase (the engine's phaseGas: Henyey and Greenstein's, g 0.6, its forward peak softened)
 float phaseGas(float c) { float p = 0.64 / pow(1.36 - 1.2 * c, 1.5) / 0.4096; return p / (1.0 + p / 3.0); }
@@ -921,9 +914,10 @@ void main() {
         col += T * dt * lv * uExp * ((em.r * ph + ${f(envSelf)} * em.g) * uEnv * uEnvCol + em.b * ph * uWindK * uWindCol);
         T *= tr;
       } else {
-        float mu = abs(p.z) / r, x = r / max(uRc, 1.0), m0 = mu0Of(x, mu);
+        // (y: mu / m0 from the cubic, for on the plane outside r_c both are 0: the model's envYJS)
+        float mu = abs(p.z) / r, x = r / max(uRc, 1.0), m0 = mu0Of(x, mu), y = 1.0 - (1.0 - m0 * m0) / x;
         float q = 100.0 / r, rq = sqrt(r / 15.0);
-        float rho = sqrt(1.0 / kR) * q * sqrt(q) / sqrt(1.0 + mu / m0) / max(mu / m0 + 2.0 * m0 * m0 / x, 0.05) * (1.0 - smoothstep(364.0, 560.0, r));
+        float rho = sqrt(1.0 / kR) * q * sqrt(q) / sqrt(1.0 + y) / max(y + 2.0 * m0 * m0 / x, 0.05) * (1.0 - smoothstep(364.0, 560.0, r));
         vec2 c1 = cavLit(uEye + d * (ta + 0.25 * dt), kR), c2 = cavLit(uEye + d * (ta + 0.75 * dt), kR);
         float cv = 0.5 * (c1.x + c2.x), env = 1.0 - cv, sk = 0.5 * ((1.0 - c1.x) * c1.y + (1.0 - c2.x) * c2.y);
         float zr = mu / sqrt(max(1.0 - mu * mu, 1e-6));

@@ -1,40 +1,15 @@
-// Positions in CSS pixels on the stage. The card can scroll, but its close and
-// details controls must stay between the header and dock. Keep a planet's own
-// little disk visible too (gap includes its projected radius).
-export function probeBox(point, gap, width, height, bounds, key) {
-  const { x, y } = point, { left, right, top, bottom } = bounds;
-  const edge = right - width, middle = (left + edge) / 2;
-  const slots = [];
-  function add(X, lo, hi, align) {
-    if (hi <= lo) return;
-    const clear = key && X < key.right && X + width > key.left ? Math.max(lo, key.bottom + 8) : lo;
-    const cap = hi - clear, shown = Math.min(height, cap);
-    const Y = align === 'bottom' ? hi - shown : align === 'top' ? clear :
-      Math.max(clear, Math.min(y - shown / 2, hi - shown));
-    if (cap > 0) slots.push({ x: X, y: Y, cap });
-  }
-  // Use a side margin when the picture has room. On a phone, dock the
-  // reading below the disk, or above it when measuring the near rim.
-  if (x + gap <= edge) add(edge, top, bottom, 'side');
-  if (x - gap >= left + width) add(left, top, bottom, 'side');
-  add(middle, Math.max(top, y + gap), bottom, 'bottom');
-  add(middle, top, Math.min(bottom, y - gap), 'top');
-  const best = slots.find(s => s.cap >= height) || slots.sort((a, b) => b.cap - a.cap)[0];
-  if (best && best.cap >= 112) return best;
-  // At very short heights the legend and the probe may need the same space.
-  // Keep the point free and let the card scroll, even if it overlaps the key.
-  if (key) return probeBox(point, gap, width, height, bounds, null);
-  if (gap > 14) return probeBox(point, 14, width, height, bounds, null);
-  return best || { x: middle, y: top, cap: bottom - top };
-}
+// Positions in CSS pixels on the stage.
 
 // Where the picture's middle, the point looked at, stands while the page's words or a panel cover a part of the stage: in the middle
 // of what is left free, [across, up] from the stage's own middle in halves of its width and height (engine/camera.js at). A sheet
 // across the stage leaves the picture what is above it, down from `top`; a card at the left of a phone held sideways (`beside`)
 // leaves it what is between the two, up to `right`. Any other leaves the picture where it is.
-export function roomAt({ w, h }, sheet, { top, right, beside }) {
+// (told: beside a card of "how planets form" on a wide stage, the height of what stands at the foot: half the way to the middle of what is
+// free, for the magnifier too stands at the right)
+export function roomAt({ w, h }, sheet, { top, right, beside, told }) {
   if (!sheet) return [0, 0];
   if (sheet.left <= w / 2 && sheet.right > w / 2) return [0, Math.max(0, 1 - (top + sheet.top) / h)];
+  if (told) return [Math.max(0, (sheet.right + right) / w - 1) / 2, Math.max(0, (told - top) / h)];
   return beside ? [Math.max(0, (sheet.right + right) / w - 1), 0] : [0, 0];
 }
 
