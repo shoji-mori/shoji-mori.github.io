@@ -8,11 +8,16 @@
 // The diffusivities (cm^2 s^-1) are his equations 25 to 31, with the electrons, the ions (Mg+) and the small charged grains of ionize.js. How much
 // they matter is told by the Elsasser number, v_A^2 / (eta Omega): below 1 the field slips away before the gas's rotation can wind it up.
 //
-// The field: as strong all the way up as at the midplane, where the gas's pressure is BETA0 times the field's (the field that the wind and the rotation have
-// wound up, not the net vertical one alone, which is weaker): 0.16 G at 1 au. It is an example for the coupling of the particles, the same number as the beta
-// of 1e4 at the midplane that Mori, Bai & Tomida (2025) start with (there of the vertical field), and is not worked out from the accretion rate. Read as a
-// vertical field of beta_z = 1e5 at the midplane with an azimuthal field three times as strong (|B_z B_phi| = 0.3 B^2), its stress at both surfaces would drive
-// 2 R |B_z B_phi| / Omega = 1.9e-8 Msun a year at 1 au and 1.2e-8 at 5 au: a fifth to an eighth of the accretion rate that the model has by default, 1e-7.
+// The field: as strong all the way up as at the midplane, by the gas's pressure there, which is beta times the field's.
+//   Outside the hot, turbulent inner disk beta is BETA0 (the field that the wind and the rotation have wound up, not the net vertical one alone, which is weaker):
+// 0.16 G at 1 au. It is an example for the coupling of the particles, the same number as the beta of 1e4 at the midplane that Mori, Bai & Tomida (2025) start
+// with (there of the vertical field), and is not worked out from the accretion rate. Read as a vertical field of beta_z = 1e5 at the midplane with an azimuthal
+// field three times as strong (|B_z B_phi| = 0.3 B^2), its stress at both surfaces would drive 2 R |B_z B_phi| / Omega = 1.9e-8 Msun a year at 1 au and 1.2e-8
+// at 5 au: a fifth to an eighth of the accretion rate that the model has by default, 1e-7.
+//   Inside it the field is the turbulence's own, as strong as the alpha there takes: beta = 1 / (3 alpha), 33 for the 0.01 by default, and 85 G at 0.1 au
+// (Jankovic et al. 2021, arXiv:2102.12831, their equations 12 to 15 and the footnote there, for turbulence that has grown to its full strength). A magnetic
+// stress is at most 1 / beta of the gas's pressure: the 1e4 of the disk outside could not carry the turbulence whose heat the temperature has here. Whether
+// the gas is held well enough by this field to be turbulent is a test of its own: Ohm's Elsasser number of its vertical part, mhd.js elsasserZ.
 
 import { M, rhoMid, state } from './disk.js';
 import { chargesOf, saha } from './ionize.js';
@@ -41,16 +46,22 @@ export function diffusivities(B, rho, T, c, hot = 0) {
 }
 // the midplane's density (g cm^-3) of the smooth disk, as thick as its temperature holds it up (disk.js, the gas of the calculations), and the field (G):
 // by the pressure of the disk without planets. A gap leaves it as it is: the field is not taken away with the gas, and simulations find its flux gathered in
-// the gaps (Zhu, Stone & Rafikov 2013; Aoyama & Bai 2023; Wafflard-Fernandez & Lesur 2023). In a gap the gas has then less than BETA0 times its pressure
+// the gaps (Zhu, Stone & Rafikov 2013; Aoyama & Bai 2023; Wafflard-Fernandez & Lesur 2023). In a gap the gas has then less than betaAt times its pressure.
+// betaAt: beta by the radius, BETA0 outside the turbulent zone and betaSat inside it (see the top); across the zone's edge the pressures of the two fields are mixed
+// by the turbulence's share (mriAmpJS), as the heats are. Where the calculations have no gas, inside 0.064 au (disk3d-model.js SigmaJS), there is no field: 0
 export { rhoMid };
 export const pressure = (rho, T) => rho * KB * T / (MU * MH);
-export const fieldAt = (R, beta = BETA0) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), M.tMidJS(R, state.lum)) / beta);
+export const { betaSat } = M;
+export const betaAt = (R) => { const m = M.mriAmpJS(R); return 1 / (m / betaSat() + (1 - m) / BETA0); };
+export const fieldAt = (R, beta = betaAt(R)) => Math.sqrt(8 * Math.PI * pressure(rhoMid(R), M.tMidJS(R, state.lum)) / beta);
 // which of the three is the strongest, and how much stronger than the other two, for the cut's face (engine/face.js): log10 of Ohm's and of the ambipolar one
 // over Hall's
 export function against(eta) { const h = Math.max(Math.abs(eta.H), 1e-30); return [Math.log10(Math.max(eta.O, 1e-30) / h), Math.log10(Math.max(eta.A, 1e-30) / h)]; }
 export const omega = (R) => Math.sqrt(GM / (R * AU) ** 3);
-// All of it at a place: rho, T, the rate zeta there; the field of the radius R. law: which of the three is the strongest; L: the Elsasser number of all of them
+// All of it at a place: rho, T, the rate zeta there; the field of the radius R. law: which of the three is the strongest; L: the Elsasser number of all of them.
+// Without gas (rho 0) none of it is calculated: null
 export function couplingAt(R, rho, T, zeta, B = fieldAt(R)) {
+  if (!(rho > 0)) return { e: null, i: null, g: null, eta: null, law: null, L: null, B, c: null };
   const c = chargesOf(zeta, Math.max(rho, 1e-26), T), eta = diffusivities(B, rho, T, c, saha(Math.max(rho, 1e-26), T)), all = Math.hypot(eta.O + eta.A, eta.H), vA2 = B * B / (4 * Math.PI * rho);
   const law = eta.O >= Math.abs(eta.H) && eta.O >= eta.A ? 'ohm' : Math.abs(eta.H) >= eta.A ? 'hall' : 'ambi';
   return { ...hall(B, rho, T), eta, law, L: vA2 / (all * omega(R)), B, c };

@@ -6,7 +6,7 @@ import { hall } from './model/coupling.js';
 import { MHD } from './engine/face.js';
 import { slung } from './engine/plasma.js';
 import { AT, energy, fieldAt, gasAt, inTime, leastXe, lost, pair, rhoMid, sizeAt, spreadTime, SPREAD } from './model/mhd.js';
-import { AU, B, decades, f1, Frame, GAS, H, L, R, REF, SOLID, T, W, years } from './plotframe.js';
+import { AU, B, decades, f1, Frame, GAS, H, L, R, REF, SOLID, T, W, wide, years } from './plotframe.js';
 import { SPIN } from './engine/processes.js';
 
 const M_H = 1.6726e-24, X = 1.4;   // (g to each hydrogen nucleus, helium with it)
@@ -17,15 +17,16 @@ const line = (d, col, w = 1, dash = '') => `<path d="${d}" stroke="${col}" strok
 // Which of the three effects rules, by the gas's density and the field: the lines where an electron and where an ion turns once (a radian) between two knocks. The colours
 // are the cut's own (engine/face.js MHD)
 function regimes(w, id) {
-  const f = new Frame({ lo: 1e8, hi: 1e16, at: decades(8, 16, 2) }, { lo: 1e-3, hi: 10, at: decades(-3, 1) }, w.density, w.field), T0 = 100;
+  // (the model's midplane, from 0.3 to 60 au. Its field is under 10 G there but where the hot, turbulent zone, whose own field is stronger, reaches past 0.3 au, with more than 1.7e-7
+  // solar masses a year: 22 G at 1e-6, 69 with alpha 0.1, and the axis goes a decade higher)
+  const mid = (r) => [nuclei(rhoMid(r)), fieldAt(r)], rs = Array.from({ length: 60 }, (_, j) => 0.3 * Math.pow(200, j / 59)), top = rs.some((r) => fieldAt(r) > 10) ? 2 : 1;
+  const f = new Frame({ lo: 1e8, hi: 1e16, at: decades(8, 16, 2) }, { lo: 1e-3, hi: Math.pow(10, top), at: decades(-3, top) }, w.density, w.field), T0 = 100;
   const at = (k) => { const h = hall(1, X * M_H, T0)[k]; return (n) => n / h; }, [e, i] = [at('e'), at('i')], area = (lo, hi, col) => {
     const N = 60, xs = Array.from({ length: N + 1 }, (_, j) => 1e8 * Math.pow(1e8, j / N)), y = (fn, n) => Math.min(H - B, Math.max(T, f.Y(fn(n))));
     return `<path d="M${xs.map((n) => `${f1(f.X(n))} ${f1(y(hi, n))}`).join('L')}L${[...xs].reverse().map((n) => `${f1(f.X(n))} ${f1(y(lo, n))}`).join('L')}Z" style="fill:${col};fill-opacity:.3;stroke:none"/>`;
   };
   f.out.unshift(area(i, () => 1e9, MHD.ambi), area(e, i, MHD.hall), area(() => 1e-9, e, MHD.ohm));
   for (const fn of [e, i]) f.curve(fn, REF, { w: 1 });
-  // (the model's midplane, from 0.3 to 60 au)
-  const mid = (r) => [nuclei(rhoMid(r)), fieldAt(r)], rs = Array.from({ length: 60 }, (_, j) => 0.3 * Math.pow(200, j / 59));
   f.out.push(line(f.path(rs.map(mid)), '#fff', 1.6));
   for (const r of [1, 10]) { const [n, b] = mid(r); f.out.push(f.dot(n, b, '#fff', 2.2), f.word(f.X(n) + 5, f.Y(b) + 11, `${r} au`)); }
   f.say(f.X(1.6e8), f.Y(2.6), w.ambi); f.say(f.X(2.6e14), f.Y(2), w.hall, 'middle'); f.say(W - R - 3, f.Y(1.7e-3), w.ohm, 'end');
@@ -93,7 +94,9 @@ export const PHYSICS = {
     const dx = (W - L - R) / NX, dy = (H - T - B) / NY;
     for (const [k, runs] of Object.entries(cells)) f.out.unshift(`<path d="${runs.map(([a, b, j]) => `M${f1(L + a * dx)} ${f1(H - B - j * dy)}H${f1(L + b * dx)}v${-(dy + 0.25).toFixed(2)}H${f1(L + a * dx)}Z`).join('')}" style="fill:${MHD[k.slice(0, -1)]};fill-opacity:${k.endsWith('1') ? 0.26 : 0.72};stroke:none"/>`);
     for (const id of ['ohm', 'hall', 'ambi']) f.out.push(f.dot(...AT[id], '#fff', 2.6));
-    f.say(f.X(14), f.Y(3.1), w.ambi, 'middle'); f.say(f.X(9), f.Y(1.35), w.hall, 'middle'); f.say(f.X(0.92), f.Y(0.42), w.ohm); f.say(f.X(0.105) + 3, f.Y(0.42), w.hot); f.say(f.X(0.105) + 3, f.Y(4.3), w.fuv);
+    f.say(f.X(14), f.Y(3.1), w.ambi, 'middle'); f.say(f.X(9), f.Y(1.35), w.hall, 'middle'); f.say(f.X(0.92), f.Y(0.42), w.ohm); f.say(f.X(0.105) + 3, f.Y(4.3), w.fuv);
+    // (the heat's word where its region is as wide as that at the word's height: with less accretion the hot gas ends closer in, or inside the graph's 0.1 au)
+    { const x = f.X(0.105) + 3, j = Math.floor(0.42 / 5 * NY), hot = cells.ideal0?.find((run) => run[0] === 0 && run[2] === j)?.[1] || 0; if (L + hot * dx > x + wide(w.hot)) f.say(x, f.Y(0.42), w.hot); }
     f.out.push(`<circle cx="${f1(f.X(AT.zones[0]))}" cy="${f1(f.Y(AT.zones[1]))}" r="6" class="ring"/>`);
     return f;
   }

@@ -12,11 +12,13 @@
 // + above and - below: r0Of, diskHeights, fieldRP), and below every other line is drawn, at LOW_LINES of the brightness, the
 // weaker wind of a field aligned with the rotation.
 //
-// In the thermally ionized inner disk (inside about R_TI) the gas is well coupled to the field and turbulent by the magnetorotational
+// In the hot, thermally ionized inner disk (inside about R_HOT) the gas is well coupled to the field and turbulent by the magnetorotational
 // instability, and the field there is a tangle, not the smooth threads of the laminar disk (the owner, 2026-12-24: "in the turbulent
 // region the lines inside the disk are a jumble"). The lines whose feet lie there wander about their mean shape between the disk's two
 // surfaces (wander): a sum of a few waves of the height, 1.2 to 5 H long, that turn the line back on itself, the strongest along
 // the rotation, where the shear draws the field out, and change within a few orbits. An illustration of the state, not a simulation.
+// (With the accretion rate by default that disk ends at 0.21 au. The feet begin at 0.2: only the innermost, at 0.23 au, stands where a part of the gas, a
+// fifth, is turbulent, and its lines wander by as much. The tangle shows with a higher rate, and in the plane of a cut: shaders.js tangle.)
 //
 // The snow line's ring, when the names are on and no cut is open: a dashed circle at the midplane, which its name points to
 // (names.js), so that seen from above the name has a ring to name.
@@ -159,7 +161,7 @@ export class FieldLines {
     this.g = canvas.getContext('2d');
     this.lines = makeLines();
     shapeLines(this.lines);
-    this.gen = M.parGen;   // (their shapes follow the model's parameters, the lever arms and R_TI: made again when they change, draw)
+    this.gen = M.parGen;   // (their shapes follow the model's parameters, the lever arms, R_TI and R_HOT: made again when they change, draw)
     this.sNow = 0;         // (and the asymmetry's share they are shaped for, the old linesS: made again when it changes, draw)
     this.amp = 1;          // the lines' share (their fade in and out)
     // the display settings (the page's palette.js; the old opt.opac[5], FIELD.now and opt.opac[1]): the lines' share seen, a factor

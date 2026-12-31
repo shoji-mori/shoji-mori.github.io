@@ -309,7 +309,9 @@ export const WORDS = {
       failed: '描画を更新できませんでした。設定を変えるか、もう一度保存してください。',
       note: (far) => `軌道半径は 0.05〜${far} au です(内側の端は、星の磁場で円盤が途切れる位置です。外側の端は、円盤の半径を大きくすると広がります)。質量は地球の 10 倍から木星の 3 倍です。重いほどギャップは深く広くなり、その外側に小石が集まりやすくなります。隣り合う惑星は、相互ヒル半径の 4 倍以上離します(近すぎる軌道は不安定です)。`,
       // (list: the numbers of the planets whose gaps are outside the tests, disk.js gapBeyond)
-      untested: (list) => `惑星 ${list.join('、')} のギャップは、式が数値計算で確かめられた範囲の外です。深さと幅は目安です。`
+      untested: (list) => `惑星 ${list.join('、')} のギャップは、式が数値計算で確かめられた範囲の外です。深さと幅は目安です。`,
+      // (list: the numbers of the planets on whose gaps' walls the gas's angular momentum falls outward, disk.js gapFalls)
+      falls: (list) => `惑星 ${list.join('、')} のギャップの壁に、ガスの比角運動量(単位質量あたりの角運動量)が外向きに減る所があります。そこでは、流れが遠心力で不安定になるおそれがあります。`
     },
     // the model's physical values (the old page's Model section, round 14a, its words; kept in the link only, not on the device,
     // and the outburst's snow line left out: this page has no outburst)
@@ -317,14 +319,16 @@ export const WORDS = {
       notes: { disk: '値を変えると、温度、電離、円盤風が式に従って変わります。既定値は文献に合わせています。変更した値はリンクに含まれます。', wind: '円盤風が運ぶ角運動量と、風の根元の高さを設定します。λ を変えると、各半径の降着率と風の量が変わります。風の根元の高さは、根元の密度を変えます。' },
       groups: { disk: '大きさ', heat: '明るさと降着', wind: '風の強さ', planets: 'ギャップ' },
       // The two adjustable values of λ belong to the mass budget. Show the rates at the actual radii.
-      names: { lum: '光度 L_*', rOut: '円盤の半径 R_out', mdot: '降着率 Ṁ(熱電離の境界)', alphaIn: '乱流の強さ α(熱電離した内側円盤)', tTI: '熱電離の温度',
-        lamTI: 'レバーアーム λ(熱電離の境界)', lamOut: 'レバーアーム λ(円盤外縁)', chic: '風の根元の高さ χ_c', alphaGap: 'ギャップの粘性 α' },
-      windNote: '風が単位質量あたりに運ぶ角運動量は、根元のガスの λ 倍です。λ が小さいほど、同じ降着率を保つために多くのガスが風として流出します。模型では、熱電離の境界と円盤外縁の 2 か所で λ を決め、その間を補間します(ダストの内縁では 4 に固定しています)。この λ は、降着率と風の量に使います。風の形と速さは、λ が 1.8〜4 の解から描いています。',
+      names: { lum: '光度 L_*', rOut: '円盤の半径 R_out', mdot: '降着率 Ṁ(基準半径)', alphaIn: '乱流の強さ α(高温の内側円盤)', tTI: '熱電離の温度',
+        lamTI: 'レバーアーム λ(基準半径)', lamOut: 'レバーアーム λ(円盤外縁)', chic: '風の根元の高さ χ_c', alphaGap: 'ギャップの粘性 α' },
+      windNote: '風が単位質量あたりに運ぶ角運動量は、根元のガスの λ 倍です。λ が小さいほど、同じ降着率を保つために多くのガスが風として流出します。模型では、基準半径(粘性加熱だけで熱電離の温度になる半径)と円盤外縁の 2 か所で λ を決め、その間を補間します(基準半径がダストの内縁より外側にあるときは、ダストの内縁で 4 とし、その間も補間します)。この λ は、降着率と風の量に使います。風の形と速さは、λ が 1.8〜4 の解から描いています。',
       baseNote: '風の根元では、ある高さまでガスの密度を一定とします。その高さを風の出発点の半径で割った値が χ_c です。χ_c を小さくすると根元の密度が上がりますが、風が運ぶガスの総量は変わりません。',
       asym: '円盤の上下で風の強さを変える',
       def: '既定', reset: (name) => `${name}を既定に戻す`, resetAll: 'すべて既定に戻す',
-      heat: (d) => `熱電離の境界 ${d.rTI} au(粘性加熱だけで ${d.tTI} K になる半径)、スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は、内側円盤との比を保って変わります。ダストの内縁は 0.08 au に固定しています。`,
-      wind: (d) => `風でガスが失われるため、降着率は内側ほど小さくなります。\n円盤外縁 (${d.rOut} au)　${d.out} M☉/年\n熱電離の境界 (${d.rTI} au)　${d.mdot} M☉/年\n星に達する量　${d.star} M☉/年`,
+      // (d.zone: whether the hot, turbulent zone is drawn, its edge outside the dust's; d.edge its edge, au; d.beta the gas's pressure over the field's in it; d.elsasser: the least of
+      // Ohm's Elsasser number of its vertical field, L, at the radius R, and whether it is over 1, holds; null without a zone. d.rTI: the reference radius of the rate and of lambda)
+      heat: (d) => `${d.zone ? `高温の乱流域は ${d.edge} au までと仮定します(基準半径の降着率から決めた目安。Wang et al. 2026 の局所計算を参考にしました)。その内部の赤道面では、ガスの圧力を磁気圧の約 ${d.beta} 倍とし、縁で外側の値に近づけます。${d.elsasser && !d.elsasser.holds ? `この設定では、${d.elsasser.R} au で、鉛直磁場のオーム散逸のエルザッサー数が ${d.elsasser.L} になり、乱流が保たれる目安の 1 を下回ります(Jankovic et al. 2021。オーム散逸だけを調べた目安です)。` : ''}` : 'この降着率では、高温の乱流域の縁がダストの内縁より内側になるため、乱流域を表示しません。'}基準半径は ${d.rTI} au です(粘性加熱だけで ${d.tTI} K になる半径。降着率と λ は、この半径での値です。面密度は別に決めていて、定常な降着流の解ではありません)。スノーライン ${d.snow} au、1 au の赤道面 ${d.t1} K。デッドゾーンと外側円盤の α は、内側円盤との比を保って変わります。ダストの内縁は 0.08 au に固定しています。`,
+      wind: (d) => `風でガスが失われるため、降着率は内側ほど小さくなります。\n円盤外縁 (${d.rOut} au)　${d.out} M☉/年\n基準半径 (${d.rTI} au)　${d.mdot} M☉/年\n星に達する量　${d.star} M☉/年${d.within ? '\nこの設定では、基準半径がガスの内縁(0.05 au)より内側にあります。基準半径の値は、式を内縁の内側へ延長したものです。' : ''}`,
       tooFast: 'この流量を運ぶには、外縁のガスが音速より速く内側へ流れる必要があります。この組み合わせは、円盤として成り立ちません。',
       disk: (d) => `惑星のギャップがない円盤として計算した値です。ガスの質量は ${d.m} 太陽質量です(1 au の面密度は 1700 g cm⁻² に固定しているため、半径を大きくすると質量も増えます)。Toomre の Q の最小値は ${d.Q} です(${d.R} au)。Q が 1 に近いほど、円盤の重力で渦状腕ができやすくなります。`
     },
@@ -429,7 +433,7 @@ export const WORDS = {
     // face; face: the cut turned to face the eye again; seeOf, seeReset: the see-through of the face's colours, its slider and its chip
     // back to the default)
     cut: { title: '切り口', kinds: '切り方', none: 'なし', half: '半分', quarter: '4 分の 1', T: '温度', rho: '密度', layers: '領域', ion: '電離源', mhd: '非理想 MHD', plain: '色なし',
-      mhdNote: '磁場とガスのずれを起こす3つの効果のうち、最も強いものの色で塗ります。強さは、模型の密度、温度、電離度から計算します(Wardle 2007)。磁場は、ギャップのない円盤の赤道面でガスの圧力が磁気圧の 1 万倍になる強さとし、高さによらず一定と仮定します。惑星がギャップを開けても磁場は変えないので、ギャップの中では、ガスが減ったぶん磁場の効き方が強くなります。遠紫外線が届く表面と、熱で電離する内側の高温域は、赤で塗ります。赤は電離の原因を示す色で、ずれの大きさは示しません。境目の位置は、仮定する磁場の強さで変わります。',
+      mhdNote: '磁場とガスのずれを起こす3つの効果のうち、最も強いものの色で塗ります。強さは、模型の密度、温度、電離度から計算します(Wardle 2007)。磁場は、ギャップのない円盤の赤道面でガスの圧力が磁気圧の 1 万倍になる強さとし、高さによらず一定と仮定します。星の近くの高温の乱流域では、乱流に見合う強い磁場とします(この比が 1/(3α)。最初の設定では 33)。惑星がギャップを開けても磁場は変えないので、ギャップの中では、ガスが減ったぶん磁場の効き方が強くなります。遠紫外線が届く表面と、熱で電離する内側の高温域は、赤で塗ります。赤は電離の原因を示す色で、ずれの大きさは示しません。境目の位置は、仮定する磁場の強さで変わります。',
       shows: '切り口の色', of: (q) => `切り口: ${q}`, face: '切り口を正面に向ける', seeOf: '切り口の色の透過(奥が透けて見える割合)', seeReset: '切り口の透過を既定に戻す',
       keyT: '温度(K)', keyRho: 'ガスの密度(1 au の赤道面に対する比)', keyLay: '領域の種類', keyIon: '電離源と高温域', keyMhd: '磁場とガスのずれ(最も強い効果)', mhdKinds: { ohm: 'オーム散逸', hall: 'ホール効果', ambi: '両極性拡散', ideal: '熱・遠紫外線で電離' }, decade: '細い線:電離度 100 倍ごと', deep: '届く深さの目安(遠紫外線\u00a0≤\u00a00.03・X\u00a0線\u00a01・宇宙線\u00a096\u00a0g/cm²)',
       src: { fuv: '遠紫外線', x: 'X 線', cr: '宇宙線', slr: '短寿命核種(²⁶Al)', heat: '熱電離' },
@@ -726,19 +730,21 @@ export const WORDS = {
       failed: 'Could not update the view. Change a setting or save again.',
       note: (far) => `The orbital radius is 0.05 to ${far} au (the inner end is where the star’s magnetic field truncates the disk; the outer end moves out with the disk’s radius). The mass is 10 Earth masses to 3 Jupiter masses. Heavier planets open deeper and wider gaps, and pebbles gather more readily outside them. Neighbouring planets are kept at least four mutual Hill radii apart (orbits that are too close are unstable).`,
       untested: (list) => (list.length === 1 ? `The gap of planet ${list[0]} is outside the range in which the formulas were tested against simulations. Its depth and width are rough guides.`
-        : `The gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} are outside the range in which the formulas were tested against simulations. Their depths and widths are rough guides.`)
+        : `The gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} are outside the range in which the formulas were tested against simulations. Their depths and widths are rough guides.`),
+      falls: (list) => (list.length === 1 ? `The wall of planet ${list[0]}’s gap has a place where the gas’s specific angular momentum decreases outward. The flow there may be centrifugally unstable.`
+        : `The walls of the gaps of planets ${list.slice(0, -1).join(', ')} and ${list.at(-1)} have places where the gas’s specific angular momentum decreases outward. The flow there may be centrifugally unstable.`)
     },
     physics: {
       notes: { disk: 'When a value is changed, the temperature, the ionization and the wind change according to the model’s equations. The defaults follow the literature. Changed values are included in links.', wind: 'These set the angular momentum carried by the wind and the height of its base. λ changes the accretion rate and the mass loss by the wind at each radius. The height of the base changes the density there.' },
       groups: { disk: 'Size', heat: 'Luminosity and accretion', wind: 'Strength of the wind', planets: 'Gaps' },
-      names: { lum: 'Luminosity L_*', rOut: 'Disk radius R_out', mdot: 'Accretion rate Ṁ (ionization boundary)', alphaIn: 'Turbulence α (the thermally ionized inner disk)', tTI: 'Thermal ionization temperature',
-        lamTI: 'Lever arm λ (ionization boundary)', lamOut: 'Lever arm λ (disk edge)', chic: 'Wind base height χ_c', alphaGap: 'Gap viscosity α' },
-      windNote: 'Per unit mass, the wind carries λ times the angular momentum of the gas at its base. With a smaller λ, more gas flows out as wind for the same accretion rate. The model sets λ at two places, the thermal ionization boundary and the disk’s edge, and interpolates between them (at the dust’s inner rim it is fixed at 4). This λ gives the accretion rate and the mass loss. The shape and the speed of the wind are drawn from solutions with λ of 1.8 to 4.',
+      names: { lum: 'Luminosity L_*', rOut: 'Disk radius R_out', mdot: 'Accretion rate Ṁ (reference radius)', alphaIn: 'Turbulence α (the hot inner disk)', tTI: 'Thermal ionization temperature',
+        lamTI: 'Lever arm λ (reference radius)', lamOut: 'Lever arm λ (disk edge)', chic: 'Wind base height χ_c', alphaGap: 'Gap viscosity α' },
+      windNote: 'Per unit mass, the wind carries λ times the angular momentum of the gas at its base. With a smaller λ, more gas flows out as wind for the same accretion rate. The model sets λ at two places, the reference radius (where viscous heating alone gives the thermal ionization temperature) and the disk’s edge, and interpolates between them (where the reference radius lies outside the dust’s inner rim, λ is 4 at the rim and is interpolated from there too). This λ gives the accretion rate and the mass loss. The shape and the speed of the wind are drawn from solutions with λ of 1.8 to 4.',
       baseNote: 'At the base of the wind, the gas density is constant up to a certain height. χ_c is this height divided by the launch radius. A smaller χ_c increases the density at the base, but the total mass carried by the wind does not change.',
       asym: 'Unequal winds above and below the disk',
       def: 'Default', reset: (name) => `${name}: back to the default`, resetAll: 'Reset all to the defaults',
-      heat: (d) => `Thermal ionization boundary ${d.rTI} au (the radius at which viscous heating alone gives ${d.tTI} K); snow line ${d.snow} au; midplane at 1 au ${d.t1} K. The α of the dead zone and of the outer disk keep their ratios to the inner disk’s. The dust’s inner rim is fixed at 0.08 au.`,
-      wind: (d) => `The wind removes gas, so the accretion rate is lower closer to the star.\nDisk edge (${d.rOut} au)   ${d.out} M☉/yr\nIonization boundary (${d.rTI} au)   ${d.mdot} M☉/yr\nOnto the star   ${d.star} M☉/yr`,
+      heat: (d) => `${d.zone ? `The hot, turbulent zone is assumed to extend to ${d.edge} au (an estimate from the accretion rate at the reference radius, guided by the local simulations of Wang et al. 2026). At the midplane inside it, the gas pressure is about ${d.beta} times the magnetic pressure, and the ratio approaches the outer value across the edge. ${d.elsasser && !d.elsasser.holds ? `With these settings, the Ohmic Elsasser number of its vertical field is ${d.elsasser.L} at ${d.elsasser.R} au, below the value of 1 that turbulence is taken to need (Jankovic et al. 2021; this checks Ohmic dissipation alone). ` : ''}` : 'At this accretion rate, the edge of the hot, turbulent zone would lie inside the dust’s inner rim, so the zone is not shown. '}Reference radius ${d.rTI} au (where viscous heating alone gives ${d.tTI} K; the accretion rate and λ are the values at this radius; the surface density is set separately, and this is not a solution for steady accretion); snow line ${d.snow} au; midplane at 1 au ${d.t1} K. The α of the dead zone and of the outer disk keep their ratios to the inner disk’s. The dust’s inner rim is fixed at 0.08 au.`,
+      wind: (d) => `The wind removes gas, so the accretion rate is lower closer to the star.\nDisk edge (${d.rOut} au)   ${d.out} M☉/yr\nReference radius (${d.rTI} au)   ${d.mdot} M☉/yr\nOnto the star   ${d.star} M☉/yr${d.within ? '\nWith these settings, the reference radius lies inside the inner edge of the gas (0.05 au). The value there extends the formula inside that edge.' : ''}`,
       tooFast: 'To carry this flow, the gas at the edge of the disk would have to move inward faster than sound. This combination is not a possible disk.',
       disk: (d) => `These values are for the disk without the planets’ gaps. The gas mass is ${d.m} solar masses (the surface density at 1 au is fixed at 1700 g cm⁻², so a larger disk has more mass). The minimum of Toomre’s Q is ${d.Q} (at ${d.R} au). The closer Q is to 1, the more easily the gravity of the disk forms spiral arms.`
     },
@@ -832,7 +838,7 @@ export const WORDS = {
       stuck: 'the first frame was not completed in 30 s', worker: 'the model calculation did not finish', noPicture: 'the picture could not be read'
     },
     cut: { title: 'Cut', kinds: 'Cut', none: 'None', half: 'Half', quarter: 'Quarter', T: 'Temperature', rho: 'Density', layers: 'Regions', ion: 'Ionization', mhd: 'Non-ideal MHD', plain: 'No colour',
-      mhdNote: 'Each place is coloured by the strongest of the three effects that let the magnetic field slip through the gas. Their strengths are computed from the density, temperature and ionization of the model (Wardle 2007). The field is that for which the gas pressure at the midplane of a disk without gaps is 10,000 times the magnetic pressure, and is assumed to be constant with height. A planet’s gap leaves the field as it is, so that the field counts for more in the gap, where there is less gas. The surface that far ultraviolet reaches and the hot inner region ionized by heat are coloured red. Red marks what ionizes the gas there, not how large the slip is. The borders move with the assumed field strength.',
+      mhdNote: 'Each place is coloured by the strongest of the three effects that let the magnetic field slip through the gas. Their strengths are computed from the density, temperature and ionization of the model (Wardle 2007). The field is that for which the gas pressure at the midplane of a disk without gaps is 10,000 times the magnetic pressure, and is assumed to be constant with height. In the hot, turbulent zone near the star, the field is as strong as its turbulence takes (that ratio is 1/(3α), 33 with the first settings). A planet’s gap leaves the field as it is, so that the field counts for more in the gap, where there is less gas. The surface that far ultraviolet reaches and the hot inner region ionized by heat are coloured red. Red marks what ionizes the gas there, not how large the slip is. The borders move with the assumed field strength.',
       shows: 'Colour of the cut', of: (q) => `Cut: ${q.toLowerCase()}`, face: 'Turn the cut to the front', seeOf: 'See-through of the cut’s colours (how much of what is behind shows)', seeReset: 'Cut: back to the default see-through',
       keyT: 'Temperature (K)', keyRho: 'Gas density (relative to the midplane at 1 au)', keyLay: 'Type of region', keyIon: 'Ionization sources and hot gas', keyMhd: 'Slip between field and gas (the strongest effect)', mhdKinds: { ohm: 'Ohmic dissipation', hall: 'Hall effect', ambi: 'Ambipolar diffusion', ideal: 'Ionized by heat or far UV' }, decade: 'Thin lines: electron fraction, every factor of 100', deep: 'Depths reached (UV\u00a0≤\u00a00.03, X-rays\u00a01, cosmic\u00a0rays\u00a096\u00a0g/cm²)',
       src: { fuv: 'far ultraviolet', x: 'X-rays', cr: 'cosmic rays', slr: 'short-lived nuclides (²⁶Al)', heat: 'thermal ionization' },

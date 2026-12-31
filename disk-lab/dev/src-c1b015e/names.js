@@ -163,8 +163,9 @@ export function names(e, app) {
     // away. Where the picture has it: the model's planet, which follows the state's once the worker has made it again)
     ...[0, 1, 2, 3].map((i) => ({ id: 'planet', i, to: 'planet', at: () => planet(i), range: [2.5, 160], near: 0.3, dx: 14, dy: -12, mark: 'line', body: true, off: () => small(i) })),
     // (on a face painted by its regions: in the dead zone, above the pebbles along the midplane; before the snow line, whose name has
-    // more places to go to and had taken this one's in the tall still, and high enough to leave it one there)
-    { id: 'dead', to: 'deadzone', at: (v) => { const R = Math.min(Math.max(0.55 * span(v), Math.sqrt(e.model.NONIDEAL.R_TI * app.numbers().snowR)), 4); return on(R, side(v), 0.066 * R); }, range: [1.2, 26], dx: 0, dy: 0, shown: () => !!e.r.cut.kind && e.r.cut.q === 'layers' },
+    // more places to go to and had taken this one's in the tall still, and high enough to leave it one there. From near halfway, by the
+    // logarithm, from the dead zone's inner end to the snow line: that end is the hot, turbulent zone's, or the dust's where it has none)
+    { id: 'dead', to: 'deadzone', at: (v) => { const R = Math.min(Math.max(0.55 * span(v), Math.sqrt(Math.max(e.model.NONIDEAL.R_HOT, e.model.MODEL.R_IN) * app.numbers().snowR)), 4); return on(R, side(v), 0.066 * R); }, range: [1.2, 26], dx: 0, dy: 0, shown: () => !!e.r.cut.kind && e.r.cut.q === 'layers' },
     // (the midplane's rings: the model look draws the gas's body half seen through and shows them in it, as it shows the planets)
     // (the snow line: seen from above, on the ring drawn for it (engine/lines.js ring), and on a cut painted by its density or its regions
     // where the pebbles along the midplane turn from rock to ice; on the temperature's face on the isotherm at which water sublimates,

@@ -15,6 +15,7 @@ import { colClean } from './palette.js';
 import { Talk } from './talk.js';
 import { glWhy, showStills } from './stills.js';
 import * as Model from './model/disk.js';
+import { leastElsasserZ } from './model/mhd.js';
 import { markShown, markPicture } from './share.js';
 import { letter, bigLettering } from './lettering.js';
 import { videoBusy } from './video.js';
@@ -49,8 +50,11 @@ const app = {
   get words() { return WORDS[this.state.lang] || WORDS.en; },
 
   // numbers the texts quote, from the model
-  // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTIR are the numbers themselves; heat: the radius inside which the
-  // midplane is the hottest part, or null; planets: those that are on, with what their places' words tell of them, by the conditions of
+  // (written as the old page wrote them, approx: 1.1 au, 0.7 au; snowR and rTIR are the numbers themselves. rTI: the radius at which viscous heating alone
+  // would make T_TI, the wind's reference; rHot: out to which the accretion rate keeps the inner disk hot and turbulent, and edge, where that zone ends in
+  // the picture, 0.95 of it (rHotR and edgeR the numbers); zone: whether the picture has it, its edge outside the dust's; betaSat: the gas's pressure over the
+  // field's in it; elsasser: { L, R }, the least of Ohm's Elsasser number of its vertical field and the radius (au) where that is, null without a zone: under 1
+  // the field cannot keep that gas turbulent. heat: the radius inside which the midplane is the hottest part, or null; planets: those that are on, with what their places' words tell of them, by the conditions of
   // the names in the picture: gap, a gap at its orbit; own, by the planet's own depth; lane, with pebbles there for the millimetre look to
   // show it dark; planet: of these the one that the eye is on, else the first, or null; front: near a massive star, whether the front is drawn,
   // else null; cloud: whether the cloud, and with it the nebula, is shown; waves: whether the planets' waves are drawn stronger, which the
@@ -59,6 +63,7 @@ const app = {
     const m = Model, approx = (v) => (v >= 10 ? String(Math.round(v)) : v >= 0.1 ? v.toFixed(1) : v.toFixed(2)), hot = m.hotMidR();
     const told = (p) => p && { m: p.m, mass: fmtM(p.m), gap: m.gapOpen(p), own: m.gapOwn(p), lane: m.laneOpen(p), ring: m.ringLies(p), disk: m.diskFlat(p) }, on = m.planets.filter((p) => p.on && p.amp > 0), at = m.planets[this.engine?.follow];
     return { snow: approx(m.snowLine()), rTI: approx(m.NONIDEAL.R_TI), rOut: approx(m.MODEL.R_OUT), snowR: m.snowLine(), rTIR: m.NONIDEAL.R_TI, rOutR: m.MODEL.R_OUT,
+      rHot: approx(m.NONIDEAL.R_HOT), rHotR: m.NONIDEAL.R_HOT, edge: approx(m.turbEdge()), edgeR: m.turbEdge(), zone: m.zoneDrawn(), betaSat: m.M.betaSat(), elsasser: leastElsasserZ(),
       heat: hot && approx(hot), planets: on.map(told), planet: told(on.includes(at) ? at : on[0]) ?? null,
       front: this.state.around?.kind === 'massive' ? frontApart(this.state.around, m.MODEL.R_OUT) > 0 : null, cloud: !!this.state.show?.cloud, waves: !!this.state.waves };
   },
@@ -68,8 +73,8 @@ const app = {
   // turbulent zone, a proplyd's front where it is a large one. null: there is no such mark, as where the turbulent zone would end within the dust's
   // inner rim, and for the ionized nebula, which is the cloud's gas, with the cloud switched off
   marksK() {
-    const m = Model, edge = m.turbEdge();
-    return { snow: m.snowLine() / m.MARKS_DEF.snow, mri: edge > m.MODEL.R_IN ? edge / m.MARKS_DEF.mri : null, proplyd: frontK(this.state.around), nebula: this.state.show.cloud ? 1 : null };
+    const m = Model;
+    return { snow: m.snowLine() / m.MARKS_DEF.snow, mri: m.zoneDrawn() ? m.turbEdge() / m.MARKS_DEF.mri : null, proplyd: frontK(this.state.around), nebula: this.state.show.cloud ? 1 : null };
   },
 
   // a planet where it is now (at the model's clock): the one in slot i, or the first that is on (the place and the rail's mark: at

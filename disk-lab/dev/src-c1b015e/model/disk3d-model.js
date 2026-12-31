@@ -4,6 +4,7 @@
 // pebbles' halt by the thickness that the temperature gives (hGas), not by the one that is drawn; the gaps' walls without corners (gapK), and one
 // pressure for the pebbles' halt and ring, the gas's rotation and its headwind (pressSlopeJS); and Ulrich's envelope with its limit on the midplane
 // (envYJS). 134 statements of 213.
+// The hot, turbulent inner disk ends where the accretion rate can keep it hot (R_HOT), not where its own heat would ionize it (R_TI).
 // The engine's own state (its planets, the outburst, the asymmetry) is in model/disk.js, which reads this.
 /* eslint-disable */
 import { fluxTable, fluxAt } from './flux.js';
@@ -80,7 +81,7 @@ import { fluxTable, fluxAt } from './flux.js';
   //     dissipation in the current layer high up (several H in Mori, Bai & Okuzumi 2019; 2-3 H in Mori, Bai & Tomida 2025,
   //     who find it does not change the disk's temperature), with only tau_heat of 1-3 above it, so it barely warms the
   //     midplane: flat below the layer (the accretion layer of ACC here), falling above it with the column (eq. A1);
-  //   accretion where the disk is turbulent (thermally ionized, inside R_TI): heat released where the gas is, so that the
+  //   accretion where the disk is turbulent (thermally ionized, inside R_HOT): heat released where the gas is, so that the
   //     midplane is blanketed, T_vis^4 ≈ 3 kappa_R Mdot^2 Omega^3 / (128 pi^2 sigma alpha c_s^2) (ibid., eq. 14), falling
   //     with height as the effective optical depth, tau_mid (2u - u^2) / 2 with u the share of the column above (eq. A8);
   //   T_int^4 = T_i^4 + (1 - m) T_acc^4 + m T_vis^4 + T_FLOOR^4, m the turbulent share (mriAmp): the contributions add
@@ -91,7 +92,8 @@ import { fluxTable, fluxAt } from './flux.js';
   //     their radiative balance gives T^5 = T_int^5 + T_ds^5 e^-tau*, T_ds = (L T* / 16 pi sigma R^2)^1/5;
   //   dust cannot be hotter than its sublimation, about T_SUB = 1500 K: where the turbulent inner disk would heat it
   //     beyond, the grains, and with them the opacity, go, so the temperature is held near it (a soft cap).
-  // R_TI, the edge of the thermally ionized inner disk, is where T_vis reaches T_TI = 1000 K (the alkali metals ionize):
+  // R_TI is where T_vis would reach T_TI = 1000 K (the alkali metals ionize) with the turbulence there (until 2026-12-30 the turbulent
+  // inner disk ended at it; now it ends at R_HOT, see below):
   // 0.30 au with these values (it was set there for this reason; the colours used to show 280 K there). Parameters, the
   // owner's to check: L = 2.7 L_sun, as in Mori, Bai & Tomida 2025 (a young solar-mass star; their midplane is 156-180 K
   // at 1 au); T* = 4300 K, the starlight's colour for the grains; Mdot = 1.5e-8 M_sun/yr (with R_TI at 0.3 au; 1e-8 puts it
@@ -107,16 +109,30 @@ import { fluxTable, fluxAt } from './flux.js';
   // reaches it as the parameter Mdot, for the heating and the budget alike; it was data-mdot, read here when the script ran.
   // L stays THERMO_DEF.L, the temperature's table's own: the star's luminosity chosen enters as a factor with the outburst's,
   // uLum, see lumBase.)
-  const THERMO_DEF = { L: 2.7, T_STAR: 4300, MDOT: 1e-7, KAPPA_R: 5, ALPHA: 1e-2, TAU_HEAT: 2, T_TI: 1000, T_SUB: 1500, T_FLOOR: 10 };
+  // (v2, 2026-12-30, the owner's choice) The hot, turbulent inner disk ends at R_HOT, not at R_TI. R_TI tells where the turbulence, once it
+  // is there, would heat the gas to T_TI. But the same place has a cold state as well, laminar, its accretion driven by the wind, and the
+  // hot one is kept only where the accretion rate is over Mdot_th = 2e-6 (R / au)^2 M_sun/yr: Wang, Li, Bai, Mori & Zheng (2026,
+  // arXiv:2612.27699), their equation 36, whose coefficient is MDOT_HOT. They give it as an empirical guide, from local simulations
+  // (stratified shearing boxes with a net vertical field; non-ideal MHD, Ohmic and ambipolar diffusion without the Hall effect; M1
+  // radiation transport) at 0.1, 0.3 and 1 au from a star of 1 M_sun and 1 L_sun: at low rates it is carried inward of these radii. So
+  // R_HOT = min(R_TI, sqrt(Mdot / MDOT_HOT) au), for the hot state needs both: 0.224 au at 1e-7 M_sun/yr; 0.071 au at 1e-8, inside the
+  // dust's edge R_IN, where no turbulent disk is left to draw. Within the ranges of the parameters the rate alone decides (R_TI is at
+  // least 1.21 times as far out: at 1e-6 M_sun/yr, alpha 0.1 and T_TI 1300 K). Mdot is the parameter, which the laws above take at every
+  // radius. That is a choice: the budget's own rate at the place (mdotAccJS, lower farther in: 3.9e-8 at 0.14 au) would put R_HOT at 0.14 au.
+  // Approximations of this model, as before: the mix of the two states from 0.75 to 1.15 of the radius (mriAmp), and the cap at T_SUB.
+  // The midplane with it: 1500 K to 0.2 au, 946 K at 0.25, 375 K at 0.3 (1490 K until then), 267 K at 0.5, and at 1 au 174 K as before,
+  // the snow line with it, at 1.15 au. R_TI stays the reference of the wind's lever arm (lamRise) and of the mass budget (MFLUX).
+  const THERMO_DEF = { L: 2.7, T_STAR: 4300, MDOT: 1e-7, KAPPA_R: 5, ALPHA: 1e-2, TAU_HEAT: 2, T_TI: 1000, T_SUB: 1500, T_FLOOR: 10, MDOT_HOT: 2e-6 };
   const thermoLaws = (o) => {
-    const { L, T_STAR, MDOT, KAPPA_R, ALPHA, TAU_HEAT, T_TI, T_SUB, T_FLOOR } = o;
+    const { L, T_STAR, MDOT, KAPPA_R, ALPHA, TAU_HEAT, T_TI, T_SUB, T_FLOOR, MDOT_HOT } = o;
     const sig = 5.6704e-5, au = 1.496e13, Lsun = 3.828e33, Msun = 1.989e33, yr = 3.156e7, Gc = 6.674e-8, k = 1.3807e-16, mH = 1.6726e-24, mu = 2.34;
     const Md = MDOT * Msun / yr, Om1 = Math.sqrt(Gc * Msun / (au * au * au));
     const KI = L * Lsun / (16 * Math.PI * sig * au * au);                                     // T_i^4 = KI beta / R^2
     const KDS5 = KI * T_STAR;                                                                   // T_ds^5 = KDS5 / R^2
     const KM = 3 * Md * Om1 * Om1 / (32 * Math.PI * sig) * (TAU_HEAT + 1 / Math.sqrt(3));      // T_acc^4 = KM / R^3
     const KV = Math.pow(3 * KAPPA_R * Md * Md * Om1 * Om1 * Om1 * mu * mH / (128 * Math.PI * Math.PI * sig * ALPHA * k), 0.2);   // T_vis = KV R^-0.9
-    return { L, T_STAR, MDOT, KAPPA_R, ALPHA, TAU_HEAT, T_TI, T_SUB, T_FLOOR, KI, KDS5, KM, KV, R_TI: Math.pow(KV / T_TI, 10 / 9) };
+    const R_TI = Math.pow(KV / T_TI, 10 / 9), R_HOT = Math.min(R_TI, Math.sqrt(MDOT / MDOT_HOT));   // (au)
+    return { L, T_STAR, MDOT, KAPPA_R, ALPHA, TAU_HEAT, T_TI, T_SUB, T_FLOOR, MDOT_HOT, KI, KDS5, KM, KV, R_TI, R_HOT };
   };
   const THERMO = thermoLaws(THERMO_DEF);
   const G = (v) => Number.isInteger(v) ? v.toFixed(1) : String(v);
@@ -158,7 +174,8 @@ import { fluxTable, fluxAt } from './flux.js';
   //     zone thins outward and ends at 7.5 au: z_k = 3.1 H at 0.35 au, 2.5 H at 1 au, 1.7 H at 3 au, 0.8 H at 6 au. (Round 13c:
   //     with THERMO's 1e-7 the zone begins beyond R_TI = 0.69 au, 2.6 H at 0.8 au; the rest as it was. Round 18a: the gas's
   //     exponential tail thins the column beyond 1 au, 1.67 H at 3 au, 0.72 H at 6 au, and the zone ends at 7.0 au. Round
-  //     18b, the Gaussian tail: 1.68 H at 3 au, 0.81 H at 6 au, and the zone ends at 7.4 au.)
+  //     18b, the Gaussian tail: 1.68 H at 3 au, 0.81 H at 6 au, and the zone ends at 7.4 au.
+  //     v2, 2026-12-30: it begins beyond R_HOT = 0.224 au, 3.2 H at 0.3 au, 2.9 H at 0.5 au.)
   //     (Beyond it the column is thin enough, below about 100 g cm^-2 for the minimum-mass nebula, for cosmic rays to
   //     reach the midplane, so the whole column couples. Ambipolar diffusion keeps the instability weak there: Disk Lab
   //     v2 lets it stir the outer disk a little, rising from 7.5 au to its full, small strength at 14 au (OUTER_TURB,
@@ -166,20 +183,22 @@ import { fluxTable, fluxAt } from './flux.js';
   //     Stone 2011, Simon et al. 2013, and the outer disks observed in CO show turbulence of a few per cent of the sound
   //     speed at most, Flaherty et al. 2015, 2017); out to 7.5 au the disk is laminar, as before.)
   //     For a surface density of 1700 g cm^-2 at 1 au (the minimum-mass solar nebula), 2.5 H leaves about 10 g cm^-2
-  //     above it, the depth to which the star's X-rays ionize the gas (Igea & Glassgold 1999). Inside R_TI = 0.3 au (0.69 au
-  //     with round 13c's 1e-7 M_sun/yr, see THERMO) the disk is
+  //     above it, the depth to which the star's X-rays ionize the gas (Igea & Glassgold 1999). Inside R_HOT = 0.224 au (v2,
+  //     2026-12-30; until then inside R_TI = 0.3 au, 0.69 au with round 13c's 1e-7 M_sun/yr, see THERMO) the disk is
   //     hot enough (above about 1000 K) for alkali metals to be thermally ionized, so the whole column couples. (Round 7:
   //     R_TI is where the turbulent disk's own accretion heating reaches 1000 K, see THERMO, and the colours show it; until
-  //     round 6 they showed the starlight's heating only, 280 K there.)
+  //     round 6 they showed the starlight's heating only, 280 K there. v2, 2026-12-30: from R_HOT to R_TI the gas is in the
+  //     cold state, for the accretion rate cannot keep it hot there: laminar, the accretion in its surface layers, as farther out
+  //     (Wang et al. 2026, see THERMO).)
   //   Ambipolar diffusion dominates at low density, in the surface layers: the ambipolar Elsasser number Am is of order
   //     one there, so the field couples (currents flow, the field bends, and the wind's torque drives accretion) but
   //     the magnetorotational instability is suppressed: the surface is laminar. Above the irradiation surface the
   //     star's far-ultraviolet light ionizes the gas (Am >> 1) and the wind is launched.
-  // So the disk is laminar everywhere except inside R_TI, where the magnetorotational instability stirs the whole
+  // So the disk is laminar everywhere except inside R_HOT, where the magnetorotational instability stirs the whole
   // column (and, weakly, beyond about 10 au); across the dead zone the field lines are vertical up to z_k and bend there into the wind (see fieldRP and
   // tools/bp-wind/kink.py, which solves the steady induction equation in height to check the shape: the bend is
   // concentrated within about BEND = 0.6 H above z_k, and the current there drives the accretion).
-  const NONIDEAL = { R_TI: +THERMO.R_TI.toFixed(3), R_DZ: 7.5, Q: 1.55, BEND: 0.6, TI: 12, OUTER: 0.3, DZ: 0.12, R_OT: [7.5, 14] };
+  const NONIDEAL = { R_TI: +THERMO.R_TI.toFixed(3), R_HOT: +THERMO.R_HOT.toFixed(3), R_DZ: 7.5, Q: 1.55, BEND: 0.6, TI: 12, OUTER: 0.3, DZ: 0.12, R_OT: [7.5, 14] };
   // (Round 8, item 27, added a pressure maximum at the dead zone's outer edge, 7.5 au, the gas dipping 0.3 and rising 0.3
   // and the pebbles a ring of 3 times at 8.95 au (DZB, after Flock et al. 2015, whose edge lies at 20-60 au). Round 9, the
   // owner: "remove the ring at 9 au": gone, the gas's dip and bump with it. The pile-up just outside the snow line stays.)
@@ -238,10 +257,12 @@ import { fluxTable, fluxAt } from './flux.js';
   // flow arrows keep it where it is. data-acclayer="on" (the page's ?acclayer=1, a development switch; data-acc="on" and ?acc=1
   // until round 17b, when round 16c's data-acc of the still's frames, ACC_MAX, had taken the name) draws it as before, to compare.
   // (round 13c, after Mdot 1e-7 moved R_TI out: the accretion flow's marks end where the thermally ionized disk begins, 1.2 R_TI, not at a fixed 0.4 au)
-  const ACC = { K_SYM: 2, K_ASYM: 4, W: 0.3, OFF: 0.3, SIG: 0.02, R_END: Math.max(0.4, 1.2 * NONIDEAL.R_TI), C_SYM: 0.6, C_ASYM: 1.6 };
+  // (v2, 2026-12-30: 1.2 R_HOT, where the turbulent disk begins now; that is under 0.4 au up to a rate of 2.2e-7 M_sun/yr)
+  const ACC = { K_SYM: 2, K_ASYM: 4, W: 0.3, OFF: 0.3, SIG: 0.02, R_END: Math.max(0.4, 1.2 * NONIDEAL.R_HOT), C_SYM: 0.6, C_ASYM: 1.6 };
   // (round 13c) the eddies' volume over the thermally ionized disk: R from 0.05 au to 0.6 au or twice R_TI, its span in ln R
   // (round 14a: a function, as R_TI follows the parameters; the shaders take it in uMP, see CONST_GLSL)
-  const ln3Span = () => Math.log(Math.max(0.6, 2 * NONIDEAL.R_TI) / 0.05);
+  // (v2, 2026-12-30: or twice R_HOT, which the eddies' strength goes by: 0.6 au up to a rate of 1.8e-7 M_sun/yr)
+  const ln3Span = () => Math.log(Math.max(0.6, 2 * NONIDEAL.R_HOT) / 0.05);
   // The star's magnetosphere (round 7), drawn close up only (it fades in as the camera comes within SHOW au of the star,
   // and costs nothing from farther). A T Tauri star of one solar mass and radius RS = 2 R_sun = 0.0093 au with a dipole
   // field of about 1 kG at its surface truncates the gas disk where the field's pressure balances the inflow's ram
@@ -519,7 +540,8 @@ import { fluxTable, fluxAt } from './flux.js';
   // taken at the radius r where the wind leaves the disk (its base):
   //   the accretion rate grows outward by what the wind takes, d ln Mdot_acc / d ln r = g / 2 (lambda - 1), from Mdot_TI =
   //     THERMO.MDOT at R_TI, where the layers hand their inflow to the turbulent inner disk (g = exp(-cutOut(r)): the disk's
-  //     edge; inside R_TI the same law carries on, the turbulent disk's own inflow, which is not drawn);
+  //     edge; inside R_TI the same law carries on, the turbulent disk's own inflow, which is not drawn;
+  //     v2, 2026-12-30: the turbulent disk ends farther in now, at R_HOT; R_TI stays the radius that the budget and lambda are given at);
   //   the wind takes W(r) = Mdot_acc(r) g(r) / 2 (lambda(r) - 1) r per unit radius, both sides together (the torque of a wind
   //     that carries lambda times the specific angular momentum where it leaves, Bai et al. 2016, eq. 25, which round 8 cited
   //     for the loading; with mass conservation, dMdot_acc/dr = W);
@@ -545,7 +567,8 @@ import { fluxTable, fluxAt } from './flux.js';
   //     about half of what reaches R_TI. There the lines and the budget agree (lambda 1.8 to 4, within the tables), except
   //     close to R_TI. The inner lines then open wider than their neighbours outside and cross them above about 10 au (R falls
   //     back by up to 12 % at 20 au, feet near 0.2 au), a fold of the kind the dead zone's onset has made since round 8 (8 %
-  //     there, near R_TI): the wind map's footRadius takes one of the lines where they cross. data-lamin="1.2" gives the
+  //     there, near R_TI; v2, 2026-12-30: near R_HOT now, feet from 0.22 to 0.31 au, 8 % close to the disk and 10 % from 16 au up,
+  //     where it was 10 % and feet from 0.69 to 0.87 au): the wind map's footRadius takes one of the lines where they cross. data-lamin="1.2" gives the
   //     single rise of before.
   //   the accretion layers keep their speed K c_s and their place: the column that moves is the budget's, Sigma_s =
   //     Mdot_acc / 2 pi R sum_s w_s K_s c_s on each layer, a thin sheet where the field bends (the gas line's inflow follows it,
@@ -723,23 +746,24 @@ const float RB_OBS = ${G(RB_OBS)}, ZB_OBS = ${G(ZB_OBS)};   // (round 8) the obs
 #endif
 const vec2 OBS_CT_V = OBS_CT;
 const float OBS_FADE = 0.8;
-// non-ideal MHD (see NONIDEAL in the script): the thermally ionized inner disk inside R_TI, the dead zone's top z_k (in
+// non-ideal MHD (see NONIDEAL in the script): the thermally ionized inner disk inside R_HOT, the dead zone's top z_k (in
 // units of H; 0 where there is none) and the height over which the field bends above it (DZ_BEND H)
 // (round 14a) The model's parameters the page may change (PAR in the script, box.diskParams) reach the shaders in uMP:
-// uMP[0] = (R_TI, the eddies' volume's span in ln R LN3_SPAN, the star's colour temperature over its default MP_TS, -),
+// uMP[0] = (R_TI, the eddies' volume's span in ln R LN3_SPAN, the star's colour temperature over its default MP_TS, R_HOT),
 // uMP[1] = (the turbulence's alpha in the thermally ionized disk, the dead zone and the outer disk: CO_ALPHA, -). With
 // MP_CONST (the page's ?mpconst=1, to compare the default picture with that of before) they are the defaults as constants,
 // as until round 14, and the parameters do not reach the shaders.
 #ifdef MP_CONST
-const float R_TI = ${G(NONIDEAL.R_TI)};
+const float R_TI = ${G(NONIDEAL.R_TI)}, R_HOT = ${G(NONIDEAL.R_HOT)};
 #define MP_TS 1.0
 #else
 uniform vec4 uMP[2];
 #define R_TI uMP[0].x
+#define R_HOT uMP[0].w
 #define MP_TS uMP[0].z
 #endif
 const float R_DZ = ${G(NONIDEAL.R_DZ)}, DZ_Q = ${G(NONIDEAL.Q)}, DZ_BEND = ${G(NONIDEAL.BEND)}, DZ_TI = ${G(NONIDEAL.TI)};
-float mriAmp(float R){ return 1.0 - smoothstep(0.75 * R_TI, 1.15 * R_TI, R); }   // where the magnetorotational instability stirs the gas
+float mriAmp(float R){ return 1.0 - smoothstep(0.75 * R_HOT, 1.15 * R_HOT, R); }   // where the magnetorotational instability stirs the gas
 // (Disk Lab v2) and where it stirs the outer disk a little, at OUTER_TURB of the inner disk's strength (see NONIDEAL)
 const float OUTER_TURB = ${G(NONIDEAL.OUTER)}, DZ_TURB = ${G(NONIDEAL.DZ)}, R_OT0 = ${G(NONIDEAL.R_OT[0])}, R_OT1 = ${G(NONIDEAL.R_OT[1])};
 float outerAmp(float R){ return smoothstep(R_OT0, R_OT1, R); }
@@ -878,7 +902,7 @@ vec3 turbL(float lnR, float phi, float Om, float fp, float seed, bool fine, floa
   return n * inversesqrt(w2);
 }
 vec3 turb(float lnR, float phi, float Om, float fp, float seed, bool fine, float launchOffset, vec2 cells){ return turbL(lnR, phi, Om, fp, seed, fine, launchOffset, cells, LIFE); }
-// Strength of the turbulent structure: in the thermally ionized innermost disk (inside R_TI, 0.69 au with THERMO's 1e-7), where the
+// Strength of the turbulent structure: in the thermally ionized innermost disk (inside R_HOT, 0.224 au with THERMO's 1e-7), where the
 // magnetorotational instability works, and weakly in the outer disk (outerAmp, see NONIDEAL); laminar in between
 float turbAmp(float R){ float m = mriAmp(R), o = outerAmp(R); return 1.7 * (m + OUTER_TURB * o + DZ_TURB * (1.0 - m) * (1.0 - o)); }   // (round 8: DZ_TURB in the dead zone, see NONIDEAL)
 // The structure above spans the whole column (large, slowly sheared structures). Within it, the gas is stirred into
@@ -911,7 +935,7 @@ const float LNR_MIN = ${G(Math.log(0.05))}, LNR_SPAN = ${G(Math.log(42 / 0.05))}
 #else
 const float LNR_MIN = ${G(Math.log(0.05))}, LNR_SPAN = ${G(Math.log(60 / 0.05))};
 #endif
-const float LN3_MIN = ${G(Math.log(0.05))};   // the eddies' volume: R from 0.05 to 0.6 au (round 13c: or twice R_TI, 1.37 au with Mdot = 1e-7; ln3Span)
+const float LN3_MIN = ${G(Math.log(0.05))};   // the eddies' volume: R from 0.05 to 0.6 au (or twice R_HOT where that is more; ln3Span)
 #ifdef MP_CONST
 const float LN3_SPAN = ${G(ln3Span())};
 #else
@@ -1200,7 +1224,12 @@ void main(){
   const pebEdge = (R) => Math.exp(cutOut(R) - Math.pow(R / MODEL.R_PEB, MODEL.P_OUT));
   const Hof = (R) => MODEL.H0 * Math.pow(R, 1.25);
   // the dead zone's top in units of H (as zKinkH in the GLSL; 0 where there is none) and where the gas is turbulent
-  const mriAmpJS = (R) => 1 - ss(0.75 * NONIDEAL.R_TI, 1.15 * NONIDEAL.R_TI, R);
+  // (v2, 2026-12-30: about R_HOT, the radius out to which the accretion rate keeps the disk hot, not about R_TI: see THERMO)
+  const mriAmpJS = (R) => 1 - ss(0.75 * NONIDEAL.R_HOT, 1.15 * NONIDEAL.R_HOT, R);
+  // where the share passes a half: the edge of the turbulent zone (au); and beta, the gas's pressure over the field's, of the turbulence of
+  // the strength ALPHA there, alpha = 1 / (3 beta) (Jankovic et al. 2021, arXiv:2102.12831: coupling.js takes the field by it)
+  const turbEdgeJS = () => 0.95 * NONIDEAL.R_HOT;
+  const betaSat = () => 1 / (3 * THERMO.ALPHA);
   const zKinkHJS = (R) => Math.sqrt(2 * Math.max(NONIDEAL.Q * Math.log(NONIDEAL.R_DZ / R) - 0.5 * cutOut(R) - NONIDEAL.TI * mriAmpJS(R), 0));
   const accAmpJS = (R) => 1 - mriAmpJS(R);
   const zAccHJS = (R) => { const zk = zKinkHJS(R); return zk + ACC.OFF * Math.min(zk, 1); };
@@ -1220,8 +1249,8 @@ void main(){
   const tempJS = (R, zh, x, lum = 1) => { const t4 = tInt4JS(R, zh, lum); return subCapJS(Math.pow(t4 * Math.pow(t4, 0.25) + THERMO.KDS5 * lum / (R * R) * Math.exp(-Math.exp(Math.min(x, 20))), 0.2)); };
   const tMidJS = (R, lum = 1) => subCapJS(Math.pow(tInt4JS(R, 0, lum), 0.25));
   // (v2, 2026-12-30) the gas's scale height over R by the smooth disk's midplane temperature, c_s / v_K, with the star's own luminosity
-  // (lumBase): the thickness of every calculation. The disk is drawn thicker, Hof (see MODEL), but for the hot gas from 0.12 to 0.72 au,
-  // which its temperature makes up to 1.3 times as thick as it is drawn
+  // (lumBase): the thickness of every calculation. The disk is drawn thicker, Hof (see MODEL), but for the hot gas from 0.12 to 0.25 au,
+  // which its temperature makes up to 1.18 times as thick as it is drawn (out to 0.72 au and 1.3 times until the hot disk ended at R_HOT)
   const hGas = (R) => Math.sqrt(PROBE.k * tMidJS(R, lumBase) / (PROBE.mu * PROBE.mH)) / 1e5 / (PROBE.vK1 / Math.sqrt(R));
   const snowR = (lum = 1) => { let lo = 0.05, hi = 30; for (let i = 0; i < 40; i++) { const m = Math.sqrt(lo * hi); if (tMidJS(m, lum) > MODEL.TICE) lo = m; else hi = m; } return Math.sqrt(lo * hi); };
   // (round 12a) The probe (box.diskProbe): what the model has at a point, R (au, from the axis) and z (au, above the
@@ -1262,7 +1291,7 @@ void main(){
     if ((zh > zb || x < -4) && env && envMu0JS(Math.hypot(R, z), Math.abs(z) / Math.hypot(R, z)) > Math.cos(ENV.TH_CAV)) return ['outflow', 'within TH_CAV = 30° of the axis where the envelope\u2019s streamlines start (its cavity, emptied); no wind line reaches it'];
     if (zh > zb || x < -4) return env ? ['envelope', 'P_env > P_wind: the infall’s ram pressure over the wind’s (round 15b)'] : ['wind', '|z| > z_base = ' + zb.toFixed(2) + ' H, or ln tau* < -4'];
     if (R < MODEL.R_IN) return ['inner', 'r_T < R < R_IN = ' + MODEL.R_IN + ' au (the dust-free gas disk)'];
-    if (mriAmpJS(R) > 0.5) return ['inner', 'R < ' + (0.95 * NONIDEAL.R_TI).toFixed(2) + ' au (mriAmp > 0.5: T_vis > ' + THERMO.T_TI + ' K)'];
+    if (mriAmpJS(R) > 0.5) return ['inner', 'R < ' + turbEdgeJS().toFixed(2) + ' au (mriAmp > 0.5: 0.95 R_HOT, out to which the accretion rate keeps the disk hot and turbulent)'];
     if (Math.abs(zh - za) < 1.2 * ACC.W && (low ? w[1] : w[0]) * accAmpJS(R) > 0.5) return ['acc', '|z / H - ' + za.toFixed(2) + '| < ' + (1.2 * ACC.W).toFixed(2)];
     if (zh < zk) return ['dead', '|z| < z_k = ' + zk.toFixed(2) + ' H (the Ohmic Elsasser number below 1)'];
     if (low && f > 0.5 && zh < za) return ['hall', '|z| < ' + za.toFixed(2) + ' H on the lower side, with the asymmetry'];
@@ -1293,51 +1322,77 @@ void main(){
   // line with its slope. Where the line is there steeper than Rayleigh's condition lets a wall be (Kanagawa et al. 2015, MNRAS 448, 994,
   // arXiv:1501.05422, equations 13, 14 and 29: the edge of a deep gap goes to the marginal state, d2 ln Sigma / dx2 = -1), the wall comes down to the
   // line with the curvature -GAP_BEND, and joins it where that is the line's own;
-  //   and the line rises by 0.3 in a scale height at the most (K'^1/4 under 13.3 h, light planets): a steeper wall would have its steepest place
-  // nearer the planet than some 2.5 scale heights, and in the simulations of Yun et al. (2019, arXiv:1908.11065, table 1) it is never nearer than 2.3.
+  //   the line rises by 0.3 in a scale height at the most (K'^1/4 under 13.3 h: at 10 au planets of up to a tenth of Jupiter's mass). That is this page's
+  // choice: a steeper line would have its steepest place nearer the planet than some 2.5 scale heights, and half the distance between the steepest places of the
+  // two walls is 2.51 on average in the simulations of Yun et al. (2019, arXiv:1908.11065), and 2.16 at the least of their table 1 (h 0.10, alpha 3e-4,
+  // q 2e-3). Outside the orbit it rises by less where the gas is thicker than h = 0.115, for the top, just over it, to turn down no faster than GAP_BEND;
+  //   and no wall is steeper than d ln f / dx = 0.007 K^1.38 / (1 + 0.06 K^1.03). From the steepest place of the inner wall to that of the outer one the gas's
+  // speed over Kepler's rises by about h times this slope, and Yun et al. fitted what they measured of it by 0.007 h K^1.38 / (1 + 0.06 K^1.03) (their
+  // equation 14, within 18 %). The line, taken down to the floor, is steeper for K under about 3000 (at 10 au for less than 0.67 of Jupiter's mass inside the
+  // orbit, 0.77 outside), and the rise was 1.65 times theirs in the median of their table 1; held, it is 1.01 times. The wall is held at the slope by a
+  // straight piece in x between its foot and the rest. The floor goes to the planet at least: where the held wall would begin on the other side of the orbit (in
+  // thick gas: at alpha 1e-3, for one, with h = 0.05 for 10 Earth masses and with 0.08 for a Jupiter), its slope is the least with which it begins at the planet.
+  // So the widths of equation 5 are the model's where a level is on the line of both walls. At 10 au those are all four for three Jupiters; 0.3, 0.5 and 0.8 for one
+  // (at 0.1 its gap is 0.04 % narrower) and for 0.3 of one (at 0.1 by 5.7 %); and none for 0.1 of one, whose line is the page's (at 0.5 by 7.9 %). For a
+  // Jupiter at 100 au in a disk of 300 au they are 0.5 and 0.8 (at 0.3 by 0.8 %, and at 0.1, just over its floor, by 41 %).
   // The gaps of several planets multiply, their logarithms add; walls that lie over each other are not treated any further.
   // GAP_ALPHA is the viscosity it assumes: 1e-3, the upper end of what the outer disk's weak turbulence gives (1e-4 to 1e-3) and the usual value of the
   // literature; the dead zone where the planets mostly orbit is laminar, and a lower alpha (as in the wind-driven disks of Aoyama & Bai 2023) would
   // make the gap wider and deeper still (1e-4: a Jupiter's at 10 au out to 22.3 au, in place of 16.9).
-  // gapK(a): { h, Kp (K'), k4 (K'^1/4), smin (S), depth (1 - S), w (the line is |R - a| / (w a) - 0.32), inner and outer (the two walls: gapWall),
-  // floor (the radii, au, between which the gap has its whole depth) and ends (those between which there is a gap at all; 0 where the floor, or the wall,
-  // comes to the star) }; gapF, gapFs: f and d ln f / d ln R at R; gapShare, gapShape: the share of the depth at R (1 on the floor, 0 outside the walls),
+  // gapK(a): { h, Kp (K'), k4 (K'^1/4), smin (S), depth (1 - S), inner and outer (the two walls: gapWall),
+  // floor (the radii, au, between which the gap has its whole depth: the orbit itself where a wall begins at the planet) and ends (those between which there is
+  // a gap at all; 0 where the floor, or the wall, comes to the star) }; gapF, gapFs: f and d ln f / d ln R at R; gapShare, gapShape: the share of the depth
+  // at R (1 on the floor, 0 outside the walls),
   // by which a gap that is not at its whole depth keeps its shape; gapLnJS: ln of the factor on Sigma at depth d (as gapLn in PLANET_GLSL, through the
   // table); gapSlopeJS: d / d ln R of that.
   let GAP_ALPHA = 1e-3;
   const gapKMemo = new Map();
-  // The greatest curvature that a wall is given, -d2 ln f / dx2, of the 1 at which Rayleigh's condition is marginal: with the disk's own slopes added the
-  // gas's angular momentum then rises outward across both walls (tools/gap.test.mjs). Over the page's ranges, where the formulas were tested, it does so for
-  // all but 96 of 5,166 planets: near 2 au at 1e-6 solar masses a year, where the gas at the wall is thicker than at the planet, and past 85 au, where
-  // the disk's taper adds to the wall
+  // The greatest curvature that a wall is given, -d2 ln f / dx2, of the 1 at which Rayleigh's condition is marginal. The bound is the wall's alone, in a disk
+  // whose pressure and thickness change slowly: there the gas's angular momentum rises outward across both walls. Where they change within a wall (the edge of
+  // the hot inner disk, the taper of the disk's own edge) it can fall all the same: gapFalls (disk.js) asks that of each planet, with the model's own pressure
   const GAP_BEND = 0.8;
   // the line and the top, f by t = |R - a| / (w a), and df / dt: the line to 0.8, at 1.12, the parabola to 1, at 1.52
   const gapUp = (t) => (t <= 1.12 ? t - 0.32 : t < 1.52 ? 1 - 1.25 * (1.52 - t) ** 2 : 1), gapUpS = (t) => (t <= 1.12 ? 1 : t < 1.52 ? 2.5 * (1.52 - t) : 0);
-  // One wall, outside the orbit (sg 1) or inside it (sg -1): where the floor ends (x0 in x, t0 in t), from where on it is the line or the top (tj), and its base between
-  // the two, the parts of it in their order, each a parabola of ln f in x: [where it begins, ln f there, d ln f / dx there, d2 ln f / dx2]. They are the foot, up to
-  // xp, the steepest place (gp: d ln f / dx there), and the fall from there to the line (gj, at xj).
+  // One wall, outside the orbit (sg 1) or inside it (sg -1), no steeper than most (d ln f / dx): the unit w of its line, where the floor ends (x0 in x, t0 in t), its
+  // steepest slope gp, from where on it is the line or the top (tj), and its base between the two, the parts of it in their order, each a parabola of ln f in x:
+  // [where it begins, ln f there, d ln f / dx there, d2 ln f / dx2]. They are the foot, up to the slope gp; the straight piece that holds the wall at it, of no
+  // length where nothing does; and the fall from there to the line (gj, at xj).
+  // w is the widest of three: Kanagawa et al.'s, the one of 0.3 a scale height, and the one with which the top's curvature is -GAP_BEND where it leaves the line,
+  // its most negative: 1.25 sg h X - 4.6875 X^2, X = df / dx = h (1 / w + 1.12 sg) there.
   // On the line d ln f / dx = B / f + sg h, B = h (1 / w + 0.32 sg), with the curvature -(B / f) (B / f + sg h): it is -GAP_BEND at f = fj. The foot by itself
   // rises by half its slope, so it would meet the line where that is ln(f / S): at an f under fj where fj is farther above S than half the slope at fj
-  // is. Then the wall comes down from gp to the line at fj, and else the foot runs into the line or the top itself. (fj is on the line, under 0.5,
+  // is. Then the wall comes down from its steepest to the line at fj, and else the foot runs into the line or the top itself. (fj is on the line, under 0.5,
   // for the line's 0.3 a scale height.)
-  const gapWall = (S, w, h, sg) => {
-    const root = Math.sqrt(h * h + 4 * GAP_BEND), fj = 2 * h * (1 / w + 0.32 * sg) / (root - sg * h), slope = (t) => h / w * gapUpS(t) * (1 + sg * w * t) / gapUp(t);
+  const gapWall = (S, k4, h, sg, most) => {
+    const X = 2 / 15 * sg * h + Math.sqrt((2 / 15 * h) ** 2 + GAP_BEND / 4.6875), w = Math.max(k4 / 4, h / 0.3, 1 / (X / h - 1.12 * sg)), lnS = Math.log(S);
+    const root = Math.sqrt(h * h + 4 * GAP_BEND), B = h * (1 / w + 0.32 * sg), fj = 2 * B / (root - sg * h), slope = (t) => h / w * gapUpS(t) * (1 + sg * w * t) / gapUp(t);
     let lo = S < 0.8 ? S + 0.32 : 1.52 - Math.sqrt((1 - S) / 1.25), hi = sg < 0 ? Math.min(1.52, 1 / w) : 1.52;   // (from where the line or the top is at S, to its end or the star)
-    if (lo >= hi) return { t0: Infinity, tj: Infinity };   // (the floor comes to the star)
-    let tj = fj + 0.32, gj = 0.5 * (root + sg * h), gp = gj;
-    const rise = Math.log(fj / S);
-    if (rise > 0.5 * gj) gp = 0.5 * (Math.sqrt(GAP_BEND * GAP_BEND + 4 * (gj * gj + 2 * GAP_BEND * rise)) - GAP_BEND);
+    if (lo >= hi) return { w, t0: Infinity, tj: Infinity };   // (the floor comes to the star)
+    let tj = fj + 0.32, gj = 0.5 * (root + sg * h), free = gj;   // (free: the steepest slope while nothing holds the wall)
+    const rise = Math.log(fj) - lnS;
+    if (rise > 0.5 * gj) free = 0.5 * (Math.sqrt(GAP_BEND * GAP_BEND + 4 * (gj * gj + 2 * GAP_BEND * rise)) - GAP_BEND);
     else {
-      for (let i = 0; i < 60; i++) { tj = 0.5 * (lo + hi); if (0.5 * slope(tj) > Math.log(gapUp(tj) / S)) lo = tj; else hi = tj; }
-      gp = gj = slope(tj);
+      for (let i = 0; i < 60; i++) { tj = 0.5 * (lo + hi); if (0.5 * slope(tj) > Math.log(gapUp(tj)) - lnS) lo = tj; else hi = tj; }
+      free = gj = slope(tj);
     }
-    const xj = sg * Math.log(1 + sg * w * tj) / h, xp = xj - (gp - gj) / GAP_BEND, x0 = xp - 1, lnS = Math.log(S);
-    return { x0, gp, t0: sg * (Math.exp(sg * h * x0) - 1) / w, tj, base: [[x0, lnS, 0, gp], [xp, lnS + 0.5 * gp, gp, -GAP_BEND]] };
+    // the place where the wall, on its way down, has come to the slope g, [x, ln f, t]: on the top (its slope is g where u = 1.52 - t solves
+    // (1.25 g - 2.5 sg h) u^2 + b u = g), on the line (f by its slope, above), or a way down the fall from the line's end, in x
+    const at = (g) => {
+      const b = 2.5 * h * (1 / w + 1.52 * sg), way = Math.max(g - gj, 0) / GAP_BEND;
+      const t = g > gj ? tj : g > slope(1.12) ? 0.32 + B / (g - sg * h) : 1.52 - 2 * g / (b + Math.sqrt(b * b + 5 * g * (g - 2 * sg * h)));
+      return [sg * Math.log(1 + sg * w * t) / h - way, Math.log(gapUp(t)) - way * (gj + 0.5 * GAP_BEND * way), t];
+    };
+    // the floor's edge of the wall that is held at g: the straight piece, drawn on, comes to the floor in the middle of the foot, half a scale height farther out
+    const edge = (g) => { const [x, y] = at(g); return x - (y - lnS) / g - 0.5; };
+    let gp = Math.min(free, most), x0 = edge(gp);
+    if (x0 < 0) { let flat = gp, steep = free; for (let i = 0; i < 60; i++) { gp = 0.5 * (flat + steep); if (edge(gp) < 0) flat = gp; else steep = gp; } x0 = 0; }
+    const [xq, yq, tq] = at(gp);
+    return { w, x0, gp, t0: sg * (Math.exp(sg * h * x0) - 1) / w, tj: tq, base: [[x0, lnS, 0, gp], [x0 + 1, lnS + 0.5 * gp, gp, 0], [xq, yq, gp, -GAP_BEND]] };
   };
   // f and d ln f / d ln R at R, from the planet outward: the floor, the wall's base, the line and the top, and 1 beyond
   const gapPart = (v, x) => { let i = v.base.length - 1; while (i > 0 && x < v.base[i][0]) i--; return v.base[i]; };
   const gapF = (R, a, k) => {
-    const t = Math.abs(R - a) / (k.w * a), v = R < a ? k.inner : k.outer;
+    const v = R < a ? k.inner : k.outer, t = Math.abs(R - a) / (v.w * a);
     if (t >= 1.52) return 1;
     if (t <= v.t0) return k.smin;
     if (t >= v.tj) return gapUp(t);
@@ -1345,9 +1400,9 @@ void main(){
     return Math.exp(p[1] + u * (p[2] + 0.5 * p[3] * u));
   };
   const gapFs = (R, a, k) => {
-    const t = Math.abs(R - a) / (k.w * a), sg = R < a ? -1 : 1, v = sg < 0 ? k.inner : k.outer;
+    const sg = R < a ? -1 : 1, v = sg < 0 ? k.inner : k.outer, t = Math.abs(R - a) / (v.w * a);
     if (t >= 1.52 || t <= v.t0) return 0;
-    if (t >= v.tj) return sg * gapUpS(t) * R / (k.w * a * gapUp(t));
+    if (t >= v.tj) return sg * gapUpS(t) * R / (v.w * a * gapUp(t));
     const x = Math.abs(Math.log(R / a)) / k.h, p = gapPart(v, x);
     return sg * (p[2] + p[3] * (x - p[0])) / k.h;
   };
@@ -1359,8 +1414,9 @@ void main(){
     // (v2, 2026-12-30: h by the temperature at the orbit, hGas; until then as the disk is drawn, H0 a^1/4, which made a Jupiter's gap at
     // 5.2 au 18 times shallower. It is under the 1/30 of the profile's tests from 0.8 to 3 au and inside 0.2 au: extrapolated there)
     const h = hGas(a), Kp = q * q / (h * h * h * GAP_ALPHA), k4 = Math.pow(Kp, 0.25), smin = 1 / (1 + 0.04 * Kp / (h * h));
-    const w = Math.max(k4 / 4, h / 0.3), inner = gapWall(smin, w, h, -1), outer = gapWall(smin, w, h, 1);
-    k = { h, Kp, k4, smin, depth: 1 - smin, w, inner, outer, floor: [Math.max(0, a * (1 - w * inner.t0)), a * (1 + w * outer.t0)], ends: [Math.max(0, a * (1 - 1.52 * w)), a * (1 + 1.52 * w)] };
+    // (the steepest that a wall may be: Yun et al. 2019, equation 14, over h)
+    const K = Kp / (h * h), most = 0.007 * Math.pow(K, 1.38) / (1 + 0.06 * Math.pow(K, 1.03)), inner = gapWall(smin, k4, h, -1, most), outer = gapWall(smin, k4, h, 1, most);
+    k = { h, Kp, k4, smin, depth: 1 - smin, inner, outer, floor: [Math.max(0, a * (1 - inner.w * inner.t0)), a * (1 + outer.w * outer.t0)], ends: [Math.max(0, a * (1 - 1.52 * inner.w)), a * (1 + 1.52 * outer.w)] };
     if (gapKMemo.size > 400) gapKMemo.clear();
     gapKMemo.set(mk, k);
     return k;
@@ -1383,18 +1439,21 @@ void main(){
   const gapSlopeJS = (R, d, a = PLANET.A, q = PLANET.Q) => { if (!(d > 0)) return 0; const k = gapK(a, q), f = gapF(R, a, k); return d * f * gapFs(R, a, k) / (1 - k.smin - d * (1 - f)); };
   // (v2, 2026-12-30) The gas's pressure at the midplane, the one that everything takes: the gas's rotation (disk.js), the ring of pebbles (trapOf) and the mass
   // that makes one (isoQ), the headwind (form.js), Learn's graph of it (plot.js) and the magnifier's bank of gas (closeups.js). P = rho c_s^2, rho ~ Sigma / (h R) and c_s^2 ~ h^2 / R with the gas's own thickness h
-  // (hGas), so P ~ Sigma h / R^2, and Sigma ~ e^(gaps - cutOut) / R. lnPressJS: its ln (the unit left out), without the gaps; pressSlopeJS:
-  // d ln P / d ln R with the gaps given, [{ a, d, q }]. The smooth disk's part is taken over one scale height to each side, R e^-h to R e^h: the
+  // (hGas), so P ~ Sigma h / R^2, and Sigma ~ e^(gaps - cutOut) / R. h is the smooth disk's, without the warming of a gap (tempAt, disk.js): the fits of the
+  // gaps and of the rotation are to simulations whose temperature goes by the radius alone, and that warming has not been held against a paper (with it the
+  // gas about the default planet would go at 0.944 to 1.058 of Kepler's speed, for 0.955 to 1.044, and the ring of a Jupiter at 30 au in a disk of 45 au
+  // be at 40.70 au, for 41.56). lnPressJS: its ln (the unit left out), without the gaps; pressSlopeJS:
+  // d ln P / d ln R with the gaps given, [{ a, d, q }] (h: hGas(R), where the caller has it). The smooth disk's part is taken over one scale height to each side, R e^-h to R e^h: the
   // model's temperature has joints (the snow line's among them), and a step of pressure narrower than its own thickness the gas cannot keep in the
   // balance of an orbit. The gaps' part is the profile's slope at R itself: its walls have no corners, and a window would flatten them.
   const lnPressJS = (R) => Math.log(hGas(R)) - 3 * Math.log(R) - cutOut(R);
-  const pressSlopeJS = (R, gaps = []) => { const h = hGas(R); return (lnPressJS(R * Math.exp(h)) - lnPressJS(R * Math.exp(-h))) / (2 * h) + gaps.reduce((s, p) => s + gapSlopeJS(R, p.d, p.a, p.q), 0); };
+  const pressSlopeJS = (R, gaps = [], h = hGas(R)) => (lnPressJS(R * Math.exp(h)) - lnPressJS(R * Math.exp(-h))) / (2 * h) + gaps.reduce((s, p) => s + gapSlopeJS(R, p.d, p.a, p.q), 0);
   // The pebbles' response to a gap of depth d: the fraction filtered out of it (1.08 d, at most 0.99), in the gas's gap a
   // tenth wider, and the pressure maximum outside it, where they collect, a ring half a scale height wide: the place on this
   // planet's own outer wall, from the floor's edge to the wall's end, where the midplane's pressure stops rising outward and falls (pressSlopeJS's zero, with
   // the other planets' gaps, others: [{ a, d, q }]). It is where the wall's slope is as much as the smooth disk's fall, on the wall's top for a Jupiter
-  // (at 10 au: 15.31 au, where 0.85 of the gas is). R is the wall's end where there is none: for a planet too light to make one, and where a neighbour's
-  // gap joins this one (a common gap: the pebbles are not held between them). The trap's strength grows with the depth from
+  // (at 10 au: 15.31 au, where 0.85 of the gas is). R is the wall's end where there is none: for a planet too light to make one
+  // (at 10 au under 15 Earth masses, 0.84 of isoQ), and where a neighbour's gap joins this one (a common gap: the pebbles are not held between them). The trap's strength grows with the depth from
   // 0.33 to 0.9. Remembered per depth, radius, mass and neighbours (v2: by the numbers themselves, as gapKMemo).
   const trapMemo = new Map();
   function trapOf(d, a = PLANET.A, others = [], q = PLANET.Q) {
@@ -1657,11 +1716,11 @@ void main(){
   // THERMO_DEF, MFLUX, GAP_ALPHA's first value), ranges and scales (PAR_SPEC, from which the page builds its sliders: one source),
   // and their values now (PAR), at the module's level, so that an engine built again after a lost context keeps them (as MAT keeps
   // the colours). parApply() sets in the script everything that follows from them: THERMO's laws (the same function as at the
-  // start; its L stays the table's own), NONIDEAL.R_TI (rounded as at the start), ACC.R_END, the eddies' span (ln3Span), GAP_ALPHA,
+  // start; its L stays the table's own), NONIDEAL.R_TI and R_HOT (rounded as at the start), ACC.R_END, the eddies' span (ln3Span), GAP_ALPHA,
   // the star's luminosity over THERMO's (lumBase: it scales the reprocessed starlight and the superheated grains as the outburst
   // does, in uLum and the mirrors' lum), and the mass budget (mfluxSet; the page's data-mflux and data-lam="old" stay switches).
   // The mirrors (tempJS, probeJS, regionJS, windLine and the rest) read the same objects, so they follow by construction; the
-  // shaders take R_TI, the span, T* over its default and the alphas in uMP (mpValues), and the temperature's table is made again
+  // shaders take R_TI, the span, T* over its default, R_HOT and the alphas in uMP (mpValues), and the temperature's table is made again
   // from the same laws (thermoTableData). parDerived(): the numbers the page shows with them.
   // (Round 15b, the owner: "the model's parameters: lambda in two places; T* is of unclear need, remove it for now") T* and the
   // lever arm at the dust's inner edge are no longer parameters: T* is THERMO_DEF.T_STAR (uMP's slot for it stays, at 1), and
@@ -1703,31 +1762,34 @@ void main(){
   function parApply(sw = {}) {
     Object.assign(THERMO, thermoLaws({ ...THERMO_DEF, MDOT: PAR.mdot, ALPHA: PAR.alphaIn, T_TI: PAR.tTI }));
     NONIDEAL.R_TI = +THERMO.R_TI.toFixed(3);
-    ACC.R_END = Math.max(0.4, 1.2 * NONIDEAL.R_TI);
+    NONIDEAL.R_HOT = +THERMO.R_HOT.toFixed(3);
+    ACC.R_END = Math.max(0.4, 1.2 * NONIDEAL.R_HOT);
     lumBase = PAR.lum / THERMO_DEF.L;
     if (GAP_ALPHA !== PAR.alphaGap) { GAP_ALPHA = PAR.alphaGap; gapLightMemo.clear(); }
     gapKMemo.clear(); trapMemo.clear();   // (v2: at every change, for the gaps follow the temperature, hGas)
     mfluxSet({ mflux: sw.mflux, lam: sw.lam === 'old' ? 'old' : PAR.lamTI + ',' + PAR.lamOut, lamin: parLamIn, chic: PAR.chic, mdot: PAR.mdot });
     parGen++;
   }
-  // the shaders' uMP (see CONST_GLSL): R_TI, the eddies' span, T* over its default; the alphas of coAlpha, rounded as CO_ALPHA was
+  // the shaders' uMP (see CONST_GLSL): R_TI, the eddies' span, T* over its default, R_HOT; the alphas of coAlpha, rounded as CO_ALPHA was
   // written into the GLSL until round 14 (so that the defaults are the same numbers)
-  const mpValues = () => new Float32Array([NONIDEAL.R_TI, ln3Span(), 1, 0,   // (round 15b: T* at its default, see PAR_SPEC)
+  const mpValues = () => new Float32Array([NONIDEAL.R_TI, ln3Span(), 1, NONIDEAL.R_HOT,   // (round 15b: T* at its default, see PAR_SPEC)
     THERMO.ALPHA, +(THERMO.ALPHA * NONIDEAL.DZ * NONIDEAL.DZ).toPrecision(4), +(THERMO.ALPHA * NONIDEAL.OUTER * NONIDEAL.OUTER).toPrecision(4), 0]);
-  // the numbers that follow from the parameters, for the page: R_TI (au); the snow line at the star's luminosity and in an outburst
+  // the numbers that follow from the parameters, for the page: R_TI (au); of the hot, turbulent inner disk (v2) R_HOT and its
+  // edge (au), whether the edge lies beyond the dust's, so that the disk that is drawn has such a zone, and the beta of its field;
+  // the snow line at the star's luminosity and in an outburst
   // (30 times it; au); the midplane at 1 au (K) and how much thicker the disk is drawn than that temperature holds up (H0 over
   // c_s / v_K at 1 au); and from the mass budget (none with data-mflux="0"): the accretion rate that reaches the star (where the gas
   // disk ends, at the magnetosphere's r_T; M_sun/yr) and its share of Mdot (at R_TI), the rate at the disk's edge R_OUT, and the
   // share of what comes in there that the wind takes away before the star
   function parDerived() {
     const tMid1 = tMidJS(1, lumBase), hGas = Math.sqrt(PROBE.k * tMid1 / (PROBE.mu * PROBE.mH)) / 1e5 / PROBE.vK1;
-    const out = { rTI: NONIDEAL.R_TI, snow: snowR(lumBase), snowBurst: snowR(30 * lumBase), tMid1, hFactor: MODEL.H0 / hGas,
+    const out = { rTI: NONIDEAL.R_TI, rHot: NONIDEAL.R_HOT, edge: turbEdgeJS(), zone: turbEdgeJS() > MODEL.R_IN, betaSat: betaSat(), snow: snowR(lumBase), snowBurst: snowR(30 * lumBase), tMid1, hFactor: MODEL.H0 / hGas,
       alphaDead: THERMO.ALPHA * NONIDEAL.DZ * NONIDEAL.DZ, alphaOut: THERMO.ALPHA * NONIDEAL.OUTER * NONIDEAL.OUTER };   // (the dead zone's and the outer disk's alphas, in their ratios to the inner disk's, as coAlpha)
     if (MF && MF.on) { const s = mdotAccJS(MAG.RT), o = mdotAccJS(MODEL.R_OUT); Object.assign(out, { mdotStar: s, fStar: s / MF.mdot, mdotOut: o, windShare: 1 - s / o }); }
     return out;
   }
 
-export { ACC, ASYM_F_JS, BP, BPL, CONST_GLSL, CUT, DEPTH, DISKMAP_FS, ENV, EXCL, FIELD_GLSL, G, GAP_ALPHA, GL_DR, GL_LEVELS, GL_R0, GT_N, HG0, Hof, JET, LAM, LNREF, MAG, MAP_GLSL, MASS, MF, MFLUX, MODEL, NBP, NOISE_GLSL, NONIDEAL, NT, OBS_CT_DEF, PAR, PAR_DEF, PAR_SPEC, PEB_RING, PLANET, PLANETS, PLANET_GLSL, PROBE, RB_JS, RB_OBS, RHO_B_JS, SELF, SELF_LOOK, SigmaJS, THERMO, THERMO_DEF, TILT, TURBZ, TURB_GLSL, WIND_EXT, WIND_LOW_JS, WIND_SOFT, ZB_JS, ZB_OBS, accAmpJS, bendQ, betaIrrJS, betaOverJS, bpMemo, bpOf, chiOfS, chiOfTau, chiS, coAlphaJS, crestJS, crestMemo, cutOut, cutSlope, diskHeights, envLnP, envLnRhoJS, envMu0JS, envRho0, envYJS, erfJS, fieldRP, fillGapTable, gapDepth, gapF, gapFs, gapK, gapKMemo, gapLight, gapLightMemo, gapLnJS, gapShape, gapShare, gapSlopeJS, hGas, hg, isoQ, lamBud, lamOf, lamRise, ln3Span, lnPressJS, lumBase, mdotAccJS, mfHerm, mfI, mfSlope, mfluxSet, mpValues, mriAmpJS, parApply, parClamp, parDerived, parFold, parFolded, parGen, parLamIn, parSw, pebEdge, pebbleJS, phaseWind, pressSlopeJS, probeJS, qOfM, r0Of, regionJS, snowR, sobol2, ss, subCapJS, tInt4JS, tMidJS, tabF, tabS, tempJS, thermoLaws, trapMemo, trapOf, windLine, windLnP, windLnRho, windShareJS, windWJS, xCrestJS, zAccHJS, zAccLowJS, zBase, zKinkHJS };
+export { ACC, ASYM_F_JS, BP, BPL, CONST_GLSL, CUT, DEPTH, DISKMAP_FS, ENV, EXCL, FIELD_GLSL, G, GAP_ALPHA, GL_DR, GL_LEVELS, GL_R0, GT_N, HG0, Hof, JET, LAM, LNREF, MAG, MAP_GLSL, MASS, MF, MFLUX, MODEL, NBP, NOISE_GLSL, NONIDEAL, NT, OBS_CT_DEF, PAR, PAR_DEF, PAR_SPEC, PEB_RING, PLANET, PLANETS, PLANET_GLSL, PROBE, RB_JS, RB_OBS, RHO_B_JS, SELF, SELF_LOOK, SigmaJS, THERMO, THERMO_DEF, TILT, TURBZ, TURB_GLSL, WIND_EXT, WIND_LOW_JS, WIND_SOFT, ZB_JS, ZB_OBS, accAmpJS, bendQ, betaIrrJS, betaOverJS, betaSat, bpMemo, bpOf, chiOfS, chiOfTau, chiS, coAlphaJS, crestJS, crestMemo, cutOut, cutSlope, diskHeights, envLnP, envLnRhoJS, envMu0JS, envRho0, envYJS, erfJS, fieldRP, fillGapTable, gapDepth, gapF, gapFs, gapK, gapKMemo, gapLight, gapLightMemo, gapLnJS, gapShape, gapShare, gapSlopeJS, hGas, hg, isoQ, lamBud, lamOf, lamRise, ln3Span, lnPressJS, lumBase, mdotAccJS, mfHerm, mfI, mfSlope, mfluxSet, mpValues, mriAmpJS, parApply, parClamp, parDerived, parFold, parFolded, parGen, parLamIn, parSw, pebEdge, pebbleJS, phaseWind, pressSlopeJS, probeJS, qOfM, r0Of, regionJS, snowR, sobol2, ss, subCapJS, tInt4JS, tMidJS, tabF, tabS, tempJS, thermoLaws, trapMemo, trapOf, turbEdgeJS, windLine, windLnP, windLnRho, windShareJS, windWJS, xCrestJS, zAccHJS, zAccLowJS, zBase, zKinkHJS };
 // (and for the adapter, which sets the wind's extent as init did)
 export const setWindExtent = (v) => { [RB_JS, ZB_JS] = v; };
 export const setGapAlpha = (a) => { GAP_ALPHA = a; };

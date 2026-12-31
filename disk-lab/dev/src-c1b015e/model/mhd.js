@@ -13,10 +13,10 @@
 //                     where a wind carries it away (Tabone et al. 2022)
 //   the field's slip  coupling.js
 
-import { M, lnTauJS, tempAt } from './disk.js';
+import { M, lnTauJS, state, tempAt, turbEdge, zoneDrawn } from './disk.js';
 import { gas, thick } from './form.js';
-import { heatT, ION, ionization, saha } from './ionize.js';
-import { BETA0, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
+import { cosmicRays, heatT, ION, ionization, saha, xRays } from './ionize.js';
+import { BETA0, betaSat, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
 
 const AU = 1.49598e13, YR = 3.15576e7, MSUN = 1.98847e33;
 
@@ -71,17 +71,39 @@ export const sizeAt = (t, turbulent) => (turbulent ? 1 + t / spreadTime() : 1);
 // temperature gives makes it (disk.js, the gas of the calculations): { rho (g cm^-3), T (K), q: ionize.js, xe: the electrons for each
 // molecule, all of them, by: 'fuv' or 'heat' where the cut has the colour of these (shaders.js mhdFace), ...couplingAt }. The smooth disk's, without a planet's gap.
 // (lnTauJS, as there: the local formula alone let the starlight onto the midplane beyond the disk's edge, 114 K at 60 au for the cut's 10, while the field was worked out for 10)
+// Where the calculations have no gas, inside 0.064 au (the gas goes on in to the magnetosphere, 0.05 au, without its dust, and nothing is worked out for it there), rho is 0
+// and by, xe and couplingAt's are null: not calculated
 export function gasAt(R, zh, B = fieldAt(R)) {
   const z = zh * M.Hof(R), x = Math.min(lnTauJS(R, z), 40), rho = rhoMid(R) * Math.exp(-zh * zh / 2), T = tempAt(R, zh, x), q = ionization(R, z, Math.exp(x), 0), of = couplingAt(R, rho, T, q.sum, B), by = q.fuv < 0 ? 'fuv' : T > heatT() ? 'heat' : null;
+  if (!(rho > 0)) return { rho, T, q, by: null, xe: null, ...of };
   return { rho, T, q, by, xe: by === 'fuv' ? ION.XE_FUV : of.c.ne / of.c.n + saha(Math.max(rho, 1e-26), T), ...of };
 }
 // The least share of electrons (for each molecule) with which Ohm's dissipation leaves the MRI alone: where the field's Elsasser number is 1
 // (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). Ohm's alone, and with the whole field's Alfven speed: with the vertical field's alone the share would
 // be ten times larger for B_phi = 3 B_z. Ambipolar diffusion adds its own condition (Bai & Stone 2011), and Hall's effect changes the outcome with the field's
-// direction (Bai 2014)
-export const leastXe = (R, rho, T, B = fieldAt(R)) => 234 * Math.sqrt(T) * omega(R) * 4 * Math.PI * rho / (B * B);
+// direction (Bai 2014). (null without a field: where there is no gas)
+export const leastXe = (R, rho, T, B = fieldAt(R)) => (B > 0 ? 234 * Math.sqrt(T) * omega(R) * 4 * Math.PI * rho / (B * B) : null);
+// Can the hot inner disk be turbulent, as the model has it? By the test of Jankovic et al. (2021, arXiv:2102.12831, their equations 12 to 15) it can where Ohm's Elsasser number of the
+// vertical field alone, v_Az^2 / (eta_O Omega), is over 1 at the midplane; the vertical field of turbulence that has grown to its full strength is a fifth of the whole, B_z^2 = B^2 / 25.
+// Of the smooth disk, as the zone and its field are (coupling.js); null where the calculations have no gas. By default it is over 1 from the dust's edge out to 0.2375 au, 2.2 at the least
+// (at 0.086 au) and 12 at 0.2. It goes as alpha, as the field's pressure does: with alpha 0.001 it is under 1 inside 0.165 au, and the zone does not pass this test there
+const BZ2 = 1 / 25;
+export function elsasserZ(R) {
+  const rho = rhoMid(R), S = 0.5 * ION.SIG1 * M.SigmaJS(R), { eta, B } = couplingAt(R, rho, M.tMidJS(R, state.lum), cosmicRays(S, S) + xRays(R, S, S) + ION.SLR);
+  return eta && BZ2 * B * B / (4 * Math.PI * rho) / (eta.O * omega(R));
+}
+// The least of it in the turbulent zone that is drawn, from the dust's edge to the zone's (at 100 radii, both ends among them), and the radius (au) where it is: { L, R }; null where no
+// such zone is drawn (disk.js zoneDrawn). The page asks for it with its other numbers, again and again (main.js numbers): it is kept until the parameters change
+let leastZ = null;
+export function leastElsasserZ() {
+  if (leastZ?.gen === M.parGen && leastZ.lum === state.lum) return leastZ.of;
+  let of = null;
+  if (zoneDrawn()) for (let i = 0, a = M.MODEL.R_IN, k = Math.log(turbEdge() / a) / 99; i < 100; i++) { const R = a * Math.exp(k * i), L = elsasserZ(R); if (!of || L < of.L) of = { L, R }; }
+  leastZ = { gen: M.parGen, lum: state.lum, of };
+  return of;
+}
 
 // The places that the three stages on non-ideal MHD follow, [R (au), z (scale heights)], each where that effect is the strongest: engine/processes.js
 // rings them, plotphys.js has them in the graph; and a radius over which all three lie, one over the other
 export const AT = { tied: [5, 0], ohm: [0.8, 0], hall: [5, 0], ambi: [5, 3.7], zones: [1, 1.8] };
-export { BETA0, fieldAt, omega, rhoMid };
+export { BETA0, betaSat, fieldAt, omega, rhoMid };

@@ -87,8 +87,8 @@ export const STAGES = [
 const SIDE_ON = { el: 27, az: 0.61 }, half = (q) => ({ kind: 'half', q });
 export const PROCESSES = [
   { id: 'spin', chapter: 0, view: { ...SIDE_ON, el: 40, d: 62 }, fitW: 16, see: [0.45, 0], names: ['star'] },
-  { id: 'mri', chapter: 1, view: { ...SIDE_ON, el: 34, d: 2.5 }, fitW: 0.66, see: [0.6, 0], names: [] },
-  { id: 'eddy', chapter: 1, view: { ...SIDE_ON, el: 34, d: 3.4 }, fitW: 0.9, see: [0.8, 0], names: [] },
+  { id: 'mri', chapter: 1, view: { ...SIDE_ON, el: 34, d: 0.833 }, fitW: 0.22, see: [0.6, 0], names: [] },
+  { id: 'eddy', chapter: 1, view: { ...SIDE_ON, el: 34, d: 1.133 }, fitW: 0.3, see: [0.8, 0], names: [] },
   { id: 'sling', chapter: 2, view: { ...SIDE_ON, d: 32 }, fitW: 6.6, see: [1, 0], cut: half('none'), names: ['star'], keep: ['wind', 'jet'] },
   { id: 'brake', chapter: 2, view: { ...SIDE_ON, d: 24 }, fitW: 5.6, see: [1, 0], cut: half('layers'), names: ['star'], keep: [] },
   { id: 'tied', chapter: 3, view: { ...SIDE_ON, d: 27 }, fitW: 6.6, see: [1, 0], cut: half('ion'), names: ['star'], keep: [] },
@@ -151,7 +151,7 @@ export const LANDMARKS = [
   { id: 'disk', size: 30, view: { d: 53.8 }, disk: 1 },
   { id: 'planet', size: 10, view: { d: 14 } },
   { id: 'snow', size: 1.2, view: { d: 4.2 } },
-  { id: 'mri', size: 0.69, view: { d: 2.4 } },
+  { id: 'mri', size: 0.22, view: { d: 0.78 } },
   { id: 'rim', size: 0.08, view: { d: 0.42 } },
   { id: 'mag', size: 0.05, view: { d: 0.15 } },
   { id: 'star', size: 0.0093, view: { d: 0.04 } }

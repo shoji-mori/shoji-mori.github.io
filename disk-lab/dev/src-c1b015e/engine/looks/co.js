@@ -8,14 +8,13 @@
 //   - the disk's gas down to the magnetosphere's edge (ss(0.95, 1.08 MAG_RT), not the dust's R_IN), with the planets' gaps, Keplerian
 //     at its height and slowed by the pressure gradient, or sped up by it at a gap's outer wall (rotation, model/disk.js: with the gas's
 //     own thickness), flowing inward in the accretion layers (the mass budget's thin sheets, MFLUX: 1e-3 to 1e-2 of K c_s at their
-//     centres), at the model's temperature;
+//     centres, and in a deep gap at the gas's own sound speed at the most: see nodes), at the model's temperature;
 //   - the wind's gas, CO_WIND of it (the CO partly dissociated by the starlight), moving along its field lines (the solution's
 //     velocity, fields.js wvR, wvP, wvZ), at the superheated grains' temperature in full starlight (tSurf);
 //   - the envelope's gas beyond 3 au, where the disk's is under 1e3 times the envelope's most there: Ulrich's density at the infall
 //     rate (EXCL.MDOT, envLnRho0; not the model look's picture) where the envelope holds the place, falling in along its parabolic
 //     streamlines, at tSurf;
-// the velocity and the temperature their density-weighted means, the wind's and the envelope's mixed in where they are more than
-// 1e-3 of the disk's (its frozen gas counted, see nodes).
+// the velocity and the temperature the means by mass over all of the gas there, whether it bears the molecule or not (see nodes).
 //
 // The disk's CO is where enough gas lies over it to shield it from the star's ultraviolet, and where it is not ice on the grains. The
 // share of the gas that holds it is ss(ln 6e20, ln 2.4e21, ln N) ss(17, 21, T) (CO_COL, CO_ICE): N = Sigma(R) erfc(|z| / (sqrt(2) H)) /
@@ -24,8 +23,9 @@
 // Qi et al.'s (2011, arXiv:1107.5061): in HD 163296's disk the CO's upper boundary lies 0.79 +- 0.03 times 1.59e21 nuclei per cm^2 below
 // the surface, which is 1.2e21, and its lower one where the gas is colder than 19.0 +- 0.3 K. That is one disk's fit; the factor of two
 // each way and the 17 to 21 K are this page's choice of a soft edge. At 10 au the CO then reaches up to 4.0-4.3 H without a planet, and
-// from the midplane to 2.4-2.9 H in the default planet's gap. The midplane loses it at 35 au in the default disk and at 57 au in one of
-// 300 au (19 K there); the warmer gas above keeps it. (Until 2026-12-30 the edge was the density's at the place, ln rho from -7 down to
+// from the midplane to 2.4-2.9 H in the default planet's gap. Half of the midplane's is frozen at 34.8 au in the default disk and at 57.3
+// au in one of 300 au (19 K there), and all of it from 37.7 and 81.9 au on (17 K); the warmer gas above keeps it.
+// (Until 2026-12-30 the edge was the density's at the place, ln rho from -7 down to
 // -10: 2.8-3.7 H at 10 au without a planet, higher than now only within 0.9 au of the star; and the default planet's gap kept half of
 // the CO at its midplane and none from 2 H up, though 1.5e23 nuclei per cm^2 lie over that midplane. Nothing froze.) The wind's CO is
 // dissociated by its density at the place, as before (CO_SH); the envelope's is not dissociated.
@@ -43,12 +43,12 @@
 // The tables (the march's, shaders.js: uLook 4), the nodes' own values, read at the march's samples (the old sampled its coGas at
 // points, along steps refined where the line asks; the other looks' tables are cumulative, for span means). body: r the log of the
 // line-centre opacity per au (-80 where there is none: read linearly between the nodes, the log is exact for the Gaussian in
-// height), g the source (the temperature, K), b the disk's share of the gas (the disk map's gas factor, and the planet's wake, act
-// on the disk's gas alone), a the envelope's share (the march does not refine its steps where it is most, as the old). vel: the
+// height), g the source (the temperature, K), b the disk's share of the line's gas (the disk map's gas factor, and the planets' waves,
+// act on the disk's gas alone), a the envelope's share (the march does not refine its steps where it is most, as the old). vel: the
 // gas's velocity, v_R, v_phi and v_z (km/s; v_z away from the midplane), and the line's width sigma (km/s). skin, one row: the
 // pebbles' vertical optical depth at 1.3 mm at each radius (the sheet's; times the disk map's pebble factor where it is crossed).
-// What the old took per sample from the disk map (its gas factor dm.r on the disk's density, the wake's push 0.5 c_s (dm.r - 1)
-// beyond 0.6 au) the march takes per sample; the disk map's factor is left out of the column over the CO and of the mixture's
+// What comes from the disk map the march takes per sample, as the old did: its gas factor on the disk's density, and the speed at which
+// the planets' waves push the disk's gas (shaders.js coGas); the disk map's factor is left out of the column over the CO and of the mixture's
 // weights (the CO's surface would move by 0.02 to 0.2 of a scale height with the map's 10-50 % fluctuations, in a deep gap by up to 0.4).
 //
 // The show panel's switches choose the components (the old uComp.x, uComp.w and the envelope's uCoEnv): the look is baked again
@@ -67,7 +67,7 @@ import { MODEL_UNITS, envRhoDrawn } from '../fields.js';
 const { AU, SIG1, RHO_U } = MODEL_UNITS;
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
 const K_CO = 6000, CO_WIND = 0.3, CO_WREF = 0.251, CO_TH2 = 2.9684e-4;
-export const CO_CS2 = 3.5255e-3;          // c_s^2 / T = k / (2.34 m_H), (km/s)^2 per K (the march's too: the wake's push)
+export const CO_CS2 = 3.5255e-3;          // c_s^2 / T = k / (2.34 m_H), (km/s)^2 per K (the march's too: the waves' push)
 // the disk's CO: ln of the hydrogen nuclei per cm^2 over it (none under the first, shielded from the second on) and its temperature (K: ice
 // under the first, gas from the second on); CO_N1, ln of the nuclei over the midplane where the surface density is SIG1
 const CO_COL = [6e20, 2.4e21].map(Math.log), CO_ICE = [17, 21], CO_N1 = Math.log(SIG1 / (2 * 1.4 * 1.6726e-24));
@@ -101,7 +101,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   const t0 = performance.now();
   const { grid } = F, { NR, NV, r, LAM } = grid, N = NR * NV, S = F.low ? 2 : 1;
   const reach = reachK(), [aR, aZ] = OBS.map((x) => x * reach);
-  const body = new Float32Array(4 * N * S), vel = new Float32Array(4 * N * S), sheet = new Float32Array(4 * NR);
+  const body = new Float32Array(4 * N * S), vel = new Float32Array(4 * N * S), mass = new Float32Array(4 * N * S), sheet = new Float32Array(4 * NR);
   // (the accretion layers' weights times their inflow, upper and lower, and their sum: the old uAcc, uAccV and ks, L4230; 2, 2
   // and 4 with the symmetric wind, 0, 4 and 4 with the asymmetry; fA, the asymmetry's share, the old asymF())
   const fA = asymSm(), wA = accW(), kA = accK(), wu = wA[0] * kA[0], wl = wA[1] * kA[1], ks = wu + wl;
@@ -151,43 +151,49 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
       for (let i = 0; i < NR; i++) {
         const k = j * NR + i, k4 = 4 * (o + k), lam = LAM[k], rr = r[i], R = Math.max(rr * Math.cos(lam), 1e-6), z = rr * Math.sin(lam);
         const c = perR(R), zh = z / c.H, zs = low ? -zh : zh;
-        // the disk's gas (the model's units), ln of the hydrogen nuclei per cm^2 over the point, the gas whose CO is shielded, and that of it
-        // whose CO is not ice
+        // the disk's gas (the model's units), ln of the hydrogen nuclei per cm^2 over the point, and the gas whose CO is shielded and not ice
         const rhoD = zh < 40 ? Math.exp(-c.lnR - c.cut + c.gl - 0.5 * zh * zh) / (SQ2PI * c.H) * c.edge : 0;
         const lnN = CO_N1 - c.lnR - c.cut + c.gl + Math.log(c.edge * erfc(zh * Math.SQRT1_2));
-        const rC = comp.gas && rhoD > 0 ? rhoD * ss(CO_COL[0], CO_COL[1], lnN) : 0, rD = rC * ss(CO_ICE[0], CO_ICE[1], F.temp[k]);
+        const rD = comp.gas && rhoD > 0 ? rhoD * ss(CO_COL[0], CO_COL[1], lnN) * ss(CO_ICE[0], CO_ICE[1], F.temp[k]) : 0;
         // the wind's
         const rhoW = F.wind[k] / RHO_U;
         const rW = comp.wind && rhoW > 0 ? CO_WIND * rhoW * ss(CO_SH[1], CO_SH[0], Math.log(rhoW)) : 0;
         // the envelope's, beyond 3 au where the disk's gas is thin enough
         let rE = 0;
         if (comp.env && rr > 3 && F.env[k] > 0 && Math.log(Math.max(rhoD, 1e-30)) < lnEnvTop - 1.5 * Math.log(rr / ENV.RC)) rE = F.env[k] * envK;
-        // the disk's velocity: Keplerian at the height, the pressure gradient; the accretion layers' inflow (the planet's wake: the march)
+        // the disk's velocity: Keplerian at the height, the pressure gradient; the accretion layers' inflow (the planets' waves: the march).
+        // The two layers together flow in at the gas's own sound speed at the most, sqrt(CO_CS2 T). They have the rate that the mass budget
+        // sets to carry through what gas there is, and where that is little it would take them past it: in a deep gap (2.5 times it at the
+        // default planet's orbit, 22 times at that of three Jupiters at 15 au), and in the layer of the one-sided wind, which lies high on the
+        // lower side, inside some 6 au (3.4 times at 1 au). Where this holds them the layers do not carry that rate, but 0.60, 0.09 and 0.59 of
+        // it at those three places, and the model does not say what else does. (Until 2026-12-30 each layer was held at K times the drawn
+        // thickness's h v_K: together they reached 2.5, 6.3 and 3.4 times the sound speed there)
         const vP = c.vk * Math.pow(1 + zh * zh * c.h * c.h, -0.75) * c.pg;
         let vR = 0;
         if (c.acc > 0) {
           const zu = (zs - c.zu) / ACC.W, zl = (zs + c.zl) / ACC.W, eu = Math.exp(-0.5 * zu * zu), el = Math.exp(-0.5 * zl * zl);
-          if (MF.on) { const sh = c.sheet / Math.max(rhoD, 1e-30); vR = -c.acc * c.cs * (wu * Math.min(sh * eu, 1) + wl * Math.min(sh * el, 1)); }
-          else vR = -c.acc * c.cs * (wu * eu + wl * el);
+          const sh = MF.on ? c.sheet / Math.max(rhoD, 1e-30) : 1;
+          vR = -Math.min(c.acc * c.cs * (wu * (sh * eu) + wl * (sh * el)), Math.sqrt(CO_CS2 * F.temp[k]));
         }
-        let v = [vR, vP, 0], T = F.temp[k];
-        // the mixture: the wind's and the envelope's where they are more than 1e-3 of the disk's, whose frozen gas counts too: it holds the
-        // place. (Else a trace of the envelope, 5e-5 of the gas at the midplane at 200 au in a disk of 300, would give a frozen midplane its
-        // own fall and warmth, and the march, which goes from there to the disk's CO in a step, up to 2 K at velocities no gas there has)
-        let rEv = 0, vE = null, TE = 0;
-        if (rE > 1e-3 * rC) {
-          const mu = z / rr, sn = Math.max(R / rr, 1e-3), m0 = M.envMu0JS(rr, mu), vkE = 29.78 / Math.sqrt(rr), y = M.envYJS(rr, m0);   // (y: mu / m0, with its limit on the plane)
-          const vr = -vkE * Math.sqrt(1 + y), vt = vkE * (m0 - mu) * Math.sqrt(1 + y) / sn, vp = vkE * Math.sqrt(1 - m0 * m0) / sn * Math.sqrt(1 - y);
-          vE = [vr * sn + vt * mu, vp, vr * mu - vt * sn]; rEv = rE; TE = tSurf(rr);
-        }
-        if (rW > 1e-3 * rC) {
-          const vW = [F.wvR[k], F.wvP[k], F.wvZ[k]], rS = Math.max(rC + rW + rEv, 1e-30), TW = tSurf(rr);
-          v = v.map((x, n) => (rC * x + rW * vW[n] + (rEv ? rEv * vE[n] : 0)) / rS);
-          T = (rC * T + rW * TW + rEv * TE) / rS;
-        } else if (rEv > 0) {
-          const rS = Math.max(rC + rEv, 1e-30);
-          v = v.map((x, n) => (rC * x + rEv * vE[n]) / rS);
-          T = (rC * T + rEv * TE) / rS;
+        let v = [vR, vP, 0], T = F.temp[k], sD = 1;
+        // One fluid at each place, by assumption: streams that meet share their momentum, and the line's gas goes, and is as warm, as all the gas
+        // there in the mean by mass, that of each component shown. What its CO does is no matter here, but for the opacity: the disk's gas
+        // counts whole where its CO is ice or broken up too, and the wind's whole, not the share of it that bears CO. Neither a shock between
+        // the streams nor the heat of one is in it. So a trace stays one: the envelope's is 5e-5 of the gas at the midplane at 200 au in a disk of
+        // 300, and gives the frozen midplane there 1e-4 km/s of its fall and 3e-3 K of its warmth. (Until 2026-12-30 the disk's gas without
+        // CO by the ultraviolet was left out: with 11 times as much of it as of the envelope's, the line fell in freely, at 9 km/s)
+        const mD = comp.gas ? rhoD : 0, mW = comp.wind ? rhoW : 0;
+        if (mW + rE > 0) {
+          let vE = [0, 0, 0];
+          if (rE > 0) {
+            const mu = z / rr, sn = Math.max(R / rr, 1e-3), m0 = M.envMu0JS(rr, mu), vkE = 29.78 / Math.sqrt(rr), y = M.envYJS(rr, m0);   // (y: mu / m0, with its limit on the plane)
+            const vr = -vkE * Math.sqrt(1 + y), vt = vkE * (m0 - mu) * Math.sqrt(1 + y) / sn, vp = vkE * Math.sqrt(1 - m0 * m0) / sn * Math.sqrt(1 - y);
+            vE = [vr * sn + vt * mu, vp, vr * mu - vt * sn];
+          }
+          const vW = [F.wvR[k], F.wvP[k], F.wvZ[k]], m = mD + mW + rE;
+          v = v.map((x, n) => (mD * x + mW * vW[n] + rE * vE[n]) / m);
+          T = (mD * T + (mW + rE) * tSurf(rr)) / m;
+          sD = mD / m;
         }
         // the line's width, and the line-centre opacity of the CO (faded over the ellipsoid; none inside 0.9 MAG_RT of the axis)
         const w = Math.sqrt((CO_TH2 + CO_CS2 * alphaOf(c, zs)) * Math.max(T, 5));
@@ -198,6 +204,9 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
         body[k4 + 2] = rS > 0 ? rD / rS : 1;
         body[k4 + 3] = rS > 0 ? rE / rS : 0;
         vel[k4] = v[0]; vel[k4 + 1] = v[1]; vel[k4 + 2] = v[2]; vel[k4 + 3] = w;
+        // (the disk's share of the gas by mass, by which the planets' waves count in the one velocity: the march's coGas. The CO's share, body's
+        // third, is the opacity's: by it a wave did not move gas whose CO is ice or broken up, mixed as it is with gas that has some)
+        mass[k4] = sD;
       }
     }
   };
@@ -216,7 +225,7 @@ export function bakeCoLook(F, look = CO_LOOK, comp = { gas: true, wind: true, en
   return {
     tables: { body: { data: body, norm: [0, 0, 0, 0], w: NR, h: NV * S }, vel: { data: vel, norm: [0, 0, 0, 0], w: NR, h: NV * S },
       skin: { data: sheet, norm: [0, 0, 0, 0], w: NR, h: 1 },
-      flow: { data: new Float32Array(4), norm: [0, 0, 0, 0], w: 1, h: 1 } },   // (none: the renderer binds a table to every slot)
+      flow: { data: mass, norm: [0, 0, 0, 0], w: NR, h: NV * S } },
     uniforms: { mode: 4, lit: [0, 0, 0], g: 0, envCol: [0, 0, 0], windCol: [0, 0, 0], jetCol: [1, 0.22, 0.28], ext: [1, 1, 1], occK: 0,
       star: 0, jet: 0, sky: 0, haze: 0, finish: 0, rmax: look.rmax * reach, reach },
     comp,

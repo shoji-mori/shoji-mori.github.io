@@ -58,7 +58,7 @@ function setEnvelope() { envLnRho0 = state.env ? Math.log(M.envRho0(EXCL.MDOT)) 
 // temperature gives, h = c_s / v_K at the smooth disk's midplane (hGas, disk3d-model.js: its gaps and the pebbles' halt take it too), and a
 // height in the picture is read in scale heights: the gas drawn at z over the midplane at R is the gas at z / Hof(R) of them. The columns
 // over and under a place are then the same in both, as the surface density is, and the disk's own gas is denser(R) times as dense as it is
-// drawn (engine/fields.js: rho): 1.7 times at 1 au, 1.8 at 5 and 2 at 20, but 0.8 in the hot gas at 0.3. The wind's gas and the envelope's
+// drawn (engine/fields.js: rho): 1.7 times at 1 au, 1.8 at 5 and 2 at 20, but 0.87 in the hot gas at 0.2. The wind's gas and the envelope's
 // have densities of their own. The picture's geometry stays as it is drawn: the heights of surfaces and layers, the angle of the
 // starlight, and the temperature that follows from it.
 export const { hGas } = M;
@@ -115,7 +115,7 @@ export const planetList = () => planets.map((p) => [p.a, p.on ? 1 : 0, p.m]);
 
 // The model's parameters, as the old box.diskParams took them (L11718-11729, round 14a): { key: value } for PAR_SPEC's keys, each
 // left out at its default and held within its range, so that each call says all of them. Set in the script (parApply: THERMO's
-// laws, R_TI, the mass budget, the gaps' viscosity), the star's luminosity the state's (lumBase, the old uLum: no outburst here),
+// laws, R_TI and R_HOT, the mass budget, the gaps' viscosity), the star's luminosity the state's (lumBase, the old uLum: no outburst here),
 // and, as the old paramsTouched (L11702-11716), what is kept and follows them keys on M.parGen, which parApply moves on (the snow
 // line, the planets' disks, the disk map's uMP and gaps' table, the field lines' shapes). Whether anything changed.
 // (and the disk's radius, rOut, this page's own: set first, so that parApply's mass budget and lambda's profile are of it)
@@ -169,6 +169,29 @@ export function gapBeyond(a, m = 1) {
   const q = qOfM(m), { h, Kp } = gapK(a, q), is = { q, h, alpha: M.GAP_ALPHA, K: Kp / (h * h), Kp };
   return Object.keys(GAP_TESTED).filter((k) => is[k] < GAP_TESTED[k][0] || is[k] > GAP_TESTED[k][1]);
 }
+// Does the gas's angular momentum fall outward somewhere on the walls of this planet's gap, from the inner one's end, or the dust's inner edge, to the outer one's?
+// (p: one of `planets`, in the model as it is set.) Where it falls, circular orbits are centrifugally unstable (Rayleigh's condition, for gas without friction, field
+// or buoyancy), and the planets' panel says so (ui.js). It does not tell how long the shape would last; and where it rises the wall can still be unstable, by
+// Rossby waves from about kappa^2 = 0.5 to 0.6 Omega^2 on (Chang & Youdin 2024, arXiv:2407.12722), which is not looked for here. A wall by itself meets the condition (GAP_BEND, disk3d-model.js), but not everywhere in this disk: where it lies
+// on the edge of the hot inner disk the gas is thicker than at the planet, out in the taper of the disk's own edge the taper's slope adds to it, and between two gaps
+// that meet a ridge of gas has a wall on each side (two Jupiters at 10 and 14.5 au). Of 62,592 single planets over the page's ranges (1 and 3 Jupiters at 48 orbits
+// from 0.05 to 200 au, four sizes of the disk, luminosities, accretion rates and viscosities of the gap, three values of T_TI) it falls for 15,438: for 6,636 within
+// four times the hot disk's edge, for 3,366 whose outer wall is in the taper, and for 5,436 others, all of them outside the tests above: gaps of a low viscosity so
+// wide that the far wall stands in gas a sixth thicker than at the planet. Of the 8,151 within the tests it falls for 315 (204 on the edge, 111 in the taper).
+// By J = R (v_phi / v_K)^2, the square of the angular momentum over G M_*, with the rotation below, all the planets' gaps in it. Looked at in steps of a tenth of the gas's
+// scale height at the planet, and of an eightieth where J rises by less than half of the step: it can fall at a joint of a wall over as little as 0.04 of one.
+// Kept with the planet, which every change of the model makes anew (setPlanets)
+export function gapFalls(p) {
+  if (!(p.d > 0) || p.falls != null) return !!p.falls;
+  const lo = Math.max(p.gap.ends[0], MODEL.R_IN), far = Math.log(p.gap.ends[1] / lo), n = Math.ceil(10 * far / p.gap.h), at = (i) => lo * Math.exp(far * i / n), J = (R) => R * rotation(R) ** 2;
+  let falls = false;
+  for (let i = 1, was = J(lo); i <= n && !falls; i++) {
+    const now = J(at(i));
+    if (now - was < 0.5 * (at(i) - at(i - 1))) for (let j = 1, u = was; j <= 8 && !falls; j++) { const v = j < 8 ? J(at(i - 1 + j / 8)) : now; falls = v < u; u = v; }
+    was = now;
+  }
+  return (p.falls = falls);
+}
 
 // ln of the gaps at R, and the pebbles there relative to the smooth disk, L7617 and L7639
 // (gapLnJS's sum to the bit, with each gap's numbers at hand, p.gap: it looks them up by the planet's orbit and mass written out as a
@@ -193,15 +216,17 @@ export function gapLnAll(R) {
 // gap's inner wall and faster at its outer one is what is measured in such lines (the same paper, figures 1 and 2).
 // And the root itself, not 1 + h^2 dlnP/dlnR / 2: only the square is the balance. Where that is negative, the pressure is more than the star's pull, there is
 // no circular orbit and the gas would flow off: no rotation, 0. That is nowhere about a planet where the taper has left more than a tenth of the gas: the
-// least found is 0.61 with one planet (55,296 cases: 1 and 3 Jupiters at 48 orbits, four sizes of the disk, luminosities and accretion rates, three
-// viscosities of the gap and values of T_TI) and 0.64 with four (1,200 systems drawn at random). Both are far outside the tests of the gaps' formulas (GAP_TESTED):
-// some 1e-6 solar masses a year make the gas at the inner wall more than twice as thick as at the planet, by whose thickness the wall is made, and less than 1e-4 of it
-// is left there. Within those tests (5,475 of the cases) it is 0.77. It is only far out in the disk's own taper, whose slope goes on steepening,
+// least found is 0.79 with one planet (62,592 cases: 1 and 3 Jupiters at 48 orbits, four sizes of the disk, luminosities, accretion rates and viscosities
+// of the gap, three values of T_TI) and 0.66 with four (20,000 systems drawn at random, also nearer to each other than the page lets planets be put; none has a
+// place without an orbit). Both are far outside the tests of the gaps' formulas (GAP_TESTED): 1e-6 solar masses a year keep the disk hot out to 0.7 au, and the
+// gas at the inner wall, there, is twice as thick as at the planet, by whose thickness the wall is made; less than 1e-3 of it is left there with one planet, 2e-6
+// with the four. Within those tests it is 0.90 with one planet (8,151 of the cases) and 0.85 with four (500 of the systems). (Until the hot disk ended at R_HOT,
+// 2026-12-30, the least with one planet was 0.61: at that rate the hot gas reached to 1.9 au.) It is only far out in the disk's own taper, whose slope goes on steepening,
 // with a planet or without: 0.68 at 570 au of a disk of 300 au, and none beyond 122 au with a disk of 30 au, where e^-67 of the gas is left, and
 // 671 au with one of 300.
 export function rotation(R) {
   const h = hGas(R);
-  return Math.sqrt(Math.max(1 + h * h * M.pressSlopeJS(R, planets), 0));
+  return Math.sqrt(Math.max(1 + h * h * M.pressSlopeJS(R, planets, h), 0));
 }
 // The temperature with the planets' gaps. The model's law (tInt4JS, tempJS) is of the radius and the height alone, and left a gap as
 // cold as the disk beside it. Two things change in one, each by the gas that is gone:
@@ -294,12 +319,13 @@ export function windProbe(R, z) {
 }
 
 // The probe, as box.diskProbe (L12194-12205) has it: what the model has at R (au from the axis) and z (au above the midplane):
-// probeJS's numbers (see it in disk3d-model.js for each and its unit), and zS (au), the irradiation surface's height; rTI (au), the
-// thermally ionized disk's edge; snow, the snow line's radius (au) and whether R is inside it; planets, each shown planet's orbit
+// probeJS's numbers (see it in disk3d-model.js for each and its unit), and zS (au), the irradiation surface's height; rTI and rHot (au),
+// the wind's reference and that of the hot, turbulent inner disk (NONIDEAL); snow, the snow line's radius (au) and whether R is inside it; planets, each shown planet's orbit
 // (au) and mass (M_J), its gap's factor on Sigma at R, its pressure maximum (au, null where there is none: trapOf) and whether R
 // is within one ring width (2 w) of it, and its gap as Kanagawa et al. (2016) give it: depth (1 - Sigma_min / Sigma_0 at the
-// orbit), width (au, where half of the depth's fall is left on the walls' line: (0.41 + Sigma_min / 4 Sigma_0) K'^1/4 a;
-// the walls of planets lighter than about a tenth of a Jupiter are drawn wider, gapK), K (q^2 / h^5 alpha) and alpha (GAP_ALPHA); cpd, a planet's own disk where the point lies in one (cpdProbe, below: with phi, the point's azimuth in radians, at
+// orbit), width (au, where half of the depth's fall is left on the walls' line: (0.41 + Sigma_min / 4 Sigma_0) K'^1/4 a.
+// At 10 au, with the usual viscosity, the gap that is drawn is as wide there to a hundredth from a tenth of Jupiter's mass up; those of lighter planets, whose
+// walls are held less steep (gapK), are wider: 2.8 au for this 2.6 at 0.08 of that mass, and 2.8 for 2.0 at 10 Earth masses), K (q^2 / h^5 alpha) and alpha (GAP_ALPHA); cpd, a planet's own disk where the point lies in one (cpdProbe, below: with phi, the point's azimuth in radians, at
 // the model's time t), else null; mag, the magnetosphere's numbers (au: r_T, the star's radius rS; the curtains' lines from r_T to
 // (1 + dl) r_T; the star's period in days); wind (windProbe) where the point is in the wind, else null; jetV, the jet's speed on
 // that side (km/s); env, the envelope's outer radius (au), its cavity's half angle (rad) and r_c (au), null for a disk without one.
@@ -322,7 +348,7 @@ export function probe(R, z = 0, { phi = NaN, t = 0, jet = state.jet } = {}) {
   if (P0.region === 'hall') Object.assign(P0, { region: 'dead', rule: P0.rule.replace(' on the lower side, with the asymmetry', ' (under the raised accretion layer)') });
   // (what the rules give the envelope outside the wind's cylinder is no region's for a disk without one)
   if (P0.region === 'envelope' && !state.env) P0.region = 'none';
-  return { ...P0, zS: zOfTau(R, 0), rTI: NONIDEAL.R_TI, lum: state.lum, snow: { R: snowLine(), inside: R < snowLine() },
+  return { ...P0, zS: zOfTau(R, 0), rTI: NONIDEAL.R_TI, rHot: NONIDEAL.R_HOT, lum: state.lum, snow: { R: snowLine(), inside: R < snowLine() },
     planets: planets.filter((p) => p.amp > 0.5 && p.d > 0).map((p) => { const k = gapK(p.a, p.q); return { a: p.a, m: p.m, gap: Math.exp(gapLnJS(R, p.d, p.a, p.q)), trap: p.trap.s > 0 ? p.trap.R : null, atTrap: p.trap.s > 0 && Math.abs(R - p.trap.R) < 2 * p.trap.w,
       depth: k.depth, width: (0.41 + k.smin / 4) * k.k4 * p.a, K: k.Kp / (k.h * k.h), alpha: M.GAP_ALPHA }; }),
     cpd: cpdProbe(R, z, Number(phi), t),
@@ -464,13 +490,14 @@ export const diskFlat = (p) => cpdState(p).D >= 0.5;
 // The outermost radius (au) at which the midplane is the hottest of its column, by the heat of accretion that the gas over it holds in: no height
 // up to six scale heights, well above the surface that the starlight heats, is hotter there (tempAt, with the planets' gaps, as the cut's face
 // shows it). Null where there is no such radius outside the dust's inner rim: with little accretion the surface is the hottest at every radius.
-// (R_TI is another radius, the one at which that heat alone would make T_TI. With 1e-9 solar masses a year it is 0.089 au, and there the
-// midplane is colder than the surface: 920 K under 1407 K at 0.085 au.) Sought from the disk's edge inward in steps of 1 %, each column from
+// (R_TI is another radius, the one at which that heat alone would make T_TI if the turbulence were there, and R_HOT a third, out to which the
+// accretion rate keeps the disk hot: 0.688 and 0.224 au by default, where this one is 0.249. With 1e-8 solar masses a year they are 0.247 and
+// 0.071, and there is no such radius: 677 K under 1407 K at 0.085 au.) Sought from the disk's edge inward in steps of 1 %, each column from
 // its top down (nearly everywhere the first reading is hotter than the midplane), then by halves. Only where the midplane lies under the surface
 // that the starlight heats (tau* > 1 there): the column of a gap that the light crosses is at nearly one temperature, and which of its heights
 // is the hottest by a hundredth of a kelvin says nothing of the accretion's heat (three Jupiters at 15 au, the gap's viscosity 1e-5, 0.2 L_sun,
 // 1e-9 solar masses a year: 19.4 au without this).
-// The radius is the outermost such column's: inside it a planet's gap may have a colder midplane (a Jupiter at 0.5 au: 418 K under 774 K).
+// The radius is the outermost such column's: inside it a planet's gap may have a colder midplane (a Jupiter at 0.15 au: 666 K under 1222 K).
 let hotMemo = null;
 export function hotMidR() {
   if (hotMemo && hotMemo.lum === state.lum && hotMemo.gen === M.parGen && hotMemo.planets === planets) return hotMemo.R;
@@ -484,7 +511,10 @@ export function hotMidR() {
 }
 
 // The edge of the turbulent zone (au) as the picture has it: where the share of the turbulence that the MRI drives passes a half (mriAmpJS), at 0.95 of
-// R_TI; the thermally ionized region on a cut's face ends there (engine/face.js radii).
-export const turbEdge = () => 0.95 * NONIDEAL.R_TI;
+// R_HOT, the radius out to which the accretion rate keeps the disk hot (disk3d-model.js, THERMO); the thermally ionized region on a cut's face ends there
+// (engine/face.js radii). zoneDrawn: whether that is outside the dust's inner rim, where the disk that is drawn begins. At 1.4e-8 solar masses a year and less it
+// is not, and the picture has no such zone: no mark on the scale, no region on the cut, none in its key.
+export const { turbEdgeJS: turbEdge } = M;
+export const zoneDrawn = () => turbEdge() > MODEL.R_IN;
 // This radius and the snow line's as the model has them to begin with, at the values that the scale's marks for them were framed at (main.js marksK)
 export const MARKS_DEF = { snow: snowLine(), mri: turbEdge() };
