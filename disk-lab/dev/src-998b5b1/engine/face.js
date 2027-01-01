@@ -54,7 +54,7 @@
 import { M as MODEL_M, reachK } from '../model/disk.js';
 import { MODEL_UNITS, envRhoDrawn } from './fields.js';
 import { ionization, chargesOf, saha, perEnv, heatT, ION } from '../model/ionize.js';
-import { against, diffusivities, fieldAt } from '../model/coupling.js';
+import { against, diffusivities, fieldAt, holdOf } from '../model/coupling.js';
 
 // what the face's rules take from the model (the display pass has the same, layGLSL in shaders.js); the cavity's r_c, the disk's
 // radius (model/disk.js), is the face's own (rc: the model's it was made of)
@@ -70,6 +70,7 @@ const footRef = (lnr, v) => lnr * (1 - v) + FOOT_AXIS * v;
 //   b  ln of the gas between here and the far ultraviolet over what stops it (negative where it reaches)
 //   a  the electrons for each molecule of the gas (ionize.js electrons; where the far ultraviolet does not reach)
 
+// flux's alpha: log10 of the Elsasser number of all three ways of slipping (coupling.js holdOf), without the far ultraviolet's ions, for the stage on how well the two are held together.
 // mhd (RG): how the magnetic field slips through the gas there (model/coupling.js): log10 of Ohm's diffusivity over Hall's, and of the ambipolar one's. The
 // model sets a field only where its disk has gas, by that gas's pressure and, in the hot, turbulent zone, by the turbulence's alpha. fieldR: the two radii (au) at which it has fallen to FIELD_MIN, 1/160,000 of the
 // field at 1 au: 0.064, inside the dust's edge, and 68.7 au by default, 566 for a disk of 300 au. Between them the slip is painted by its colours;
@@ -118,7 +119,9 @@ export function buildFace(F, D) {
         ion[4 * n + 1] = held(Math.log10(Math.max(q.cr, 1e-40) / q.slr));
         ion[4 * n + 2] = held(q.fuv);
         ion[4 * n + 3] = Math.max(Math.log10(c.ne / c.n + hot), -20);
-        mhd.set(against(diffusivities(fieldOf(R), rho, T, c, hot)).map(held), 4 * n);
+        const B = fieldOf(R), eta = diffusivities(B, rho, T, c, hot);
+        mhd.set(against(eta).map(held), 4 * n);
+        flux[4 * n + 3] = held(Math.log10(Math.max(holdOf(B, rho, eta, R), 1e-30)));
       }
       flux[4 * k] = F.foot[k] - footRef(grid.lnr[i], j / (NV - 1));
       flux[4 * k + 1] = Math.log10(Math.max(F.wind0[k] / RHO1, 1e-40));

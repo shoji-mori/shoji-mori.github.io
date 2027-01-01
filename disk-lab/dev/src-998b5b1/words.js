@@ -459,6 +459,11 @@ export const WORDS = {
       text: '森 昇志らの論文に基づき、若い星を囲む円盤の構造、温度、磁場、風、周囲のガスを数式で表した模型です。光の経路を計算して描いています。構造を見分けやすくするため、円盤を実際より厚く、明暗の差を小さく描いています。また、赤道面の小石が見えるように、ガスと塵を実際よりずっと透明にしています。ギャップの深さ、小石の環の位置、ガスの密度、電離度は、絵の厚みではなく、温度から求めた厚みで計算しています。星の光と紫外線の経路や、小石の環の幅は、絵の厚みで決めています。'
     },
     // (the record of updates, changelog.js: the header's button, long and on a phone short; the version line; the first Disk Lab's)
+    feedback: { btn: 'ご意見', title: 'ご意見・ご質問', message: '内容', email: 'メールアドレス(返信が必要な場合)', send: '送信', close: '閉じる',
+      ask: '不具合の報告、ほしい機能、質問、科学的な間違いの指摘など、ぜひお寄せください！\n\n例:\n・スマホで文字が重なっている\n・このグラフを保存したい\n・この数値の出典は？',
+      note: '画面の状態を確かめるため、版の番号、今の画面へのリンク、表示言語、ブラウザーの種類、画面の大きさ、エラーの記録も一緒に送ります。送信には Formspark と Cloudflare を使います。',
+      checking: '自動送信でないことを確認しています。確認の欄が出たら、操作してください。', unchecked: '送信前の確認ができませんでした。書いた内容は残っています。時間をおいて、もう一度送信してください。',
+      sending: '送信しています…', sent: '送信しました。ありがとうございます。', unsent: '送信を確認できませんでした。書いた内容は残っています。時間をおいて、もう一度送信してください。' },
     news: { btn: '更新履歴', short: '履歴', title: '更新履歴', ver: (v, d) => `Disk Lab v${v}(${d})`, old: '1.14.3 までの履歴(前の版の Disk Lab)' },
     units: { au: 'au' }
   },
@@ -864,6 +869,11 @@ export const WORDS = {
       ],
       text: 'Disk Lab is a model that describes, with equations, the structure, temperature, magnetic field, wind and surrounding gas of a disk around a young star, based on papers by Shoji Mori and colleagues. The picture is drawn by calculating the paths of light through the model. To make structures easier to distinguish, the disk is drawn thicker and with a smaller range of brightness than in reality. The gas and dust are also drawn much more transparent than in reality, so that the pebbles at the midplane are visible. The depth of the gaps, the position of the pebble ring, the gas density and the ionization are calculated for the thickness given by the temperature, not for the drawn one. The paths of starlight and ultraviolet light and the width of the ring of pebbles follow the thickness of the picture.'
     },
+    feedback: { btn: 'Feedback', title: 'Feedback and questions', message: 'Your message', email: 'Email address (if you would like a reply)', send: 'Send', close: 'Close',
+      ask: 'Please send bug reports, feature requests, questions or scientific corrections!\n\nFor example:\n• The text overlaps on my phone\n• I want to save this graph\n• Which paper is this number from?',
+      note: 'To show what you were seeing, the version, a link to the current view, the display language, your browser type, the screen size and any recorded errors are sent with your message. It is sent through Formspark and Cloudflare.',
+      checking: 'Checking that this is not an automated message. If a check appears, please complete it.', unchecked: 'The check before sending failed. Your message is still here. Please try again later.',
+      sending: 'Sending…', sent: 'Your message has been sent. Thank you.', unsent: 'Delivery could not be confirmed. Your message is still here. Please try again later.' },
     news: { btn: 'What’s new', short: 'New', title: 'What’s new', ver: (v, d) => `Disk Lab v${v} (${d})`, old: 'Earlier versions, up to 1.14.3 (the first Disk Lab)' },
     units: { au: 'au' }
   }

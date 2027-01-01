@@ -16,7 +16,7 @@
 import { M, lnTauJS, state, tempAt, turbEdge, zoneDrawn } from './disk.js';
 import { gas, thick } from './form.js';
 import { cosmicRays, heatT, ION, ionization, saha, xRays } from './ionize.js';
-import { BETA0, betaSat, couplingAt, fieldAt, omega, rhoMid } from './coupling.js';
+import { BETA0, betaSat, couplingAt, diffusivities, fieldAt, holdOf, omega, rhoMid } from './coupling.js';
 
 const AU = 1.49598e13, YR = 3.15576e7, MSUN = 1.98847e33;
 
@@ -70,19 +70,31 @@ export const sizeAt = (t, turbulent) => (turbulent ? 1 + t / spreadTime() : 1);
 // The gas at R (au) and zh scale heights over the midplane, as the cut's tables have it (engine/face.js), drawn at zh Hof(R) and as dense as the thickness that its
 // temperature gives makes it (disk.js, the gas of the calculations): { rho (g cm^-3), T (K), q: ionize.js, xe: the electrons for each
 // molecule, all of them, by: 'fuv' or 'heat' where the cut has the colour of these (shaders.js mhdFace), ...couplingAt }. The smooth disk's, without a planet's gap.
+// hold: how well the gas and the field are held together, the Elsasser number L, and where the far ultraviolet reaches that with the many ions it makes (L has those of the other sources alone).
 // (lnTauJS, as there: the local formula alone let the starlight onto the midplane beyond the disk's edge, 114 K at 60 au for the cut's 10, while the field was worked out for 10)
 // Where the calculations have no gas, inside 0.064 au (the gas goes on in to the magnetosphere, 0.05 au, without its dust, and nothing is worked out for it there), rho is 0
 // and by, xe and couplingAt's are null: not calculated
 export function gasAt(R, zh, B = fieldAt(R)) {
   const z = zh * M.Hof(R), x = Math.min(lnTauJS(R, z), 40), rho = rhoMid(R) * Math.exp(-zh * zh / 2), T = tempAt(R, zh, x), q = ionization(R, z, Math.exp(x), 0), of = couplingAt(R, rho, T, q.sum, B), by = q.fuv < 0 ? 'fuv' : T > heatT() ? 'heat' : null;
-  if (!(rho > 0)) return { rho, T, q, by: null, xe: null, ...of };
-  return { rho, T, q, by, xe: by === 'fuv' ? ION.XE_FUV : of.c.ne / of.c.n + saha(Math.max(rho, 1e-26), T), ...of };
+  if (!(rho > 0)) return { rho, T, q, by: null, xe: null, hold: null, ...of };
+  return { rho, T, q, by, xe: by === 'fuv' ? ION.XE_FUV : of.c.ne / of.c.n + saha(Math.max(rho, 1e-26), T), hold: by === 'fuv' ? holdOf(B, rho, diffusivities(B, rho, T, of.c, ION.XE_FUV), R) : of.L, ...of };
 }
 // The least share of electrons (for each molecule) with which Ohm's dissipation leaves the MRI alone: where the field's Elsasser number is 1
 // (eta = 234 sqrt(T) / x_e cm^2 s^-1, Blaes & Balbus 1994). Ohm's alone, and with the whole field's Alfven speed: with the vertical field's alone the share would
 // be ten times larger for B_phi = 3 B_z. Ambipolar diffusion adds its own condition (Bai & Stone 2011), and Hall's effect changes the outcome with the field's
 // direction (Bai 2014). (null without a field: where there is no gas)
 export const leastXe = (R, rho, T, B = fieldAt(R)) => (B > 0 ? 234 * Math.sqrt(T) * omega(R) * 4 * Math.PI * rho / (B * B) : null);
+// How high over the midplane at R (scale heights) the gas and the field begin to be held together: where hold passes 1 for the first time (null: nowhere under 5)
+export function heldFrom(R) {
+  let was = null;
+  for (let zh = 0; zh <= 5; zh += 0.05) { const { hold } = gasAt(R, zh); if (hold >= 1) return was === null ? 0 : was[0] + 0.05 * Math.log(1 / was[1]) / Math.log(hold / was[1]); was = [zh, hold]; }
+  return null;
+}
+// Up to which height at R (scale heights) the grains take up more of the ions than the gas's own electrons do: 2 / (sqrt(1 + 2 g) + 1) of them (ionize.js balance), half at g = 4
+export function dustUpTo(R) {
+  let zh = 0; while (zh < 5 && gasAt(R, zh).c?.g < 4) zh += 0.05;
+  return zh;
+}
 // Can the hot inner disk be turbulent, as the model has it? By the test of Jankovic et al. (2021, arXiv:2102.12831, their equations 12 to 15) it can where Ohm's Elsasser number of the
 // vertical field alone, v_Az^2 / (eta_O Omega), is over 1 at the midplane; the vertical field of turbulence that has grown to its full strength is a fifth of the whole, B_z^2 = B^2 / 25.
 // Of the smooth disk, as the zone and its field are (coupling.js); null where the calculations have no gas. By default it is over 1 from the dust's edge out to 0.2375 au, 2.2 at the least
@@ -105,5 +117,5 @@ export function leastElsasserZ() {
 
 // The places that the three stages on non-ideal MHD follow, [R (au), z (scale heights)], each where that effect is the strongest: engine/processes.js
 // rings them, plotphys.js has them in the graph; and a radius over which all three lie, one over the other
-export const AT = { tied: [5, 0], ohm: [0.8, 0], hall: [5, 0], ambi: [5, 3.7], zones: [1, 1.8] };
+export const AT = { ions: [5, 0], tied: [5, 0], ohm: [0.8, 0], hall: [5, 0], ambi: [5, 3.7], zones: [1, 1.8] };
 export { BETA0, betaSat, fieldAt, omega, rhoMid };

@@ -58,13 +58,15 @@ export const fieldAt = (R, beta = betaAt(R)) => Math.sqrt(8 * Math.PI * pressure
 // over Hall's
 export function against(eta) { const h = Math.max(Math.abs(eta.H), 1e-30); return [Math.log10(Math.max(eta.O, 1e-30) / h), Math.log10(Math.max(eta.A, 1e-30) / h)]; }
 export const omega = (R) => Math.sqrt(GM / (R * AU) ** 3);
+// How well the gas and the field are held together at R (au): the Elsasser number of the three ways of slipping together
+export const holdOf = (B, rho, eta, R) => B * B / (4 * Math.PI * rho) / (Math.hypot(eta.O + eta.A, eta.H) * omega(R));
 // All of it at a place: rho, T, the rate zeta there; the field of the radius R. law: which of the three is the strongest; L: the Elsasser number of all of them.
 // Without gas (rho 0) none of it is calculated: null
 export function couplingAt(R, rho, T, zeta, B = fieldAt(R)) {
   if (!(rho > 0)) return { e: null, i: null, g: null, eta: null, law: null, L: null, B, c: null };
-  const c = chargesOf(zeta, Math.max(rho, 1e-26), T), eta = diffusivities(B, rho, T, c, saha(Math.max(rho, 1e-26), T)), all = Math.hypot(eta.O + eta.A, eta.H), vA2 = B * B / (4 * Math.PI * rho);
+  const c = chargesOf(zeta, Math.max(rho, 1e-26), T), eta = diffusivities(B, rho, T, c, saha(Math.max(rho, 1e-26), T));
   const law = eta.O >= Math.abs(eta.H) && eta.O >= eta.A ? 'ohm' : Math.abs(eta.H) >= eta.A ? 'hall' : 'ambi';
-  return { ...hall(B, rho, T), eta, law, L: vA2 / (all * omega(R)), B, c };
+  return { ...hall(B, rho, T), eta, law, L: holdOf(B, rho, eta, R), B, c };
 }
 // What the field needs to have at both faces for a wind to take the angular momentum out of gas that comes in at mdot (Msun a year): sqrt(|B_z B_phi|) (G), from
 // Mdot Omega R / 2 = R^2 |B_z B_phi| (Wardle 2007, his equation 19). That is the geometric mean of the two components, not the strength of a field: the whole

@@ -687,12 +687,12 @@ input[type=range]::-moz-range-thumb{width:26px;height:16px;border:0;border-radiu
 #hint.gone .chip{pointer-events:none}
 #hint .chip:hover{background:#28394f}
 
-:is(dialog#about,dialog#news){max-width:min(520px,calc(100vw - 32px));padding:22px 24px;border-radius:24px;color:var(--text)}
-:is(dialog#about,dialog#news)::backdrop{background:rgba(3,5,9,.55);backdrop-filter:blur(3px)}
-:is(dialog#about,dialog#news) h2{margin:0 0 8px;font-size:16px}
-:is(dialog#about,dialog#news) p{margin:0 0 16px;font-size:13.5px;line-height:1.75;color:var(--text-2);text-wrap:pretty}
-:is(dialog#about,dialog#news) p.ver{margin-top:-8px;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
-:is(dialog#about,dialog#news) form{text-align:right}
+:is(dialog#about,dialog#news,dialog#feedback){max-width:min(520px,calc(100vw - 32px));padding:22px 24px;border-radius:24px;color:var(--text)}
+:is(dialog#about,dialog#news,dialog#feedback)::backdrop{background:rgba(3,5,9,.55);backdrop-filter:blur(3px)}
+:is(dialog#about,dialog#news,dialog#feedback) h2{margin:0 0 8px;font-size:16px}
+:is(dialog#about,dialog#news,dialog#feedback) p{margin:0 0 16px;font-size:13.5px;line-height:1.75;color:var(--text-2);text-wrap:pretty}
+:is(dialog#about,dialog#news,dialog#feedback) p.ver{margin-top:-8px;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+:is(dialog#about,dialog#news,dialog#feedback) form{text-align:right}
 #about[open]{display:flex;flex-direction:column;max-height:calc(100% - 32px)}
 /* (the last line fades while more is below, as in the panels: #panel .body) */
 #about .info{--foot:14px;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--line-2) transparent;padding:0 14px var(--foot) 0;margin-right:-10px;
@@ -722,6 +722,23 @@ dialog#news li{margin:4px 0;font-size:13px;line-height:1.7;color:var(--text-2);t
 dialog#news li b{margin-right:.6em;font-weight:500;color:var(--text)}
 dialog#news p.old{margin:0 0 14px;font-size:12.5px}
 dialog#news p.old a{color:var(--accent)}
+/* a visitor's words (feedback.js): the field, the address, and what is sent with them */
+#feedbackBtn svg{display:none;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+dialog#feedback{width:min(520px,calc(100vw - 32px));max-height:calc(100% - 32px);overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--line-2) transparent}
+dialog#feedback form{display:flex;flex-direction:column;gap:10px;text-align:left}
+#feedback :is(textarea,input[type=email]){display:block;box-sizing:border-box;width:100%;padding:9px 12px;border:1px solid var(--line-2);border-radius:12px;
+  color:var(--text);background:rgba(0,0,0,.24);font:14px/1.6 var(--sans);user-select:text;-webkit-user-select:text}
+#feedback textarea{min-height:6em;resize:vertical}
+#feedback ::placeholder{color:var(--text-3);opacity:1}
+#feedback p{margin:0}
+#feedback p.note{font-size:12px;line-height:1.65;color:var(--text-3)}
+#feedback p.state:empty,#feedback .check:empty{display:none}
+#feedback p.state{color:var(--text)}
+#feedback .check{margin-top:-10px}   /* (nothing of it is seen, as a rule) */
+#feedback .trap{position:absolute;left:-9999px}
+#feedback .row{display:flex;justify-content:flex-end;gap:8px}
+@media (pointer:coarse){#feedback :is(textarea,input[type=email]){font-size:16px}}
+@media (max-width:460px),(max-height:460px){dialog#feedback{padding:16px}}
 
 #toast{position:absolute;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);padding:6px 14px;border-radius:16px;color:var(--text);
   width:max-content;max-width:calc(100% - 2 * var(--pad));overflow-wrap:anywhere;text-align:center;text-wrap:pretty;
@@ -1070,9 +1087,13 @@ dialog#news p.old a{color:var(--accent)}
   .brand .site::after{content:'';position:absolute;inset:-6px -2px}   /* (a finger's height for the mark alone) */
   #newsBtn .long{display:none}
   #newsBtn .short{display:inline}
+  #feedbackBtn span{display:none}
+  #feedbackBtn svg{display:block}
+  #feedbackBtn{width:34px;padding-inline:0 !important}
 }
 /* (a version's name as long as v2.6-dev does not fit beside the rest there) */
 @media (max-width:430px){.brand .ver{display:none}}
+@media (max-width:349px){.brand .name{display:none}}   /* (no room beside the four buttons) */
 @media (max-width:374px){
   .brand{gap:8px}
   .brand .name{font-size:14px;white-space:nowrap}

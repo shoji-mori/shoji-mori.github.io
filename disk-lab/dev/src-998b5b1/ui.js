@@ -24,6 +24,7 @@ import { citeLine, citeParts, markShown, setMarkShown, qrFor } from './share.js'
 import { OP_KEYS, OP_LOOKS, COL_OF, colValue, opPos, opOf, wbPos, wbOf, stPos, stOf, factorText } from './palette.js';
 import { replayOpening } from './opening.js';
 import { versionText, openNews } from './changelog.js';
+import { feedback } from './feedback.js';
 import { glass } from './glass.js';
 import { putAway } from './sheet.js';
 import { labelPosition, roomAt, tickSide } from './layout.js';
@@ -145,6 +146,7 @@ export class UI {
       $('#about .info').scrollTop = 0;
     });
     $('#newsBtn').addEventListener('click', openNews);
+    this.feedback = feedback({ words: () => this.w.feedback, lang: () => this.app.state.lang, link: () => { this.app.writeHash(true); return location.href; } });
     $('#pickHint button').addEventListener('click', () => this.stopPicking());
     $('#home').addEventListener('click', () => (this.under ? this.riseOut() : this.aimHome()));   // (home: no planet followed then)
     $('#caption .close').addEventListener('click', () => this.hideCaption());
@@ -218,7 +220,7 @@ export class UI {
       [h('dt', {}, action), h('dd', {}, detail)]));
     $('#about h2').textContent = w.about.title;
     $('#about p').textContent = w.about.text;
-    versionText(w, this.app.state.lang);
+    versionText(w, this.app.state.lang); this.feedback();
     this.wayShown();
     $('#dock').setAttribute('aria-label', w.controls);
     $('#stage').setAttribute('aria-label', w.tagline);

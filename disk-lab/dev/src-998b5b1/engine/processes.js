@@ -156,9 +156,14 @@ export const PROCESSES = {
     pic.middle(face(o, -side * 4.3, 4.4), o.words.carried, 'turn'); pic.middle(face(o, side * 4.3, -0.04), o.words.dead, 'plain'); pic.middle(face(o, side * 4.1, -(M.zAccHJS(4.1) + 2.4) * Hof(4.1)), o.words.layer, 'flow');
   },
   // where the few charged particles come from: the cut shows it, and the ionization's own marks move over it (marks.js)
-  tied(pic, t, o) {
-    const side = o.left ? 1 : -1; pic.spot = spotAt('tied', o, side);
+  ions(pic, t, o) {
+    const side = o.left ? 1 : -1; pic.spot = spotAt('ions', o, side);
     pic.middle(face(o, side * 6.4, 5.2), o.words.fuv, 'plain'); pic.middle(face(o, side * 4.4, 3.1 * Hof(4.4)), o.words.xray, 'plain'); pic.middle(face(o, side * 7.4, 0.35), o.words.cosmic, 'plain');
+  },
+  // how well the gas and the field are held together: the cut's face is bright where they are (SLIP)
+  tied(pic, t, o) {
+    const side = o.left ? 1 : -1; under(pic, t, o); pic.spot = spotAt('tied', o, side);
+    pic.middle(face(o, side * 5, 3.75 * Hof(5)), o.words.firm, 'plain'); pic.middle(pic.spot, o.words.loose, 'plain', -21);   // (clear of the ring, however small the picture)
   },
   // the three ways in which the field slips: the cut's face brings out where each is the strongest (SLIP), under the wind and the layer that falls in
   ohm(pic, t, o) {
@@ -181,10 +186,11 @@ export const PROCESSES = {
 const SHEAR = { flux: 0.5, shade: [0.1, 0.32, 0.84, 0.4] }, CUT = { n: 0, shade: [0, 0, 0, 1] };
 export const BEDS = {
   spin: { lo: 0.6, hi: 50, R0: 10, P: 13, ...SHEAR }, mri: { lo: 0.04, hi: 0.87, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.4 }, eddy: { lo: 0.04, hi: 0.87, R0: MRI.R, P: MRI.P, ...SHEAR, flux: 0.3 },
-  sling: CUT, brake: CUT, tied: CUT, ohm: CUT, hall: CUT, ambi: CUT, zones: CUT
+  sling: CUT, brake: CUT, ions: CUT, tied: CUT, ohm: CUT, hall: CUT, ambi: CUT, zones: CUT
 };
-// what the cut's face brings out where a stage tells of one way in which the field slips (shaders.js mhdFace): Ohm's, Hall's, the ambipolar one, and where it hardly slips
-export const SLIP = { ohm: [1, 0, 0, 0.75], hall: [0, 1, 0, 0], ambi: [0, 0, 1, 0] };
+// what the cut's face brings out where a stage tells of one way in which the field slips (shaders.js mhdFace): Ohm's, Hall's, the ambipolar one, and where it hardly slips;
+// or (the first below 0) how well the two are held together, by whichever way
+export const SLIP = { tied: [-1, 0, 0, 0], ohm: [1, 0, 0, 0.75], hall: [0, 1, 0, 0], ambi: [0, 0, 1, 0] };
 // how much of its paint over the wind the regions' face keeps (its flat colour stood before the lines and the gas that this stage is about, with a dark band along the axis)
 export const VEIL = { brake: 0 };
 export { FIELD, FLOW, TURN };

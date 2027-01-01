@@ -12,7 +12,7 @@ import { TIMES } from './engine/stagetime.js';
 const $ = (s) => document.querySelector(s);
 const IDLE = 2600;   // (ms: after which the bar goes while the pointer is still)
 const GLIDE = { turn: 3, push: 0.0028 };   // (times the slow turn there is; the share of the distance that is left out in a second)
-const LONG = { birth: 12, matter: 12, trap: 12, worlds: 14, eddy: 12, sling: 13, brake: 13, tied: 12, ohm: 11, hall: 11, ambi: 11, zones: 13 };   // (s: the stages that go on without an end)
+const LONG = { birth: 12, matter: 12, trap: 12, worlds: 14, eddy: 12, sling: 13, brake: 13, ions: 21, tied: 12, ohm: 11, hall: 11, ambi: 11, zones: 13 };   // (s: the stages that go on without an end)
 // how long a stage is played (s): its run, and long enough after it to see how it ended, before it would begin again
 export const playTime = (id) => { const { wait = 0, run = 0, hold = 2.4 } = TIMES[id]; return LONG[id] || wait + run + Math.min(1.7, Math.max(0, hold - 0.75)); };
 export const wholeOf = (list) => list.reduce((s, x) => s + playTime(x.id), 0), WHOLE = wholeOf(STAGES);

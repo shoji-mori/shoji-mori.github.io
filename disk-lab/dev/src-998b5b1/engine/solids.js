@@ -799,7 +799,7 @@ class Picture {
     for (const [R, text, up] of at) { const q = this.at(this.round(R, w)); if (!q) continue; line([q[0] - 5 * n[0], q[1] - 5 * n[1]], [q[0] + 5 * n[0], q[1] + 5 * n[1]], 1.5); if (text) this.words.push([q[0], q[1] - 17 * up, text, ink, [0, 0]]); }
   }
   // words over a place, their middle on it
-  middle(P, text, ink = null) { const q = text && this.at(P); if (q) this.words.push([q[0], q[1] - 6, text, ink, [0, 0]]); }
+  middle(P, text, ink = null, up = 6) { const q = text && this.at(P); if (q) this.words.push([q[0], q[1] - up, text, ink, [0, 0]]); }
   // words outside the ring of the radius R at the angle w, clear of its line (their middle, and the way out from it)
   beside(R, w, text, ink = null) {
     const q = this.at(this.round(R, w)), a = q && this.at(this.round(R, w - 0.02)), b = q && this.at(this.round(R, w + 0.02));

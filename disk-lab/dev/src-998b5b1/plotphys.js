@@ -5,13 +5,15 @@ import { M } from './model/disk.js';
 import { hall } from './model/coupling.js';
 import { MHD } from './engine/face.js';
 import { slung } from './engine/plasma.js';
-import { AT, energy, fieldAt, gasAt, inTime, leastXe, lost, pair, rhoMid, sizeAt, spreadTime, SPREAD } from './model/mhd.js';
+import { AT, energy, fieldAt, gasAt, inTime, lost, pair, rhoMid, sizeAt, spreadTime, SPREAD } from './model/mhd.js';
 import { AU, B, decades, f1, Frame, GAS, H, L, R, REF, SOLID, T, W, wide, years } from './plotframe.js';
 import { SPIN } from './engine/processes.js';
 
 const M_H = 1.6726e-24, X = 1.4;   // (g to each hydrogen nucleus, helium with it)
 const nuclei = (rho) => rho / (X * M_H);
 const keep = new Map(), once = (k, make) => { if (!keep.has(k)) keep.set(k, make()); return keep.get(k); };
+// the heights over the midplane, scale heights; from a little below 0, so that the ring about what is followed there leaves the axis' numbers free
+const HEIGHTS = { lo: -0.15, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false };
 const line = (d, col, w = 1, dash = '') => `<path d="${d}" stroke="${col}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
 
 // Which of the three effects rules, by the gas's density and the field: the lines where an electron and where an ion turns once (a radian) between two knocks. The colours
@@ -77,12 +79,20 @@ export const PHYSICS = {
     f.now = ({ s }) => { const t = 10 * (s % 12) / 12; return f.dot(t, size(true)(t), GAS, 3.2) + f.followed(t, SPREAD.R0, SOLID); };
     return f;
   },
-  // how many electrons there are for each molecule at 5 au, by the height; and how many where the Elsasser number of Ohm's dissipation is 1
-  tied(w) {
-    const [r] = AT.tied, f = new Frame({ lo: 0, hi: 5, at: [0, 1, 2, 3, 4, 5].map((v) => [v, String(v)]), log: false }, { lo: 1e-15, hi: 1e-4, at: decades(-15, -5, 2) }, w.height, w.share), g = (zh) => gasAt(r, zh), xe = (zh) => g(zh).xe;
-    f.curve((zh) => { const q = g(zh); return leastXe(r, q.rho, q.T, q.B); }, REF, { dash: true, w: 1.4, n: 50 }); f.curve(xe, GAS, { n: 200 });
-    w.least.split('\n').forEach((line, i, all) => f.say(f.X(0.25), f.Y(1.2e-10) - 11 * (all.length - 1 - i), line, 'start', 'ref')); f.say(f.X(0.2), f.Y(xe(0)) - 9, w.slr); f.say(f.X(1.2), f.Y(xe(1.2)) + 15, w.cosmic); f.say(f.X(3.75), f.Y(3e-5) + 11, w.fuv, 'end'); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
+  // how many electrons there are for each molecule at 5 au, by the height
+  ions(w) {
+    const [r] = AT.ions, f = new Frame(HEIGHTS, { lo: 1e-15, hi: 1e-4, at: decades(-15, -5, 2) }, w.height, w.share), g = (zh) => gasAt(r, zh), xe = (zh) => g(zh).xe;
+    f.curve(xe, GAS, { from: 0, n: 200 });
+    f.say(f.X(0.2), f.Y(xe(0)) - 9, w.slr); f.say(f.X(1.2), f.Y(xe(1.2)) + 15, w.cosmic); f.say(f.X(3.75), f.Y(3e-5) + 11, w.fuv, 'end'); f.say(f.X(2.85), f.Y(xe(2.85)) - 9, w.xray, 'end');
     f.out.push(f.followed(0, xe(0), SOLID));
+    return f;
+  },
+  // how well the gas and the field are held together there: the Elsasser number of the three ways of slipping together, by the height, and 1
+  tied(w) {
+    const [r] = AT.tied, f = new Frame(HEIGHTS, { lo: 1e-4, hi: 1e5, at: decades(-4, 4, 2) }, w.height, w.hold), hold = (zh) => gasAt(r, zh).hold;
+    f.out.unshift(`<rect x="${L}" y="${f1(f.Y(1e5))}" width="${W - L - R}" height="${f1(f.Y(1) - f.Y(1e5))}" style="fill:#9ed6fa;fill-opacity:.13;stroke:none"/>`);
+    f.curve(() => 1, REF, { dash: true, w: 1.4, n: 1 }); f.curve(hold, GAS, { from: 0, n: 200 });
+    f.say(f.X(0.2), f.Y(1) - 14, w.firm); f.say(f.X(4.95), f.Y(1e-3), w.loose, 'end'); f.out.push(f.followed(0, hold(0), SOLID));
     return f;
   },
   ohm: (w) => regimes(w, 'ohm'), hall: (w) => regimes(w, 'hall'), ambi: (w) => regimes(w, 'ambi'),

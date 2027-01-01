@@ -1351,7 +1351,7 @@ vec4 ionFace(float R, vec4 f, vec4 l, vec4 n, float la, float kw, float hole, fl
 // model sets no field, beyond the disk's gas (past uFieldR.y, au), none of these: a grey, as thinly. (Within the disk's inner edge, about the axis, it sets none
 // either; the colour there, over the star's own region, is that of gas which the far ultraviolet reaches, whatever the field, and is left: a grey strip along the jet
 // read as a fault of the picture.)
-vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float la, float kw, float hole, float inner) {
+vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float lg, float la, float kw, float hole, float inner) {
   float top = max(max(m.x, m.y), 0.0);
   vec3 w = pow(vec3(10.0), 4.0 * (vec3(m.x, 0.0, m.y) - top));
   float well = max(1.0 - smoothstep(-0.25, 0.25, n.b), smoothstep(uHeat - 0.02228, uHeat + 0.02119, f.r));
@@ -1361,6 +1361,13 @@ vec4 mhdFace(float R, vec4 f, vec4 l, vec4 n, vec2 m, float la, float kw, float 
   vec3 c = (MHD_OHM * w.x + MHD_HALL * w.y + MHD_AMBI * w.z) / (w.x + w.y + w.z) * (1.0 - 0.28 * d * px(next / max(fwidth(next), 1e-6), 1.2));
   c = mix(c, MHD_IDEAL, well);
   c = mix(dot(c, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.44, 0.47, 0.55), c, mix(dot(w, uMhdK.xyz) / (w.x + w.y + w.z), uMhdK.w, well));
+  // (told of as one thing, how well the gas and the field are held together (lg: log10 of the Elsasser number): dark where the field slips, from 1e-4 on, bright from 1 on, with a line there.
+  // Where the far ultraviolet or the heat ionizes the gas, held)
+  if (uMhdK.x < 0.0) {
+    float h = mix(lg, 2.0, well), k = clamp(h / 4.0 + 1.0, 0.0, 1.0);
+    c = mix(mix(vec3(0.09, 0.11, 0.19), vec3(0.20, 0.36, 0.62), k * k), vec3(0.62, 0.84, 0.98), smoothstep(-0.12, 0.5, h));
+    c = mix(c, vec3(1.0), 0.6 * d * (1.0 - well) * px(abs(lg) / max(fwidth(lg), 1e-6), 1.2));
+  }
   c = mix(GREY_OUT, c, side(uFieldR.y - R));
   float o = LA_MHD * smoothstep(-11.5, -10.5, la) * kw;
   return vec4(c, 1.0) * mix(mix(o, 1.0, diskShare(R)) * hole, mix(LA_MHD * kw, o, min(hole, inner)), up);
@@ -1395,7 +1402,7 @@ vec4 faceSide(float R, float az, vec4 f, vec2 gs, vec2 q0, float low, float hole
   kfl = footLine(gs, q0, tangle(R, zp, l.r, pxF), zp, fl.b);
   if (uCutQ == 3) return layersFace(R, az, f, l, ex, uEnvOn > 0.5 ? ldw : lw, le, kw, low > 0.5 ? uLayLow : uLayR.y) * hole;
   if (uCutQ == 4) return ionFace(R, f, l, n, la, kw, hole, inner);
-  if (uCutQ == 5) return mhdFace(R, f, l, n, m, la, kw, hole, inner);
+  if (uCutQ == 5) return mhdFace(R, f, l, n, m, fl.a, la, kw, hole, inner);
   float q = uCutQ == 2 ? la : f.r + 2.20412;
   vec3 col = texture(uMap, vec2(clamp((q - uMapRange.x) / (uMapRange.y - uMapRange.x), 0.0, 1.0) * (63.0 / 64.0) + 0.5 / 64.0, 0.5)).rgb;
   float isoT = uCutQ == 1 ? max(max(iso(f.r, -0.20412, 1.0), iso(f.r, 0.27300, 1.0)), iso(f.r, 0.79588, 1.0)) : 0.0;
@@ -1442,7 +1449,7 @@ vec4 face(vec3 rd) {
   vec4 pc;
   if (uCutQ == 3) pc = layersFace(R, az, f, l, ex, uEnvOn > 0.5 ? ldw : lw, le, kw) * hole;
   else if (uCutQ == 4) pc = ionFace(R, f, l, texture(uIon, g), la, kw, hole, inner);
-  else if (uCutQ == 5) pc = mhdFace(R, f, l, texture(uIon, g), texture(uMhd, g).rg, la, kw, hole, inner);
+  else if (uCutQ == 5) pc = mhdFace(R, f, l, texture(uIon, g), texture(uMhd, g).rg, fl.a, la, kw, hole, inner);
   else {
     float q = uCutQ == 2 ? la : f.r + 2.20412;   // (the temperature's table is in units of 160 K)
     vec3 col = texture(uMap, vec2(clamp((q - uMapRange.x) / (uMapRange.y - uMapRange.x), 0.0, 1.0) * (63.0 / 64.0) + 0.5 / 64.0, 0.5)).rgb;

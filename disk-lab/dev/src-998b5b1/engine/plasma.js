@@ -79,7 +79,7 @@ function slip(b, t, o, { id, sway = 0, lines = [-0.62, 0, 0.62], n = 60, e = 9, 
   if (legend) key(b);
 }
 // (who is who: dots with their names, at the foot)
-const key = (b) => { for (const [x, name] of [[-0.5, 'elec'], [0, 'ion'], [0.48, 'neut']]) b.say(x, -0.72, name, null, 1, INKS[name]); };
+const key = (b) => { for (const [x, name] of [[-0.5, 'elec'], [0.03, 'ion'], [0.5, 'neut']]) b.say(x, -0.56, name, null, 1, INKS[name]); };
 const quiet = (b, seed = 0, c = [0.3, 0.42, 0.72], a = 0.3) => { b.back = DEEP; for (let i = 0; i < 16; i++) b.add('puff', 2 * rnd(i, 1, 300 + seed) - 1, 2 * rnd(i, 2, 300 + seed) - 1, -0.9, 0.55, { c, a, seed: i + seed, heat: 0.4 }); };
 // a parcel of gas: a small cloud that shines, and its light about it
 const parcel = (b, P, r, c, a, seed = 1) => { b.add('glow', P[0], P[1], P[2], 2.3 * r, { c, a: 0.5 * a }); for (let i = 0; i < 5; i++) { const w = TAU * i / 5 + seed; b.add('puff', P[0] + 0.32 * r * Math.cos(w), P[1] + 0.32 * r * Math.sin(w), P[2] + 0.02, 0.95 * r, { c: mixC(c, [1, 1, 1], 0.25), a: 0.75 * a, seed: seed + 3 * i, heat: 0.7 }); } b.add('glow', P[0], P[1], P[2] + 0.05, 0.75 * r, { c: mixC(c, [1, 1, 1], 0.7), a: 0.9 * a }); };
@@ -90,6 +90,13 @@ let steep = null;
 const onWire = (way, v) => { const x = clamp(v / SLUNG.T) * 1.02 * (way.length - 1), j = Math.min(way.length - 2, Math.floor(x)); return Math.max(0, way[j] + (way[j + 1] - way[j]) * Math.min(1, x - j)); };
 const wire = (deg) => bead(deg * Math.PI / 180, { v0: SLUNG.v0, n: 700, dt: 0.02, far: 1.6 });
 export function slung(t) { let far = null; for (let n = 0; n < 3; n++) { const go = t / SLUNG.T + n / 3 + 0.26, s = onWire(steep ||= wire(45), (go - Math.floor(go)) * SLUNG.T); if (s < SLUNG.len && s > (far ?? -1)) far = s; } return far; }
+
+// The reactions of the stage on ionization, step s each, what meets meeting at `hit`; as they are written under them (null: words.js has the words)
+export const CHEM = { step: 4.2, hit: 1.6, of: ['H₂ → H₂⁺ + e⁻', 'H₂⁺ + H₂ → H₃⁺ + H', 'H₃⁺ + CO → HCO⁺ + H₂', 'HCO⁺ + e⁻ → CO + H', null] };
+CHEM.T = CHEM.step * CHEM.of.length;
+// (the atoms: how large, and their colours, linear light; and the molecules of them)
+const ATOM = { H: [0.068, [0.62, 0.66, 0.74]], C: [0.088, [0.085, 0.095, 0.12]], O: [0.084, [0.62, 0.075, 0.05]] };
+const H2 = [[-0.047, 0, 'H'], [0.047, 0, 'H']], H3 = [0, 1, 2].map((i) => [0.056 * Math.cos(TAU * i / 3), 0.056 * Math.sin(TAU * i / 3), 'H']), CO = [[-0.055, 0, 'C'], [0.06, 0, 'O']], HCO = [[-0.155, 0, 'H'], ...CO];
 
 export const PLASMA = {
   // the parcel, the gas inside its orbit that runs ahead and the gas outside that falls behind; what it hands on goes outward
@@ -188,6 +195,44 @@ export const PLASMA = {
       for (let j = 0; j < 3; j++) { const v = (t / 2.6 + j / 3 + 0.31 * i) % 1, q = pt(1.15 * W * v), q1 = pt(1.15 * W * Math.max(0, v - 0.09)); b.beam([q, q.map((x, m) => (x + q1[m]) / 2), q1], 0.013, TURN, (x) => 0.95 * on * ss(0, 0.12, v) * (1 - ss(0.7, 1, v)) * (1 - x), 1.5); }
       if (hero && on > 0.9) { const Q = pt(0.4 * W); b.dart(P, at(R - 0.02, a - 0.5 * W, 0.05 * W), FIELD, 0.95 * on); }
     }
+  },
+  // How the few charged particles come to be and are lost, a reaction at a time, each every CHEM.T: a ray sets an electron free from a hydrogen molecule; what is left takes an atom from the next
+  // molecule, and gives a proton to carbon monoxide (Ilgner & Nelson 2006, their table 2: these four); that takes up an electron and falls apart. Or, as most of them do at the midplane, they end on a grain of dust.
+  // The molecules are laid for the eye, so that they are read from every height; the gas about them lies as its place does. Not to scale: a grain is a thousand times as large as a molecule
+  ions(b, t, o) {
+    quiet(b);
+    const { T, step, hit } = CHEM, u = ((t % T) + T) % T, n = Math.min(CHEM.of.length - 1, Math.floor(u / step)), s = u - n * step, k = o.small ? 1.45 : 1, to = lie(o, 0.6), show = ss(0, 0.35, s), done = ss(hit - 0.05, hit + 0.05, s), late = s - hit, go = ss(0.1, hit, s), last = n === CHEM.of.length - 1, out = last ? 1 - ss(step - 0.6, step, s) : 1;
+    for (let i = 0; i < 26; i++) {
+      const w = 2.8, x = ((w * rnd(i, 1, 391) - 0.05 * t) % w + w) % w - w / 2, P = to([x, 2.4 * (rnd(i, 2, 391) - 0.5), 2.4 * (rnd(i, 3, 391) - 0.5)]), a = 0.7 * t * (rnd(i, 4, 391) - 0.5) + 6 * i, l = Math.hypot(P[0], P[1]);
+      if (l > 1.1 || l < 0.42) continue;
+      for (const q of [1, -1]) b.add('grain', P[0] + q * 0.02 * Math.cos(a), P[1] + q * 0.02 * Math.sin(a), -0.75, 0.029, { c: NEUT, a: 0.6 });
+    }
+    // (atoms about a middle P, turned by w: [across, up, which])
+    const put = (atoms, P, w, a) => { for (const [x, y, id] of atoms) { const c = Math.cos(w), e = Math.sin(w), [r, col] = ATOM[id]; b.add('grain', k * (P[0] + c * x - e * y), k * (P[1] + e * x + c * y), k * (P[2] || 0) + 0.1 * x * e, k * r, { c: col, a: a * out }); } };
+    const charged = (P, a, r = 0.34) => b.add('glow', k * P[0], k * P[1], -0.15, k * r, { c: INKS.ion, a: 0.75 * a * out }), flash = (P, c = [1, 0.95, 0.85]) => { if (late > 0 && late < 0.5) b.add('glow', k * P[0], k * P[1], 0.3, k * (0.18 + 0.5 * late), { c, a: 0.95 * (1 - late / 0.5) }); };
+    const elec = (way, a = 1) => { b.beam(Array.from({ length: 14 }, (_, j) => { const q = way(Math.max(0, s - 0.035 * j)); return [k * q[0], k * q[1], 0.2]; }), 0.0062 * k, INKS.elec, (v) => 0.9 * a * out * (1 - v), 0.9); const q = way(s); b.add('glow', k * q[0], k * q[1], 0.2, 0.1 * k, { c: INKS.elec, a: 0.6 * a * out }); b.add('grain', k * q[0], k * q[1], 0.22, 0.027 * k, { c: INKS.elec.map((v) => 1.5 * v ** 1.6 + 0.12), a: a * out }); };
+    const O = [0, 0.03], from = (P, d = [0, 0]) => P.map((v, i) => mix(v, O[i] + (d[i] || 0), go)), off = (d, v = 0.42, at = O) => at.map((x, i) => x + d[i] * v * Math.max(0, late)), gone = 1 - ss(1.5, 2.3, late), turn = 0.25 * t;
+    // (the electron that was set free waits about until it is taken up)
+    const wait = (x) => [0.6 + 0.03 * Math.sin(2.1 * x), 0.4 + 0.03 * Math.cos(1.7 * x)];
+    if (n === 0) {
+      const x = -1.15 + 2.3 * ss(hit - 0.55, hit + 0.55, s), ray = (v) => [k * v, k * (O[1] - 0.62 * v), 0.1], on = 1 - ss(0.45, 1.3, late);
+      if (s > hit - 0.55) b.beam([ray(x), ray(mix(x, -1.15, 0.5)), ray(-1.15)], 0.011 * k, [1, 0.82, 0.5], (v) => on * (1 - 0.55 * v), 1.5);
+      charged(O, done); put(H2, O, turn, show); flash(O); if (late > 0) elec((x) => { const f = ss(0, 1.7, x - hit), w = wait(x + u - s - step); return O.map((v, i) => mix(v, w[i], f)); });
+    } else if (n === 1) {
+      charged(O, 1); if (late < 0) { put(H2, O, turn, 1); put(H2, from([-1.05, -0.35], [-0.1, -0.05]), 0.6 - 0.5 * s, show); } else { put(H3, O, turn, 1); put([[0, 0, 'H']], off([0.8, -0.6]), 0, gone); } flash(O);
+    } else if (n === 2) {
+      if (late < 0) { charged(O, 1); put(H3, O, turn, 1); put(CO, from([-1.05, 0.5], [-0.12, 0.06]), -0.5, show); } else { charged(O, 1); put(HCO, O, -0.5 + 0.12 * late, 1); put(H2, off([0.75, -0.65]), 1.1 * late, gone); } flash(O);
+    } else if (n === 3) {
+      if (late < 0) { charged(O, 1); put(HCO, O, -0.5 + 0.12 * (step - hit) + 0.12 * s, 1); elec((x) => { const w = wait(x + u - s - step), f = ss(0.3, hit, x); return O.map((v, i) => mix(w[i], v, f * f)); }); }
+      else { const w = -0.5 + 0.12 * step, a = 1 - ss(step - hit - 0.5, step - hit, late); put(CO, off([Math.cos(w), Math.sin(w)], 0.07), w, a); put([[0, 0, 'H']], off([-Math.cos(w), -Math.sin(w)], 0.45, [O[0] - 0.13 * Math.cos(w), O[1] - 0.13 * Math.sin(w)]), 0, gone); } flash(O, INKS.elec);
+    } else {
+      // (a grain, and what ends on it: an electron, which stays, and an ion, whose charge that takes up)
+      const R = 0.3, C = [0.02, 0.05], edge = (a) => [C[0] + R * Math.cos(a), C[1] + R * Math.sin(a)], fly = (a, d, x, h) => { const E = edge(a), f = ss(0.15, h, x); return E.map((v, i) => mix(v + d * (i ? Math.sin(a) : Math.cos(a)), v, f)); }, h2 = hit + 0.9;
+      b.add('rock', k * C[0], k * C[1], -0.05, k * R, { c: [0.42, 0.29, 0.2], rough: 0.9, lump: 0.5, seed: 12, tilt: 0.4, spin: 0.08 * t, a: show * out });
+      for (const [a, h] of [[0.75, hit], [2.5, hit + 0.45]]) { elec((x) => fly(a, 0.75, x, h), show); const l = s - h; if (l > 0 && l < 0.4) { const E = edge(a); b.add('glow', k * E[0], k * E[1], 0.3, k * (0.1 + 0.25 * l), { c: INKS.elec, a: 0.8 * (1 - l / 0.4) }); } }
+      const I = fly(-2.5, 0.62, s, h2), l = s - h2; charged(I, show * (1 - ss(-0.05, 0.1, l)), 0.26); put(HCO, I.map((v, i) => v + 0.09 * (i ? Math.sin(-2.5) : Math.cos(-2.5))), 0.9, show * (1 - ss(0.5, 1.1, l))); if (l > 0 && l < 0.5) { const E = edge(-2.5); b.add('glow', k * E[0], k * E[1], 0.3, k * (0.15 + 0.4 * l), { c: [1, 0.95, 0.85], a: 1 - l / 0.5 }); }
+    }
+    const said = show * ss(step, step - 0.35, s); b.say(0, 0.74, 'what', n, said); b.say(0, -0.68, 'rx', CHEM.of[n], said);
   },
   tied(b, t, o) { quiet(b); slip(b, t, o, { id: 'tied', sway: 0.17 }); },
   ohm(b, t, o) { quiet(b); slip(b, t, o, { id: 'ohm' }); },

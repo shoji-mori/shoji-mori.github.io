@@ -15,18 +15,18 @@ import { trackOf } from './places.js';
 import { tied } from './words.js';
 
 // (the moment of each close-up that its small picture in the list of stages shows, s; 6 where none is given)
-const MOMENTS = { birth: 8, matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 16.4, moon: 6.5, ages: 16, worlds: 3, mri: 11.4, spin: 4, eddy: 9, sling: 6, brake: 9, tied: 14, ohm: 16, hall: 24, ambi: 8, zones: 14 };
+const MOMENTS = { birth: 8, matter: 3, life: 3, drift: 3, clump: 8.5, gas: 9, unstable: 10, impact: 16.4, moon: 6.5, ages: 16, worlds: 3, mri: 11.4, spin: 4, eddy: 9, sling: 6, brake: 9, ions: 6.6, tied: 14, ohm: 16, hall: 24, ambi: 8, zones: 14 };
 // (one of them from elsewhere: from lower down, and along the orbit, whence the lines are seen to bend)
 const FROM = { brake: [[0.598, 0.452, -0.661], [-0.801, 0.338, -0.494], [0, 0.825, 0.565]] };
 // (how wide what each shows is, m, a power of ten: whether the next is nearer or farther off)
 const WIDTH = { birth: 15, matter: -5, unstable: 12, settle: -2, snow: -1, drift: 0.5, clump: 5, oligarch: 7.5, pebble: 10, gas: 10.5, trap: 11.5, migrate: 11.7, life: 17, scatter: 8.3, impact: 7.5, moon: 8.2, ages: 1, worlds: 8.3,
-  spin: 11.5, mri: 10, eddy: 10.2, sling: 11.4, brake: 11.2, tied: -1, ohm: -1, hall: -1, ambi: -1, zones: -0.5 };
+  spin: 11.5, mri: 10, eddy: 10.2, sling: 11.4, brake: 11.2, ions: -9, tied: -1, ohm: -1, hall: -1, ambi: -1, zones: -0.5 };
 // (the stages whose close-ups have one and the same body in the middle: the protoplanet, the core that it becomes, and the planet; the planet
 // that the giant impacts leave, and the Earth)
 const SAME = new Set(['oligarch>pebble', 'pebble>gas', 'impact>moon'].flatMap((s) => [s, s.split('>').reverse().join('>')]));
 // (at which share of the way what was in it is gone, and what comes begins to show; and by when that is all there)
 const MID = 0.36, DONE = 0.8;
-const NAMED = new Set(['air', 'stone', 'face', 'cai', 'chondrule', 'elec', 'ion', 'neut', 'lean']);
+const NAMED = new Set(['air', 'stone', 'face', 'cai', 'chondrule', 'elec', 'ion', 'neut', 'lean', 'rx']);
 const ss = (a, b, x) => { const f = Math.min(1, Math.max(0, (x - a) / (b - a))); return f * f * (3 - 2 * f); };
 const RUNGS = ['grain', 'ice', 'rock', 'body', 'earth'];   // (the ladder's: dust, pebbles, planetesimals, protoplanets, planets)
 
@@ -159,7 +159,7 @@ export class LensView {
     if (told.length) {
       g.font = `600 ${11 * k * Math.min(1.35, Math.max(0.82, this.face.clientWidth / 236))}px Inter,'Hiragino Kaku Gothic ProN','Hiragino Sans','Yu Gothic','Noto Sans JP',system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(245,248,254,.96)';
       for (const [x, y, key, v, a, col] of told) {
-        const text = key === 'own' ? v : typeof w[key] === 'function' ? w[key](v) : w[key], wide = g.measureText(text).width / 2, Y = h * (1 - y), far = Math.sqrt(Math.max(0, (0.94 * h) ** 2 - (Y - h) ** 2)) - wide, X = h + Math.max(-far, Math.min(far, h * x));   // (within the rim)
+        const text = key === 'own' ? v : typeof w[key] === 'function' ? w[key](v) : w[key], wide = g.measureText(text).width / 2, Y = h * (1 - y), far = Math.sqrt(Math.max(0, (0.94 * h) ** 2 - (Y - h) ** 2)) - wide, X = h + Math.max((col ? 10 * k : 0) - far, Math.min(far, h * x));   // (within the rim)
         g.globalAlpha = a * share; for (const blur of [6, 3, 1.5]) { g.shadowBlur = blur * k; g.fillText(text, X, Y); }
         if (col) { g.fillStyle = tint(col, 1); g.beginPath(); g.arc(X - wide - 6 * k, Y, 3.4 * k, 0, 2 * Math.PI); g.fill(); g.fillStyle = 'rgba(245,248,254,.96)'; }
       }

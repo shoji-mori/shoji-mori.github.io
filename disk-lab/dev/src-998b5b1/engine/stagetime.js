@@ -25,7 +25,7 @@ export const TIMES = {
   impact: { wait: 1.5, run: 18, hold: 6, years: [1e6, 2e8], still: 22.5 },
   // (the physics of the disk: two of them have an end, for what they follow has; the others go on)
   spin: { run: 15, hold: 3.2, still: 9 }, mri: { run: 14.5, hold: 3, still: 12.2 },
-  eddy: { still: 9 }, sling: { still: 7 }, brake: { still: 7 }, tied: { still: 6 }, ohm: { still: 6 }, hall: { still: 6 }, ambi: { still: 6 }, zones: { still: 6 }
+  eddy: { still: 9 }, sling: { still: 7 }, brake: { still: 7 }, ions: { still: 7 }, tied: { still: 6 }, ohm: { still: 6 }, hall: { still: 6 }, ambi: { still: 6 }, zones: { still: 6 }
 };
 // where a stage is at t: u, the share of its run done; years, the model's time; fade, how much of it is seen as it ends and begins again
 export function clockOf(id, t) {
