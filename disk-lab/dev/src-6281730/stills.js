@@ -7,6 +7,7 @@
 
 import { PLACES } from './places.js';
 import { versionText, openNews } from './changelog.js';
+import { feedback } from './feedback.js';
 import { glass } from './glass.js';
 
 // (the old quality.js: a renderer's name that says the drawing is done in software)
@@ -65,7 +66,7 @@ export function showStills(app, why, detail = '') {
     $('#aboutBtn').setAttribute('aria-label', w.about.title);
     $('#about h2').textContent = w.about.title;
     $('#about p').textContent = w.about.text;
-    versionText(w, lang);
+    versionText(w, lang); say();
     // CSS puts the picture beside the text on short landscape screens.
     // Otherwise leave room for the caption before choosing the source image.
     const room = $('#stillRoom');
@@ -76,6 +77,7 @@ export function showStills(app, why, detail = '') {
     app.state.place = p.id;
     if (write) history.replaceState(null, '', `#place=${p.id}&lang=${lang}`);
   };
+  const say = feedback({ words: () => app.words.feedback, lang: () => app.state.lang, link: () => location.href });
   const step = (k) => { const j = Math.min(PLACES.length - 1, Math.max(0, i + k)); if (j !== i) { i = j; show(true); } };
   $('.prev', nav).addEventListener('click', () => step(-1));
   $('.next', nav).addEventListener('click', () => step(1));
@@ -87,7 +89,7 @@ export function showStills(app, why, detail = '') {
   $('#aboutBtn').addEventListener('click', () => $('#about').showModal());
   $('#newsBtn').addEventListener('click', openNews);
   window.addEventListener('keydown', (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey || $('#about').open || $('#news').open) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || $('#about').open || $('#news').open || $('#feedback').open) return;
     if (ev.target === text && (ev.key === 'PageDown' || ev.key === 'PageUp')) return;
     if (ev.key === 'ArrowRight' || ev.key === 'PageDown') { step(1); ev.preventDefault(); }
     else if (ev.key === 'ArrowLeft' || ev.key === 'PageUp') { step(-1); ev.preventDefault(); }
