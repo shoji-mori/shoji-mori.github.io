@@ -732,8 +732,15 @@ dialog#feedback form{display:flex;flex-direction:column;gap:10px;text-align:left
 #feedback ::placeholder{color:var(--text-3);opacity:1}
 #feedback p{margin:0}
 #feedback p.note{font-size:12px;line-height:1.65;color:var(--text-3)}
-#feedback p.state:empty,#feedback .check:empty{display:none}
+#feedback .check:empty{display:none}
+#feedback p.state:empty{margin-top:-10px}   /* (there, for a screen reader to hear when it speaks) */
 #feedback p.state{color:var(--text)}
+#feedback .pics{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#feedback .pics[hidden]{display:none}
+#feedback .pic{position:relative;width:64px;height:48px;padding:0;border-radius:8px;overflow:hidden;box-shadow:0 0 0 1px var(--line-2)}
+#feedback .pic img{display:block;width:100%;height:100%;object-fit:cover}
+#feedback .pic::after{content:'×';position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:9px;background:rgba(6,9,17,.78);color:#fff;font-size:13px;line-height:17px;text-align:center}
+#feedback .pic:hover::after{background:#000}
 #feedback .check{margin-top:-10px}   /* (nothing of it is seen, as a rule) */
 #feedback .trap{position:absolute;left:-9999px}
 #feedback .row{display:flex;justify-content:flex-end;gap:8px}
