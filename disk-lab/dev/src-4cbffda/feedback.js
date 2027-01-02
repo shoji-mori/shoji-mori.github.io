@@ -31,6 +31,16 @@ export function seenAt(href) {
   return u.origin + u.pathname + (still ? '?still=1' : '') + ((h) => h && '#' + h)(u.hash.slice(1).split('&').filter((v) => v && !v.startsWith('seq=')).join('&'));
 }
 
+// The copies of what was sent, for the visitor alone: in this browser, the newest first (the owner, 2027-01-02). Without the address given
+// for an answer, as others may use the browser. A picture's link is shown for as long as the store keeps it (tools/pictures-worker KEEP).
+const KEEP = 'dl-dev-sent', COPIES = 20, DAYS = 180;
+export function copiesFrom(raw) {
+  let a = null; try { a = JSON.parse(raw || 'null'); } catch { /* not ours */ }
+  return (Array.isArray(a) ? a : []).filter((c) => c && typeof c.message === 'string' && Number.isFinite(c.at)).slice(0, COPIES)
+    .map(({ at, message, pictures }) => ({ at, message, pictures: (Array.isArray(pictures) ? pictures : []).filter((v) => typeof v === 'string' && v.startsWith('https://')) }));
+}
+export const pictured = (c, now) => (now - c.at < DAYS * 864e5 ? c.pictures : []);
+
 // A picture as it is sent: drawn anew, so that nothing else the file held goes with it (where a photograph was taken), no side over SIDE, and
 // smaller still until the store takes it (tools/pictures-worker). Fails where the browser cannot read it.
 const MOST = 3, SIDE = 2000, BYTES = 950e3;
@@ -55,9 +65,39 @@ export function feedback(asks) {
   const words = () => page.words(), lang = () => page.lang();
   const d = $('#feedback'), form = $('#feedback form'), box = form.querySelector('.check'), said = form.querySelector('.state'), go = form.querySelector('[type=submit]');
   const row = form.querySelector('.pics'), add = row.querySelector('.add'), file = row.querySelector('input'), store = form.dataset.pictures;
+  const after = d.querySelector('.after'), list = after.querySelector('.copies'), past = form.querySelector('.past'), all = after.querySelector('.past');
+  let view = 'write', news = false, mine = null;   // (write, sent, past; news: sent while the dialog was closed; mine: the copies, where the browser keeps none)
   let api = null, id = null, token = '', stale = false, waits = null, stop = null, busy = false, reading = 0, at = '', shown = '', pics = [], links = null;
   const tell = (key = '') => { shown = key; said.textContent = key && words()[key]; };
   const ready = () => { go.disabled = busy || reading > 0; add.disabled = busy || pics.length + reading >= MOST; for (const p of pics) p.out.disabled = busy; for (const n of ['message', 'email']) form.elements[n].readOnly = busy; };
+  const copies = () => { if (mine) return mine; try { return copiesFrom(localStorage.getItem(KEEP)); } catch { return (mine = []); } };
+  const keep = (v) => { const a = v.slice(0, COPIES); if (!mine) try { localStorage.setItem(KEEP, JSON.stringify(a)); return; } catch { /* this visit only */ } mine = a; };
+  // one copy: when, the words, its pictures, and its own way out (taken back until the view changes)
+  const copy = (c) => {
+    const w = words(), li = document.createElement('li'), t = document.createElement('time'), x = document.createElement('button'), p = document.createElement('p'), links = pictured(c, Date.now());
+    t.dateTime = new Date(c.at).toISOString(); t.textContent = new Date(c.at).toLocaleString(lang(), { dateStyle: 'medium', timeStyle: 'short' });
+    p.textContent = c.message; x.type = 'button'; x.className = 'chip ghost'; x.textContent = w.forget;
+    x.addEventListener('click', () => {
+      const out = li.classList.toggle('out'); x.textContent = out ? w.restore : w.forget;
+      const rest = copies().filter((v) => v.at !== c.at); keep(out ? rest : [...rest, c].sort((a, b) => b.at - a.at));
+    });
+    li.append(t, x, p);
+    if (links.length) { const s = document.createElement('div'); s.className = 'links'; links.forEach((u, i) => { const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = w.picture(i + 1); s.append(a); }); li.append(s); }
+    return li;
+  };
+  // What the dialog shows: the form; what was just sent; all that was
+  const show = (v, focus = true) => {
+    view = v; const w = words(), a = copies(), write = v === 'write';
+    form.hidden = !write; after.hidden = write; after.classList.toggle('sent', v === 'sent'); d.setAttribute('aria-labelledby', write ? 'feedbackT' : 'feedbackA');
+    past.hidden = !a.length; past.textContent = w.past;
+    if (!write) {
+      after.querySelector('h2').textContent = v === 'sent' ? w.sent : w.past; after.querySelector('.thanks').textContent = v === 'sent' ? w.thanks : '';
+      list.replaceChildren(...(v === 'sent' ? a.slice(0, 1) : a).map(copy));
+      after.querySelector('.note').textContent = mine ? w.visit : w.copies; all.hidden = v !== 'sent' || a.length < 2; all.textContent = w.past; after.querySelector('.again').textContent = w.again; after.querySelector('.close').textContent = w.close;
+    }
+    if (!focus || !d.open) return;
+    d.scrollTop = 0; (write ? form.elements.message : after.querySelector('h2')).focus(); if (write && id === null) check();
+  };
   // (the script once; after a failure, again at the next try)
   const load = () => (api ||= new Promise((ok, no) => {
     if (window.turnstile) { ok(window.turnstile); return; }
@@ -115,8 +155,9 @@ export function feedback(asks) {
       on(); const t = on(await pass());
       wrong = 'unsent'; stop = null; tell('sending');
       await post(form.action, { headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(letter({ ...what, token: t, pictures: links || [] })) }, WAIT);
+      keep([{ at: Date.now(), message: what.message.trim(), pictures: links || [] }, ...copies()]);
       for (const p of [...pics]) drop(p);
-      form.reset(); tell('sent');
+      form.reset(); tell(); news = !d.open; show('sent');
     } catch { tell(closed ? '' : wrong); }
     busy = false; stop = null; ready();
   }
@@ -150,15 +191,17 @@ export function feedback(asks) {
     if (!text.value.trim()) { text.value = ''; text.reportValidity(); return; }
     send();
   });
-  $('#feedbackBtn').addEventListener('click', () => { at = seenAt(page.link()); if (!busy) tell(); d.showModal(); check(); });
-  form.querySelector('.close').addEventListener('click', () => d.close());
+  $('#feedbackBtn').addEventListener('click', () => { at = seenAt(page.link()); if (!busy) tell(); d.showModal(); show(news ? 'sent' : 'write'); news = false; });
+  for (const b of d.querySelectorAll('.close')) b.addEventListener('click', () => d.close());
+  for (const b of [past, all]) b.addEventListener('click', () => show('past'));
+  after.querySelector('.again').addEventListener('click', () => show('write'));
   d.addEventListener('close', () => { stop?.(); uncheck(); });
   return (paint = () => {
     const w = words(), b = $('#feedbackBtn');
     b.querySelector('span').textContent = w.btn; b.setAttribute('aria-label', w.title); b.title = w.title;
     form.querySelector('h2').textContent = w.title;
     for (const [name, ph, label] of [['message', w.ask, w.message], ['email', w.email, w.email]]) { form.elements[name].placeholder = ph; form.elements[name].setAttribute('aria-label', label); }
-    form.querySelector('.note').textContent = store ? w.note + w.kept : w.note; add.textContent = w.add; label(); form.querySelector('.close').textContent = w.close; go.textContent = w.send;
-    tell(shown);
+    form.querySelector('.note').textContent = store ? w.note + w.kept + w.stays : w.note + w.stays; add.textContent = w.add; label(); form.querySelector('.close').textContent = w.close; go.textContent = w.send;
+    tell(shown); show(view, false);
   });
 }

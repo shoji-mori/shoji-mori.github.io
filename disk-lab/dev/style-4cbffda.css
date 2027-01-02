@@ -730,7 +730,7 @@ dialog#feedback form{display:flex;flex-direction:column;gap:10px;text-align:left
   color:var(--text);background:rgba(0,0,0,.24);font:14px/1.6 var(--sans);user-select:text;-webkit-user-select:text}
 #feedback textarea{min-height:6em;resize:vertical}
 #feedback ::placeholder{color:var(--text-3);opacity:1}
-#feedback p{margin:0}
+dialog#feedback p{margin:0}
 #feedback p.note{font-size:12px;line-height:1.65;color:var(--text-3)}
 #feedback .check:empty{display:none}
 #feedback p.state:empty{margin-top:-10px}   /* (there, for a screen reader to hear when it speaks) */
@@ -744,6 +744,29 @@ dialog#feedback form{display:flex;flex-direction:column;gap:10px;text-align:left
 #feedback .check{margin-top:-10px}   /* (nothing of it is seen, as a rule) */
 #feedback .trap{position:absolute;left:-9999px}
 #feedback .row{display:flex;justify-content:flex-end;gap:8px}
+#feedback .top{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+#feedback .top h2{margin:0}
+#feedback .past{white-space:nowrap}
+#feedback .top .past{margin-right:-10px}
+#feedback :is(form,.after,.chip)[hidden]{display:none}
+/* after it is sent: that it was, and the copies kept here */
+#feedback .after{display:flex;flex-direction:column;gap:12px}
+#feedback .after h2{margin:0;outline:none}
+#feedback .after .ok{display:none;width:56px;height:56px;margin:8px auto 0;fill:none;stroke:#8fd6a8;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#feedback .sent .ok{display:block}
+#feedback .sent :is(h2,.thanks){text-align:center;text-wrap:balance}
+#feedback .thanks:empty{display:none}
+#feedback .ok :is(circle,path){stroke-dasharray:132;animation:fbdraw .5s ease-out both}
+#feedback .ok path{stroke-dasharray:32;animation-delay:.3s;animation-duration:.3s}
+@keyframes fbdraw{from{stroke-dashoffset:132}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){#feedback .ok :is(circle,path){animation:none}}
+#feedback .copies{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+#feedback .copies li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:6px 6px 11px 14px;border:1px solid var(--line-2);border-radius:14px}
+#feedback .copies time{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+#feedback .copies p{grid-column:1/-1;max-height:9em;margin-right:8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text)}
+#feedback .copies .links{grid-column:1/-1;display:flex;gap:14px;margin-top:4px;font-size:12.5px}
+#feedback .copies a{color:var(--text-2);text-decoration:underline;text-underline-offset:3px}
+#feedback .copies .out :is(p,time,.links){opacity:.35}
 @media (pointer:coarse){#feedback :is(textarea,input[type=email]){font-size:16px}}
 @media (max-width:460px),(max-height:460px){dialog#feedback{padding:16px}}
 

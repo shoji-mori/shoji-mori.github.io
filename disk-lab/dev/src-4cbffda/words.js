@@ -465,7 +465,9 @@ export const WORDS = {
       add: '画像を追加', remove: (n) => `画像 ${n} を外す`, many: '画像は 3 枚まで送れます。', unreadable: '読み込めない画像がありました。JPEG か PNG の画像をお使いください。',
       unpictured: '画像を送れませんでした。時間をおいてもう一度送信するか、画像を外して文だけを送ってください。',
       checking: '自動送信でないことを確認しています。確認の欄が出たら、操作してください。', unchecked: '送信前の確認ができませんでした。書いた内容は残っています。時間をおいて、もう一度送信してください。',
-      sending: '送信しています…', sent: '送信しました。ありがとうございます。', unsent: '送信を確認できませんでした。書いた内容は残っています。時間をおいて、もう一度送信してください。' },
+      sending: '送信しています…', sent: '送信しました', thanks: 'ありがとうございます。メールアドレスを書いた方には、必要に応じて返信します。',
+      stays: '送った内容の控えは、このブラウザーに残ります。', past: '送信済み', again: '続けて書く', forget: '削除', restore: '元に戻す', picture: (n) => `画像 ${n}`,
+      copies: '控えはこのブラウザーの中だけにあり、新しい 20 件まで残ります。控えを削除しても、送ったものは取り消されません。', visit: 'このブラウザーには保存できないため、控えはページを閉じると消えます。', unsent: '送信を確認できませんでした。書いた内容は残っています。時間をおいて、もう一度送信してください。' },
     news: { btn: '更新履歴', short: '履歴', title: '更新履歴', ver: (v, d) => `Disk Lab v${v}(${d})`, old: '1.14.3 までの履歴(前の版の Disk Lab)' },
     units: { au: 'au' }
   },
@@ -877,7 +879,9 @@ export const WORDS = {
       add: 'Add images', remove: (n) => `Remove image ${n}`, many: 'Up to 3 images can be sent.', unreadable: 'An image could not be read. Please use a JPEG or PNG image.',
       unpictured: 'The images could not be sent. Please try again later, or remove them and send the text alone.',
       checking: 'Checking that this is not an automated message. If a check appears, please complete it.', unchecked: 'The check before sending failed. Your message is still here. Please try again later.',
-      sending: 'Sending…', sent: 'Your message has been sent. Thank you.', unsent: 'Delivery could not be confirmed. Your message is still here. Please try again later.' },
+      sending: 'Sending…', sent: 'Message sent', thanks: 'Thank you. If you gave an email address, you may receive a reply there.',
+      stays: ' A copy of what you send is kept in this browser.', past: 'Sent', again: 'Write another', forget: 'Delete', restore: 'Undo', picture: (n) => `Image ${n}`,
+      copies: 'Copies are kept only in this browser, up to the latest 20. Deleting a copy does not withdraw the message you sent.', visit: 'This browser cannot store copies, so they will be gone when you close the page.', unsent: 'Delivery could not be confirmed. Your message is still here. Please try again later.' },
     news: { btn: 'What’s new', short: 'New', title: 'What’s new', ver: (v, d) => `Disk Lab v${v} (${d})`, old: 'Earlier versions, up to 1.14.3 (the first Disk Lab)' },
     units: { au: 'au' }
   }

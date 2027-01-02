@@ -12,12 +12,12 @@ export const CHANGES = [
     ja: [
       ['円盤の物理', '「わずかな電離と衝突」を二つの場面に分けました(全 11 場面)。「電離と再結合」では、電子とイオンができてから、再結合や塵への付着で失われるまでの反応を、拡大鏡で順に示します。「ガスと磁場の結びつき」では、荷電粒子が受けた力が分子へ伝わる仕組みと、結びつきの強さ(エルザッサー数)を、断面とグラフで示します。'],
       ['学習', '拡大鏡の向きを、映している場所と一緒に星のまわりを回る視点にそろえました。星と光は常に左にあり、軌道を進む向きは画面の奥です。その場所が軌道のどこにあっても、円盤を回して見ても、拡大鏡の中の向きと光は変わりません。円盤を見下ろす角度を変えたときだけ、拡大鏡の中も同じだけ傾きます。'],
-      ['ご意見', '不具合の報告、機能の要望、質問などを、画面の上の「ご意見」から送れるようになりました。']
+      ['ご意見', '不具合の報告、機能の要望、質問などを、画面の上の「ご意見」から送れるようになりました。画像も 3 枚まで付けられます。送った内容の控えは、お使いのブラウザーに残ります。']
     ],
     en: [
       ['Physics of the disk', '“Weak ionization and collisions” is now two scenes (eleven in all). In “Ionization and recombination”, the magnifier shows, one reaction at a time, how electrons and ions form and how they are lost by recombination or on dust. “Coupling of gas and magnetic field” explains how the force on the charged particles is passed on to the molecules, and shows the strength of the coupling (the Elsasser number) in the cut and in a graph.'],
       ['Learn', 'The magnifier now looks from a viewpoint that goes round the star with the place it shows. The star and its light are always on the left, and the direction of orbital motion is into the picture. The view and the light in it stay the same wherever the place is on its orbit, and when you turn the disk. Only when you change the height from which you look at the disk does the magnifier tilt with it.'],
-      ['Feedback', 'You can now send bug reports, requests and questions with “Feedback” at the top of the page.']
+      ['Feedback', 'You can now send bug reports, requests and questions with “Feedback” at the top of the page, with up to three pictures. A copy of what you send is kept in your browser.']
     ]
   },
   {
